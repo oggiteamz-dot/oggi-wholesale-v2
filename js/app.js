@@ -21,6 +21,8 @@ import { registerWarehouseRoutes } from "./views/warehouse.js";
 import { registerFinanceRoutes } from "./views/finance.js";
 
 import { registerPublicRoutes, isPublicPath } from "./views/public-order.js";
+import { registerArchivedRoutes } from "./views/archived.js";
+import { registerPhotoRequestRoutes } from "./views/photo-requests.js";
 
 const root = document.getElementById("app-root");
 
@@ -64,6 +66,7 @@ function mountShell(established) {
     // Buyer routes come too, because /c/:token lives there. Registering is
     // just adding handlers; the ones needing a session still ask for one.
     registerBuyerRoutes(router);
+    registerArchivedRoutes(router);   // Desk #754: marketplace archived (js/lib/archived.js)
     router.notFound((o) => {
       o.innerHTML = `<div class="empty-state card"><h4>Page not found</h4><p>That link doesn't exist.</p></div>`;
     });
@@ -109,6 +112,7 @@ function mountShell(established) {
   // per module load; app.js only mounts the shell once per session change.
   registerOwnerRoutes(router);
   registerWholesalerRoutes(router);
+  registerPhotoRequestRoutes(router);   // Desk #754: Snap & request product photos (Estalon)
   registerSalespersonRoutes(router);
   registerBuyerRoutes(router);
   registerMobileOpsRoutes(router);
@@ -116,6 +120,7 @@ function mountShell(established) {
   registerIntegrationsRoutes(router);
   registerWarehouseRoutes(router);
   registerFinanceRoutes(router);
+  registerArchivedRoutes(router);   // Desk #754: marketplace archived -- last, so it replaces those handlers
   router.notFound((outlet) => {
     outlet.innerHTML = `<div class="empty-state card"><h4>Page not found</h4><p>That route doesn't exist in v2 yet.</p></div>`;
   });
