@@ -1,3 +1,4 @@
+import { ARCHIVED_PATHS } from "./archived.js";
 // OGGI Wholesale v2 — per-role side navigation config
 // Single source of truth for what nav items each role sees. Views read
 // their own routes from here too, so nav + routing never drift apart.
@@ -141,6 +142,12 @@ export const NAV_BY_ROLE = {
     // that says the feature is coming.
   ],
 };
+
+// 10 Dec 2026 (Desk #754): the marketplace is ARCHIVED -- see js/lib/archived.js. Its entries leave every menu
+// (desktop sidebar and phone bar alike, since both read this object) without a single line above being deleted.
+for (const role of Object.keys(NAV_BY_ROLE)) {
+  NAV_BY_ROLE[role] = NAV_BY_ROLE[role].filter((item) => !ARCHIVED_PATHS.has(item.path));
+}
 
 export const ROLE_LABEL = {
   owner: "Owner / Admin",
