@@ -2,6 +2,7 @@
 import { emptyState } from "../components/empty-state.js";
 import { toast } from "../components/toast.js";
 import { devAuth } from "../lib/dev-auth.js";
+import { photosDashboardCard } from "./photo-requests.js";
 // (import from "../data/catalog.js" removed — every symbol it brought in was only used by renderRatioSection, deleted in CR-0001)
 import { getWholesalerOrders, getWholesalerOrder, advanceOrderStatus, nextStatus, setFulfilNote } from "../data/wholesaler-orders.js";
 // Block 7, 11 Sep 2026 — the two desks. Hadi: "any order that comes in, the
@@ -147,6 +148,10 @@ async function dashboard(outlet) {
     `${session.wholesalerName || wid} — Dashboard`,
     "Your orders, revenue and clients. Everything here is yours alone."
   ));
+
+  // Desk #754 (10 Dec 2026): Product photos by Estalon + the wholesaler's storefront link, first thing on the
+  // Dashboard. A card, not a nav entry: the navigation is at Hadi's nine-entry cap.
+  photosDashboardCard().then((c) => outlet.insertBefore(c, outlet.children[1] || null)).catch(() => {});
 
   // SR-06. A link rather than a nav entry: the wholesaler navigation is at the
   // nine-entry cap and this does not displace anything there. It sits on the
