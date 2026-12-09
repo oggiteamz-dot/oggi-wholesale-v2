@@ -982,3 +982,26 @@ is the question a buyer opens this screen to answer.
 a key and lost none. Migration 141 asserts all fourteen item keys survive by
 calling the function and reading them back, because a silent rename is how a
 screen loses a field and nobody notices until a customer does.
+
+---
+
+## 2026-12-10 · Desk #754 · the marketplace is ARCHIVED (nothing deleted)
+
+**Approved by:** Hadi, 9 Dec 2026, by voice: "No more marketplace for the wholesale apps for now. Archive it. ... everything
+we've built, but just without the marketplace, and we keep the storefront for each wholesaler."
+
+**Not a removal — zero lines deleted** (`checks/check_no_feature_loss.sh` passes). Written here because buyers can no longer
+reach these screens, and that must never look like an accident:
+
+| Archived (hidden from every menu; the route shows "resting for now") | Still there |
+|---|---|
+| Marketplace feed `/buyer/market` | All its code (`js/views/marketplace.js`, `js/data/marketplace*.js`) and every database function |
+| Wholesaler directory `/buyer/wholesalers` and the old `/buyer/suppliers` | `js/views/directory.js`, migration 091 and its gates |
+| Cross-store search `/buyer/search` | `js/views/search.js`, `js/data/search.js` |
+
+Each wholesaler's own store (`/buyer`, catalogue links `/c/:token`, order and invite links, phone sign-in and the store
+switcher between stores a buyer already has) is unchanged. **To bring the marketplace back:** set `MARKETPLACE_ARCHIVED = false`
+in `js/lib/archived.js`.
+
+**Added in the same change:** `/wholesaler/photos` — Product photos by Estalon (Snap & request, approve, auto-fill the store),
+reached from a card at the top of the wholesaler Dashboard, which also shows the wholesaler's storefront link.
