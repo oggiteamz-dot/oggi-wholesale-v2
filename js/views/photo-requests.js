@@ -142,6 +142,16 @@ function renderNew(box, state, wid, onSent) {
       send.textContent = "Try again";
       return toast(friendly(error?.message), { type: "error", duration: 5000 });
     }
+    // Desk #754 (Dec 10 2026): monthly image limits. Items over the limit wait instead of being made.
+    if (Number(data.waiting) > 0) {
+      toast(Number(data.started) > 0
+        ? `Sent. ${data.started} started now; ${data.waiting} will start when your monthly limit allows.`
+        : "Sent. You have reached this month's image limit, so these will start when the OGGI team raises it or next month.",
+        { type: "info", duration: 8000 });
+      state.items = [newItem()];
+      onSent();
+      return;
+    }
     toast("Sent. Estalon is making your images now.", { type: "success" });
     state.items = [newItem()];
     onSent();
@@ -295,6 +305,12 @@ async function renderMine(box) {
     busy = busy || pending;
     card.innerHTML = `<div class="pr-req-head"><strong>Request · ${esc(when)}</strong>
       <span class="pr-badge ${pending ? "wait" : r.status === "failed" ? "bad" : "ok"}">${pending ? "Making your images" : r.status === "failed" ? "Needs the OGGI team" : "Ready to approve"}</span></div>`;
+    // Desk #754: items waiting for the monthly limit get their own label instead of "Ready to approve"
+    const heldN = r.items.filter((i) => i.status === "held").length;
+    if (heldN && !pending) {
+      const hb = card.querySelector(".pr-badge");
+      if (hb) { hb.className = "pr-badge wait"; hb.textContent = heldN === r.items.length ? "Waiting for your monthly limit" : `${heldN} waiting for your monthly limit`; }
+    }
     for (const it of r.items) {
       const sec = document.createElement("div");
       sec.style.marginTop = "12px";
@@ -303,6 +319,12 @@ async function renderMine(box) {
         ${Number(it.making) > 0 || ["queued", "photos", "planning"].includes(it.status)
           ? `<span class="pr-making"><span class="pr-dot"></span>${it.status === "planning" || it.status === "photos" || it.status === "queued" ? "Reading your photos and planning…" : `${it.images.length} ready, ${it.making} on the way…`}</span>`
           : it.status === "failed" ? `<span class="pr-badge bad">The OGGI team will finish this one</span>` : ""}</div>`;
+      if (it.status === "held") {
+        const hw = document.createElement("div");
+        hw.className = "pr-making";
+        hw.textContent = "Waiting: this month's image limit is reached. It starts by itself when the limit is raised or next month.";
+        sec.appendChild(hw);
+      }
       const out = document.createElement("div");
       out.className = "pr-out";
       for (const im of it.images) out.appendChild(imageCard(im, () => renderMine(box)));
