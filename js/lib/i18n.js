@@ -1,0 +1,264 @@
+// =============================================================================
+// OGGI Wholesale v2 — ENGLISH + ARABIC                    Chat 2, Desk #778, 12 Dec 2026
+// =============================================================================
+// The brief's standing rule: "Arabic and English, right-to-left must work."
+// Until today there was no Arabic screen anywhere (census §0.4). This is the
+// foundation every later chat builds on:
+//
+//   t("Sign up", vars)   the string in the person's language. The ENGLISH text
+//                        is the key, so a screen reads naturally in its own
+//                        source and a missing Arabic line falls back to English
+//                        rather than to a blank or a key name.
+//   applyDir(el)         dir="rtl" + lang="ar" on a screen, so the layout flips.
+//   translateDom(root)   ⭐ swaps known English text for Arabic AFTER a screen
+//                        has drawn itself. This is how an OLD screen becomes
+//                        bilingual without one of its lines being edited — Gate 1
+//                        (check_no_feature_loss.sh) forbids changing those
+//                        lines, and translating by rewriting them is exactly the
+//                        kind of rewrite that has lost features here before.
+//   langToggle()         the "العربية / English" button.
+//
+// Arabic here is plain, clear Arabic for a screen — short words a shop owner
+// in Beirut reads at a glance. Lebanese dialect is for scripts and voice, not UI.
+// =============================================================================
+
+const KEY = "oggi.lang";
+
+/** English → Arabic. Placeholders in {braces} are filled by t(). */
+export const AR = {
+  // ---- shared
+  "العربية": "العربية",
+  "English": "English",
+  "Loading…": "جارٍ التحميل…",
+  "Try again": "حاول مجدداً",
+  "Back": "رجوع",
+  "Save": "حفظ",
+  "Saving…": "جارٍ الحفظ…",
+  "Saved.": "تم الحفظ.",
+  "Nothing to change.": "لا شيء لتغييره.",
+  "Sign out": "تسجيل الخروج",
+  "Optional": "اختياري",
+
+  // ---- the store's sign-up page
+  "Sign up to {store}": "التسجيل في {store}",
+  "Create your account to order from {store}.": "أنشئ حسابك لتطلب من {store}.",
+  "{store} checks every new shop before letting it in. Sign up now — you will see their goods as soon as they approve you.":
+    "يراجع {store} كل متجر جديد قبل قبوله. سجّل الآن وسترى البضاعة فور الموافقة عليك.",
+  "{store} is open: sign up and start ordering straight away.":
+    "{store} مفتوح للجميع: سجّل وابدأ الطلب فوراً.",
+  "Company / shop name": "اسم الشركة / المتجر",
+  "Owner's name": "اسم صاحب المتجر",
+  "What do you sell?": "ماذا تبيع؟",
+  "Womenswear, kidswear…": "ملابس نسائية، ملابس أطفال…",
+  "Phone number": "رقم الهاتف",
+  "This is how they reach you about your orders.": "هكذا يتواصلون معك بخصوص طلباتك.",
+  "You are a…": "أنت…",
+  "Trader": "تاجر",
+  "A shop or business buying wholesale": "متجر أو شركة تشتري بالجملة",
+  "Regular customer": "زبون عادي",
+  "Buying for yourself": "تشتري لنفسك",
+  "Choose a username": "اختر اسم مستخدم",
+  "Choose a password": "اختر كلمة مرور",
+  "At least 6 characters. You can change it later.": "6 أحرف على الأقل. يمكنك تغييرها لاحقاً.",
+  "Sign up": "تسجيل",
+  "Signing you up…": "جارٍ التسجيل…",
+  "See their products first": "شاهد منتجاتهم أولاً",
+  "Already have an account? Sign in": "لديك حساب؟ سجّل الدخول",
+  "Please give your company or shop name.": "يرجى كتابة اسم الشركة أو المتجر.",
+  "Please give a phone number we can reach you on.": "يرجى كتابة رقم هاتف للتواصل معك.",
+  "Please choose trader or regular customer.": "يرجى الاختيار: تاجر أو زبون عادي.",
+  "Your username needs at least 3 characters.": "اسم المستخدم يحتاج 3 أحرف على الأقل.",
+  "Your password needs at least 6 characters.": "كلمة المرور تحتاج 6 أحرف على الأقل.",
+  "This store's sign-up page isn't available.": "صفحة التسجيل لهذا المتجر غير متاحة.",
+  "Ask the store for a new link.": "اطلب من المتجر رابطاً جديداً.",
+  "We couldn't reach OGGI": "تعذّر الاتصال بـ OGGI",
+  "Nothing is paid here. {store} invoices you the way they always do.":
+    "لا يوجد دفع هنا. {store} يرسل لك الفاتورة كالمعتاد.",
+
+  // ---- endings
+  "You're in": "تم تسجيلك",
+  "{store} is in your account. Open it and start ordering.": "{store} أصبح في حسابك. افتحه وابدأ الطلب.",
+  "Open the store": "افتح المتجر",
+  "You already shop here": "أنت تتسوّق هنا مسبقاً",
+  "{store} is already in your account.": "{store} موجود في حسابك مسبقاً.",
+
+  // ---- waiting for approval
+  "Waiting for approval": "بانتظار الموافقة",
+  "You're signed up. {store} will check your details and let you in.":
+    "تم تسجيلك. سيراجع {store} معلوماتك ويسمح لك بالدخول.",
+  "They usually answer within {time}.": "عادةً يردّون خلال {time}.",
+  "It has been longer than usual. Send them a message on WhatsApp.":
+    "تأخّر الرد أكثر من المعتاد. راسلهم على واتساب.",
+  "You will see their goods and prices here as soon as they say yes.":
+    "سترى البضاعة والأسعار هنا فور موافقتهم.",
+  "Check again": "تحقّق مجدداً",
+  "Approved — opening the store…": "تمت الموافقة — جارٍ فتح المتجر…",
+  "Not approved": "لم تتم الموافقة",
+  "{store} did not approve this request.": "لم يوافق {store} على هذا الطلب.",
+  "Reason: {reason}": "السبب: {reason}",
+  "Sign in with your phone number to see where your request stands.":
+    "سجّل الدخول برقم هاتفك لترى حالة طلبك.",
+  "Go to sign in": "اذهب لتسجيل الدخول",
+  "a day": "يوم",
+  "{n} days": "{n} أيام",
+  "{n} hours": "{n} ساعات",
+  "an hour": "ساعة",
+
+  // ---- products before approval
+  "{store} — products": "{store} — المنتجات",
+  "Prices show once {store} lets you in.": "تظهر الأسعار بعد أن يقبلك {store}.",
+  "{n} colours": "{n} ألوان",
+  "1 colour": "لون واحد",
+  "No products to show yet.": "لا توجد منتجات لعرضها بعد.",
+  "Sign up to order": "سجّل لتطلب",
+
+  // ---- my account
+  "My account": "حسابي",
+  "Your username, password and how {store} knows you.": "اسم المستخدم وكلمة المرور وكيف يعرفك {store}.",
+  "Please choose your own password": "يرجى اختيار كلمة مرور خاصة بك",
+  "You are using a password someone else set for you. Choose your own now.":
+    "أنت تستخدم كلمة مرور وضعها شخص آخر. اختر كلمة مرورك الآن.",
+  "Shop": "المتجر",
+  "Username": "اسم المستخدم",
+  "New username": "اسم مستخدم جديد",
+  "Leave empty to keep it": "اتركه فارغاً للإبقاء عليه",
+  "New password": "كلمة مرور جديدة",
+  "Current password": "كلمة المرور الحالية",
+  "Needed to save any change.": "مطلوبة لحفظ أي تغيير.",
+  "Enter your current password.": "أدخل كلمة المرور الحالية.",
+  "Language": "اللغة",
+  "Not set": "غير محدد",
+
+  // ---- older public pages, translated in place by translateDom()
+  // join.js (a share link)
+  "Opening your invitation…": "جارٍ فتح الدعوة…",
+  "Invitation": "دعوة",
+  "Your shop's name": "اسم متجرك",
+  "Your name": "اسمك",
+  "Your phone number": "رقم هاتفك",
+  "Use the number they sent this to and you are straight in.": "استخدم الرقم الذي أُرسل إليه الرابط وستدخل مباشرة.",
+  "Optional. It helps them show you the right things.": "اختياري. يساعدهم على عرض ما يناسبك.",
+  "At least 6 characters. This signs you in to OGGI, not only to this store.": "6 أحرف على الأقل.",
+  "This link isn't active": "هذا الرابط غير فعّال",
+  "Please give your shop's name.": "يرجى كتابة اسم متجرك.",
+  // public-order.js (an invitation)
+  "has set up an account for you to order online.": "أنشأ لك حساباً لتطلب عبر الإنترنت.",
+  "At least 6 characters.": "6 أحرف على الأقل.",
+  "Create my account": "أنشئ حسابي",
+  "Creating your account…": "جارٍ إنشاء حسابك…",
+  "This invitation was withdrawn": "تم سحب هذه الدعوة",
+  "This invitation has already been used": "تم استخدام هذه الدعوة مسبقاً",
+  "This invitation has expired": "انتهت صلاحية هذه الدعوة",
+  "This link doesn't work": "هذا الرابط لا يعمل",
+  "Sign in": "تسجيل الدخول",
+  // login.js (the buyer's side)
+  "Sign in with the phone number your wholesaler has for you.": "سجّل الدخول برقم الهاتف المسجّل لدى التاجر.",
+  "Phone number or email": "رقم الهاتف أو البريد الإلكتروني",
+  "Password": "كلمة المرور",
+  "Sign in with a wholesaler code instead": "سجّل الدخول برمز التاجر بدلاً من ذلك",
+  "Sign in with your phone number instead": "سجّل الدخول برقم هاتفك بدلاً من ذلك",
+  "Don't have an account? Request access": "ليس لديك حساب؟ سجّل الآن",
+  "Wholesaler code": "رمز التاجر",
+  "from your wholesaler": "من التاجر",
+  "Signing in…": "جارٍ تسجيل الدخول…",
+  "Enter your phone number and password": "أدخل رقم هاتفك وكلمة المرور",
+  "Fill in all three fields": "املأ الحقول الثلاثة",
+};
+
+function hasStorage() {
+  try { return typeof localStorage !== "undefined"; } catch { return false; }
+}
+
+/** 'ar' or 'en'. A saved choice wins; otherwise the phone's own language. */
+export function lang() {
+  try {
+    const saved = hasStorage() ? localStorage.getItem(KEY) : null;
+    if (saved === "ar" || saved === "en") return saved;
+  } catch { /* private mode */ }
+  try {
+    const nav = (typeof navigator !== "undefined" && (navigator.language || "")) || "";
+    if (/^ar\b/i.test(nav)) return "ar";
+  } catch { /* no navigator */ }
+  return "en";
+}
+
+export function setLang(l) {
+  const v = l === "ar" ? "ar" : "en";
+  try { if (hasStorage()) localStorage.setItem(KEY, v); } catch { /* private mode */ }
+  try { document.dispatchEvent(new CustomEvent("v2:lang", { detail: { lang: v } })); } catch { /* no DOM */ }
+  return v;
+}
+
+/** The string in the current language, with {placeholders} filled. */
+export function t(en, vars) {
+  let s = lang() === "ar" && Object.prototype.hasOwnProperty.call(AR, en) ? AR[en] : en;
+  if (vars) {
+    for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(v == null ? "" : String(v));
+  }
+  return s;
+}
+
+/** dir + lang on one element. Scoped to a screen, never the whole document,
+ *  so an Arabic sign-up page cannot flip a wholesaler's English console. */
+export function applyDir(el) {
+  if (!el || !el.setAttribute) return el;
+  const ar = lang() === "ar";
+  el.setAttribute("dir", ar ? "rtl" : "ltr");
+  el.setAttribute("lang", ar ? "ar" : "en");
+  return el;
+}
+
+/** "2 days", "about an hour" — for "they usually answer within …". */
+export function humanWait(hours) {
+  const h = Number(hours) || 0;
+  if (h <= 1) return t("an hour");
+  if (h < 24) return t("{n} hours", { n: h });
+  const d = Math.round(h / 24);
+  return d <= 1 ? t("a day") : t("{n} days", { n: d });
+}
+
+/** ⭐ Translate a screen that was drawn in English, without editing it.
+ *  Only EXACT matches (after trimming) are swapped, so a sentence carrying a
+ *  shop's name is never half-translated into nonsense. Text inside inputs a
+ *  person typed is never touched — only text nodes and three attributes. */
+export function translateDom(root, dict = AR) {
+  if (!root || lang() !== "ar") return 0;
+  let n = 0;
+  const doc = root.ownerDocument || document;
+  const walker = doc.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
+  const nodes = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node);
+  for (const node of nodes) {
+    const raw = node.nodeValue || "";
+    const key = raw.trim();
+    if (key && Object.prototype.hasOwnProperty.call(dict, key)) {
+      node.nodeValue = raw.replace(key, dict[key]);
+      n += 1;
+    }
+  }
+  root.querySelectorAll?.("[placeholder],[aria-label],[title]").forEach((el) => {
+    for (const attr of ["placeholder", "aria-label", "title"]) {
+      const v = el.getAttribute(attr);
+      if (v && Object.prototype.hasOwnProperty.call(dict, v.trim())) {
+        el.setAttribute(attr, dict[v.trim()]);
+        n += 1;
+      }
+    }
+  });
+  return n;
+}
+
+/** The language button. `onChange` re-renders the screen. */
+export function langToggle(onChange) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "btn btn-ghost btn-sm lang-toggle";
+  b.setAttribute("data-lang-toggle", "");
+  b.textContent = lang() === "ar" ? "English" : "العربية";
+  b.style.cssText = "min-height:44px;font-weight:650;";
+  b.addEventListener("click", () => {
+    setLang(lang() === "ar" ? "en" : "ar");
+    if (typeof onChange === "function") onChange();
+  });
+  return b;
+}

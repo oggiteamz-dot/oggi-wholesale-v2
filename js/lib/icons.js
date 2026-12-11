@@ -73,6 +73,7 @@ export const NAV_ICONS = {
   "/buyer/cart":        S('<path d="M3 4h2.2l2.3 11.2A2 2 0 009.5 17h7.8a2 2 0 002-1.6L21 8H6"/><circle cx="10" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/>'),
   "/buyer/orders":      S('<path d="M4 7h16l-1.2 11.2A2 2 0 0116.8 20H7.2a2 2 0 01-2-1.8z"/><path d="M9 7V5.5a3 3 0 016 0V7"/>'),
   "/buyer/favourites":  S('<path d="M12 20.3l-1.4-1.3C5.9 14.9 3 12.3 3 9.1A4.6 4.6 0 017.6 4.5 5 5 0 0112 6.6a5 5 0 014.4-2.1A4.6 4.6 0 0121 9.1c0 3.2-2.9 5.8-7.6 9.9z"/>'),
+  "/buyer/account":     S('<circle cx="12" cy="8" r="4"/><path d="M4 20c1.6-3.6 4.6-5.2 8-5.2s6.4 1.6 8 5.2"/>'),   // 142: My account
   "/buyer/search":      S('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/>'),
   "/buyer/wholesalers": S('<path d="M3 21h18M5 21V8l7-4 7 4v13M10 21v-5h4v5"/>'),
   "/buyer/suppliers":   S('<path d="M3 21h18M5 21V8l7-4 7 4v13M10 21v-5h4v5"/>'),

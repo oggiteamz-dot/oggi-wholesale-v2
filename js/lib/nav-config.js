@@ -149,6 +149,11 @@ for (const role of Object.keys(NAV_BY_ROLE)) {
   NAV_BY_ROLE[role] = NAV_BY_ROLE[role].filter((item) => !ARCHIVED_PATHS.has(item.path));
 }
 
+// 142 (Chat 2, Desk #778, 12 Dec 2026): the buyer's own account — change username and password later,
+// trader or regular customer, language. In the menu rather than the top bar: the top bar is already
+// full at 360px (store name + "Switch role"), and an extra button there pushed the page sideways.
+NAV_BY_ROLE.buyer.push({ icon: "👤", label: "My account", path: "/buyer/account" });
+
 export const ROLE_LABEL = {
   owner: "Owner / Admin",
   wholesaler: "Wholesaler",
