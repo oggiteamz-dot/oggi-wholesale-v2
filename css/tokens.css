@@ -114,6 +114,11 @@
      about the DEFAULT ground only. --------------------------------------- */
   --bg-page:       #F7F8F8;
   --bg-surface:    #FFFFFF;
+  /* 142 (Chat 2, 12 Dec 2026): three names js/views/photo-requests.js (Desk #754) uses and nothing
+     defined, so that screen drew with no border, ground or muted colour. Aliases, not new colours. */
+  --border:        var(--border-subtle);
+  --bg:            var(--bg-page);
+  --muted:         var(--text-secondary);
   --bg-raised:     #FFFFFF;
   --bg-sunken:     #F3F4F4;
   --bg-tint:       #EFFBF5;
