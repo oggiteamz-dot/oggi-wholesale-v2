@@ -23,6 +23,13 @@ import { registerFinanceRoutes } from "./views/finance.js";
 import { registerPublicRoutes, isPublicPath } from "./views/public-order.js";
 import { registerArchivedRoutes } from "./views/archived.js";
 import { registerPhotoRequestRoutes } from "./views/photo-requests.js";
+// 142 (Chat 2, Desk #778): store access & customer accounts, in Arabic and English.
+import {
+  isStoreAccessPublicPath, registerStoreAccessPublicRoutes, registerStoreAccessRoutes,
+  bilingualise, enforcePasswordChoice,
+} from "./views/store-access.js";
+import { joinView } from "./views/join.js";
+import { inviteView } from "./views/public-order.js";
 
 const root = document.getElementById("app-root");
 
@@ -58,6 +65,21 @@ function mountShell(established) {
   // bottom navigation, no cart badge. Whoever opened this is not a user of
   // this product and should not be handed its furniture.
   const path = router.currentPath();
+
+  // 142 (Chat 2): the store's own sign-up page, its products before approval,
+  // and "waiting for approval". No session needed, like every public page.
+  if (isStoreAccessPublicPath(path)) {
+    const outlet = document.createElement("div");
+    outlet.id = "public-outlet";
+    root.appendChild(outlet);
+    registerStoreAccessPublicRoutes(router);
+    router.notFound((o) => {
+      o.innerHTML = `<div class="empty-state card"><h4>Page not found</h4><p>That link doesn't exist.</p></div>`;
+    });
+    router.init(outlet);
+    return;
+  }
+
   if (isPublicPath(path)) {
     const outlet = document.createElement("div");
     outlet.id = "public-outlet";
@@ -67,6 +89,10 @@ function mountShell(established) {
     // just adding handlers; the ones needing a session still ask for one.
     registerBuyerRoutes(router);
     registerArchivedRoutes(router);   // Desk #754: marketplace archived (js/lib/archived.js)
+    // 142 (Chat 2): the join and invitation pages become Arabic + English
+    // without their files being edited (translateDom swaps known English).
+    router.register("/j/:token", (o, params) => { bilingualise(o, () => window.location.reload()); return joinView(o, params); });
+    router.register("/i/:token", (o, params) => { bilingualise(o, () => window.location.reload()); return inviteView(o, params); });
     router.notFound((o) => {
       o.innerHTML = `<div class="empty-state card"><h4>Page not found</h4><p>That link doesn't exist.</p></div>`;
     });
@@ -89,6 +115,7 @@ function mountShell(established) {
     // devAuth.adoptSession(): either one alone fixes it, and a future tier that
     // forgets one of them still works.
     renderLogin(outlet, (established) => mountShell(established));
+    bilingualise(outlet, () => window.location.reload());   // 142: Arabic + English sign-in
     return;
   }
 
@@ -115,6 +142,7 @@ function mountShell(established) {
   registerPhotoRequestRoutes(router);   // Desk #754: Snap & request product photos (Estalon)
   registerSalespersonRoutes(router);
   registerBuyerRoutes(router);
+  registerStoreAccessRoutes(router);   // 142: /buyer/account
   registerMobileOpsRoutes(router);
   registerImportRoutes(router);
   registerIntegrationsRoutes(router);
@@ -186,6 +214,7 @@ function mountShell(established) {
   }
 
   router.init(outlet);
+  enforcePasswordChoice(session);   // 142: a password someone else set is replaced first
 }
 
 // Batch 14: session resolution is now async (a real Supabase Auth
