@@ -102,6 +102,7 @@ import { renderLineChart, renderBarChart } from "../components/chart.js";
 import { getWholesalerSummary, getTopProducts, getTopClients, getSalesSeries } from "../data/owner-analytics.js";
 
 import { esc, money, pageHeader } from "../lib/utils.js";
+import { renderStoreAccessCard, decorateClientKinds, mountBulkFileUpload } from "./store-access.js";   // 142, Chat 2
 // ---------- Dashboard ----------
 
 // =============================================================================
@@ -2933,6 +2934,8 @@ async function settingsView(outlet) {
   card.appendChild(saveBtn);
 
   outlet.appendChild(card);
+  // 142 (Chat 2): who can sign up — open / closed, products before approval, the store link.
+  outlet.insertBefore(renderStoreAccessCard(), card);
 }
 
 // ---------- Clients (Batch 14 — the "/wholesaler/clients" placeholder
@@ -3015,6 +3018,8 @@ async function clientsView(outlet) {
   `;
   links.addEventListener("click", () => { window.location.hash = "#/wholesaler/links"; });
   outlet.insertBefore(links, outlet.children[1] || null);
+  // 142 (Chat 2): open or closed, and the store's own sign-up link, right where clients are.
+  outlet.insertBefore(renderStoreAccessCard({ compact: true }), outlet.children[1] || null);
 
   const invites = document.createElement("div");
   invites.className = "card no-print";
@@ -3098,6 +3103,7 @@ async function clientsView(outlet) {
       bulkBox.addEventListener("input", recount);
       recount();
     }
+    mountBulkFileUpload(invites);   // 142: up to 1,000 shops from a CSV or Excel file
 
     invites.querySelector('[data-a="bulk"]')?.addEventListener("click", async () => {
       const btn = invites.querySelector('[data-a="bulk"]');
@@ -3105,6 +3111,7 @@ async function clientsView(outlet) {
       const rows = parseInviteLines(bulkBox.value);
       if (!rows.length) { toast("Nothing to invite — paste a list first", { type: "danger" }); return; }
       btn.disabled = true; btn.textContent = "Inviting…";
+      btn.textContent = `Inviting ${rows.length} shop${rows.length === 1 ? "" : "s"}…`;   // 142: up to 1,000 — say how many
       const res = await issueInvitesBulk(rows, 30);
       btn.disabled = false; btn.textContent = "Invite them all";
       if (!res.ok) { toast(res.error || "Could not send those invitations", { type: "danger" }); return; }
@@ -3292,12 +3299,14 @@ async function clientsView(outlet) {
 
     const row = document.createElement("div");
     // A banned row is muted and carries a red left edge, so it reads as
+    // (142, Chat 2: the id lets decorateClientKinds put trader/customer on this row.)
     // "cut off" at a glance without being hidden. Hadi's requirement was
     // that the ban be VISUAL -- this is that, and the row stays in place
     // so it can be lifted from the same screen it was applied on.
     row.style.cssText =
       "display:flex;align-items:center;gap:12px;padding:12px;border-bottom:1px solid var(--border-subtle);" +
       (isBanned ? "background:var(--danger-bg,rgba(180,35,24,.06));border-left:3px solid var(--danger,#b42318);" : "");
+    row.setAttribute("data-client-id", c.id);
 
     const bannedBadge = isBanned
       ? `<span style="display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;background:var(--danger,#b42318);color:#fff;font-size:11px;font-weight:700;letter-spacing:.02em;vertical-align:middle;">BANNED</span>`
@@ -3354,6 +3363,7 @@ async function clientsView(outlet) {
     list.appendChild(row);
   });
   outlet.appendChild(list);
+  decorateClientKinds(outlet, list, wid);   // 142 (Chat 2): trader / regular customer + filter
 }
 
 // ---------- Ban dialog ----------

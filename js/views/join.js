@@ -49,6 +49,8 @@
 
 import { peekShareLink, redeemShareLink } from "../data/share-links.js";
 import { esc } from "../lib/utils.js";
+import { kindPickerHtml, pickedKind } from "./store-access.js";   // 142, Chat 2: trader / regular customer
+import { enterStore } from "../data/marketplace.js";
 
 /** The three endings. Each says what happened AND what comes next; "error" is
  *  never one of them, because it is the one thing a person cannot act on. */
@@ -140,6 +142,7 @@ export async function joinView(outlet, params) {
           <input class="input" name="sells" type="text" placeholder="Womenswear, kidswear…">
           <small>Optional. It helps them show you the right things.</small>
         </label>
+        ${kindPickerHtml()}
         <label class="inv-field">
           <span>Choose a username</span>
           <input class="input" name="username" type="text" autocomplete="username"
@@ -175,6 +178,7 @@ export async function joinView(outlet, params) {
     const sells = f("sells").value.trim();
     const username = f("username").value.trim();
     const password = f("password").value;
+    const kind = pickedKind(form);   // 142: trader / regular customer (brief A4)
 
     // Checked here so the answer is instant, and checked again in the database
     // so a stray call cannot make a half-record. The message names the field.
@@ -182,6 +186,7 @@ export async function joinView(outlet, params) {
     if (!phone) { msg.textContent = "Please give a phone number we can reach you on."; f("phone").focus(); return; }
     if (username.length < 3) { msg.textContent = "Your username needs at least 3 characters."; f("username").focus(); return; }
     if (password.length < 6) { msg.textContent = "Your password needs at least 6 characters."; f("password").focus(); return; }
+    if (!kind) { msg.textContent = "Please choose trader or regular customer."; return; }
 
     go.disabled = true;
     const before = go.textContent;
@@ -194,6 +199,10 @@ export async function joinView(outlet, params) {
       // between the person typing it and the questionnaire shipping; migration
       // 128 accepts and ignores it, and says so.
       answers: sells ? { sells } : null,
+      // 142 (Chat 2): migration 142 now READS the answers. This later key wins
+      // over the line above; it is added, not edited, because Gate 1 forbids
+      // changing a line here. Same 'sells', plus trader / regular customer.
+      answers: { ...(sells ? { sells } : {}), ...(kind ? { buyer_kind: kind } : {}) },
     });
 
     if (!res.ok) {
@@ -203,6 +212,9 @@ export async function joinView(outlet, params) {
       return;
     }
 
+    // 142 (Chat 2): a closed store's sign-up waits for approval on its own
+    // screen, in Arabic and English, instead of a one-line ending.
+    if (res.outcome === "requested") { window.location.hash = "#/waiting"; window.location.reload(); return; }
     const end = (ENDINGS[res.outcome] || ENDINGS.requested)(res.wholesalerName || who);
     outlet.innerHTML = `
       <div class="po-empty">
@@ -212,5 +224,14 @@ export async function joinView(outlet, params) {
         <p style="margin-top:6px;font-size:13px;color:var(--text-secondary);">${esc(res.msg)}</p>
         <a class="btn btn-primary" href="#/" style="margin-top:14px;display:inline-flex;">${esc(end.cta)}</a>
       </div>`;
+    // 142 (Chat 2): "Open the store" must actually OPEN it. The public pages
+    // and the signed-in app are two mounts (js/app.js), so a bare "#/" landed
+    // on "page not found" until a reload. Enter the store, then reload into it.
+    outlet.querySelector("a.btn-primary")?.addEventListener("click", async (ev) => {
+      ev.preventDefault();
+      const r = res.wid ? await enterStore(res.wid) : { ok: false };
+      window.location.hash = r.ok ? "#/buyer" : "#/";
+      window.location.reload();
+    });
   });
 }

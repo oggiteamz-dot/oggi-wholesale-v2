@@ -12,6 +12,7 @@ import { devAuth } from "../lib/dev-auth.js";
 // ID-03, 30 Aug 2026 — the OGGI door. See renderBuyerPanel below for why it is
 // offered FIRST and why the per-store door is kept rather than replaced.
 import { marketplaceLogin, enterStore } from "../data/marketplace.js";
+import { renderStoreSignupFinder, goToWaitingIfPending, storeSignupFlags } from "./store-access.js";   // 142, Chat 2
 // 31 Aug 2026 — which front door was linked. Kept in its own import-free
 // module so a Node gate can exercise it; see js/lib/login-doors.js.
 import { doorFromHash } from "../lib/login-doors.js";
@@ -321,6 +322,8 @@ export function renderLogin(outlet, onLoggedIn) {
         }
         const stores = r.stores || [];
         if (stores.length === 0) {
+          // 142 (Chat 2): waiting on a store's approval is a screen, not a dead end.
+          if (await goToWaitingIfPending()) return;
           // Signed in, and no wholesaler has let them in yet. A real state, and
           // a dead end if it is not said out loud.
           status(statusEl, "You are signed in, but no wholesaler has given you access yet. Ask one for access and they will let you in from their side.", "error");
@@ -368,6 +371,17 @@ export function renderLogin(outlet, onLoggedIn) {
           onLoggedIn(devAuth.getSession());
         });
         list.appendChild(b);
+      });
+      return;
+    }
+
+    // 142 (Chat 2): "Don't have an account?" opens the store's own sign-up page
+    // (company, owner, what they sell, phone, trader/customer, username,
+    // password). The request form below is kept, one tap away — nothing removed.
+    if (buyerMode === "request" && !storeSignupFlags.oldForm) {
+      renderStoreSignupFinder(panel, {
+        onOld: () => { storeSignupFlags.oldForm = true; render(); },
+        onBack: () => { buyerMode = "login"; render(); },
       });
       return;
     }

@@ -38,6 +38,8 @@ import { inviteByToken, redeemBuyerInvite } from "../data/buyer-invites.js";
 import { joinView } from "./join.js";
 import { esc, money } from "../lib/utils.js";
 import { toast } from "../components/toast.js";
+import { kindPickerHtml, pickedKind } from "./store-access.js";   // 142, Chat 2
+import { updateBuyerAccount } from "../data/store-access.js";
 
 function fmtDate(iso) {
   try { return new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }); }
@@ -267,6 +269,7 @@ export async function inviteView(outlet, params) {
           <input class="input" name="shop" type="text" autocomplete="organization"
                  value="${esc(inv.shopName || "")}" required>
         </label>
+        ${kindPickerHtml()}
         <label class="inv-field">
           <span>Choose a username</span>
           <input class="input" name="username" type="text" autocomplete="username"
@@ -304,12 +307,14 @@ export async function inviteView(outlet, params) {
     const shop = fShop.value.trim();
     const username = fUser.value.trim();
     const password = fPass.value;
+    const kind = pickedKind(form);   // 142: trader / regular customer (brief A4)
 
     // Checked here so the answer is instant, and checked again in the database
     // so a stray call cannot make a half-record. The message names the field.
     if (!shop) { msg.textContent = "Please give your shop's name."; fShop.focus(); return; }
     if (username.length < 3) { msg.textContent = "Your username needs at least 3 characters."; fUser.focus(); return; }
     if (password.length < 6) { msg.textContent = "Your password needs at least 6 characters."; fPass.focus(); return; }
+    if (!kind) { msg.textContent = "Please choose trader or regular customer."; return; }
 
     go.disabled = true;
     const before = go.textContent;
@@ -325,6 +330,11 @@ export async function inviteView(outlet, params) {
       go.disabled = false;
       go.textContent = before;
       return;
+    }
+
+    // 142: saved with the password they just chose (the database checks it).
+    if (kind && res.accountId) {
+      await updateBuyerAccount(res.accountId, { currentPassword: password, buyerKind: kind });
     }
 
     outlet.innerHTML = `
