@@ -16,6 +16,7 @@
 --   * v2_store_preview made to ignore show_before_approval   -> 7 fails
 --   * current-password check in v2_buyer_account_update off -> 9 fails
 --   * v2_ensure_store_link made to always say 'unlimited'    -> 2, 5, 5b, 5c fail
+--   * v2_session_waiting left STABLE (live API refused it, 25006) -> 5e fails (142a)
 -- =============================================================================
 \set ON_ERROR_STOP on
 begin;
@@ -119,6 +120,13 @@ begin
    where q.wid = w and q.status = 'pending';
   if n = 1 then rep := rep || E'\n 5c ok   the "waiting for approval" screen finds the request from the session alone';
   else fails := fails+1; rep := rep || format(E'\n 5c FAIL the waiting screen found %s pending requests', n); end if;
+
+  -- 142a: PostgREST runs a STABLE function read-only, and the session check
+  -- inside writes last_seen_at — so this function MUST be volatile.
+  if (select p.provolatile from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
+       where ns.nspname = 'wholesale_v2' and p.proname = 'v2_session_waiting') = 'v' then
+    rep := rep || E'\n 5e ok   the waiting-screen function is VOLATILE, so the live API can run it (it touches the session)';
+  else fails := fails+1; rep := rep || E'\n 5e FAIL v2_session_waiting is not volatile — the live API refuses it (25006)'; end if;
 
   select count(*) into n from wholesale_v2.v2_session_waiting(gen_random_uuid(), 'nope');
   if n = 0 then rep := rep || E'\n 5d ok   ...and a made-up session sees nothing';
