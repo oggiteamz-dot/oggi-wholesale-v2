@@ -61,6 +61,9 @@ const ROOT = fileURLToPath(new URL("../js/", import.meta.url));
  *  Standard library + the browser surface actually used. Anything not here
  *  is reported, on purpose. */
 const BROWSER_GLOBALS = new Set([
+  // 142 (Chat 2, 12 Dec 2026): the browser's own ZIP inflater, used by
+  // js/lib/sheet-file.js to read an Excel file with no third-party library.
+  "DecompressionStream",
   // language
   "undefined","NaN","Infinity","globalThis","Object","Array","String","Number","Boolean",
   "Symbol","BigInt","Math","JSON","Date","RegExp","Error","TypeError","RangeError",

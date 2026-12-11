@@ -78,6 +78,7 @@ const EXEMPT = {
   "wholesaler-admin.js":  "the wholesaler's own settings, on their own console",
   "staff-auth.js":        "the wholesaler hiring their own warehouse and finance staff, on their own Team screen. No buyer ever sees it, and a desk cannot read it at all -- 132 grants anon nothing on v2_staff_accounts.",
   "share-links.js":       "wholesaler admin, plus /c/:token — ONE store, reached by a link that store sent. No comparison, no doubt whose shop it is.",
+  "store-access.js":      "142 (Chat 2): a store's OWN sign-up page, its products before approval and its waiting screen — ONE store, reached by the link that store sent — plus that wholesaler's own settings. No comparison between stores anywhere.",
 
   // --- a buyer, but looking at ONE store they arrived at deliberately --------
   "buyer-invites.js":     "an invitation from ONE named wholesaler to that wholesaler's store. The buyer is not choosing between shops; they were asked by name.",

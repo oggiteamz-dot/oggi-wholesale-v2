@@ -234,8 +234,15 @@ const ITEMS = [
      "it names who invited them, first — a link arriving on WhatsApp with no context is a link nobody taps");
   const form = outlet.querySelector("form");
   ok(!!form, "there is a form to accept it");
-  ok(!!form && form.querySelectorAll("input").length === 3,
-     `and it asks for exactly three things (got ${form ? form.querySelectorAll("input").length : 0}) — every field is a place to leave`);
+  // 142 (Chat 2, 12 Dec 2026): FOUR things now, not three. Hadi's 10 Dec
+  // walkthrough (Recording 162): "two kinds of buyer must be told apart —
+  // trader and regular customer", asked on every way in. It is one TAP (two
+  // radio cards), so the count is of QUESTIONS (distinct field names), not of
+  // <input> elements — two radios are one question. The ceiling still holds:
+  // nothing beyond shop, trader/customer, username, password.
+  const questions = form ? new Set([...form.querySelectorAll("input")].map((i) => i.name)).size : 0;
+  ok(!!form && questions === 4 && !!form.querySelector('input[type="radio"][name="buyer_kind"]'),
+     `and it asks for exactly four things — shop, trader/customer, username, password (got ${questions}) — every field is a place to leave`);
   const fShop = form && form.querySelector('[name="shop"]');
   const fUser = form && form.querySelector('[name="username"]');
   const fPass = form && form.querySelector('[name="password"]');

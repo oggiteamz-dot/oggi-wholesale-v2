@@ -81,6 +81,11 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => (
   { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const peekShareLink = (...a) => globalThis.__peek(...a);
 const redeemShareLink = (...a) => globalThis.__redeem(...a);
+// 142 (Chat 2): the trader / regular customer picker and "open the store".
+// Pre-ticks "trader" so every older case here still submits as it did.
+const kindPickerHtml = () => '<fieldset data-kind-pick><input type="radio" name="buyer_kind" value="trader" checked><input type="radio" name="buyer_kind" value="customer"></fieldset>';
+const pickedKind = (root) => root?.querySelector?.('[name="buyer_kind"]:checked')?.value || null;
+const enterStore = async () => ({ ok: false });
 `;
   globalThis.__peek = peek;
   globalThis.__redeem = redeem;
@@ -170,7 +175,16 @@ const LIVE = {
     form.querySelector('[name="password"]').value = "hunter2secret";
     form.dispatchEvent(new dom.window.Event("submit", { cancelable: true, bubbles: true }));
     await new Promise((r) => setTimeout(r, 0));
-    ok(outlet.textContent.includes(needle), `outcome "${outcome}" ends on a screen that says what happened`);
+    // 142 (Chat 2, 12 Dec 2026): "requested" now goes to the bilingual
+    // "waiting for approval" screen (/waiting, js/views/store-access.js),
+    // which says what happened and how long they usually take — so for that
+    // outcome the proof is that they were SENT there, not a one-line ending.
+    if (outcome === "requested") {
+      ok(String(globalThis.window?.location?.hash || "") === "#/waiting",
+         `outcome "requested" goes to the "waiting for approval" screen (got ${globalThis.window?.location?.hash})`);
+    } else {
+      ok(outlet.textContent.includes(needle), `outcome "${outcome}" ends on a screen that says what happened`);
+    }
     ok(!/error/i.test(outlet.textContent), `outcome "${outcome}" never says "error"`);
   }
 }

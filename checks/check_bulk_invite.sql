@@ -162,10 +162,11 @@ begin
   -- The batch is capped in the FUNCTION. A list of ten thousand pasted by
   -- accident is a wholesaler's mistake; ten thousand live tokens is ours.
   select q.ok, q.msg into r from wholesale_v2.v2_issue_buyer_invites_bulk(
-    (select jsonb_agg(jsonb_build_object('shop_name','S'||g)) from generate_series(1,201) g), 30) q;
-  if not r.ok and r.msg ~* 'at most 200' then
-    rep := rep || E'\n 9  ok   201 rows is refused, and the refusal says how many are allowed';
-  else fails := fails+1; rep := rep || format(E'\n 9  FAIL a 201-row batch returned ok=%s msg=%L', r.ok, r.msg); end if;
+    (select jsonb_agg(jsonb_build_object('shop_name','S'||g)) from generate_series(1,1001) g), 30) q;
+  -- 142 (12 Dec 2026): the cap is 1,000, Hadi's number from the 10 Dec walkthrough.
+  if not r.ok and r.msg ~* 'at most 1000' then
+    rep := rep || E'\n 9  ok   1,001 rows is refused, and the refusal says how many are allowed (1,000)';
+  else fails := fails+1; rep := rep || format(E'\n 9  FAIL a 1001-row batch returned ok=%s msg=%L', r.ok, r.msg); end if;
 
   select count(*) into n from wholesale_v2.v2_buyer_invites b where b.wid = w;
   if n = 8 then rep := rep || E'\n 9b ok   ...and the refused batch minted nothing at all';
