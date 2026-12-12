@@ -92,6 +92,7 @@ const STATUS_WORD: Record<string, { ar: string; en: string }> = {
   shipped:   { ar: "في الطريق",     en: "on its way" },
   delivered: { ar: "تم تسليمه",     en: "delivered" },
   cancelled: { ar: "تم إلغاؤه",     en: "cancelled" },
+  changed:   { ar: "تم تعديله",     en: "changed" },
 };
 
 export function buyerText(status: string, lang: string, ref: string, store: string, link: string): string {
@@ -103,6 +104,8 @@ export function buyerText(status: string, lang: string, ref: string, store: stri
     shipped:   [`🚚 طلبك رقم ${ref} من ${s} في الطريق إليك.`, `🚚 Your order ${ref} from ${s} is on its way.`],
     delivered: [`📦 تم تسليم طلبك رقم ${ref}. شكراً لتعاملك مع ${s}!`, `📦 Your order ${ref} was delivered. Thank you for ordering from ${s}!`],
     cancelled: [`❌ تم إلغاء طلبك رقم ${ref} من ${s}. للاستفسار راسلنا هنا.`, `❌ Your order ${ref} from ${s} was cancelled. Reply here with any question.`],
+    // 149b: the buyer changed the order themselves (Chat 7's "Change this order") — not a cancellation.
+    changed:   [`✏️ عدّلت طلبك رقم ${ref} من ${s}. طلبك الجديد يحلّ محله.`, `✏️ You changed your order ${ref} from ${s}. Your new order replaces it.`],
   };
   const pair = lines[status] || [`ℹ️ تحديث على طلبك رقم ${ref} من ${s}.`, `ℹ️ An update on your order ${ref} from ${s}.`];
   const follow = link ? (ar ? `\nتابع طلبك: ${link}` : `\nFollow your order: ${link}`) : "";
