@@ -463,8 +463,15 @@ export async function createProduct(wid, draft = {}, { uploader = uploadProductI
       supplier_id: draft.supplierId || null,
       // Batch 18, the coarsest barcode tier: one code for the whole style.
       barcode: String(draft.barcode || "").trim() || null,
+      // Chat 4 (Desk #778, migration 144): the product's code — what is on
+      // the box, label or invoice — and what it is made of.
+      source_ref: String(draft.code || "").trim() || null,
+      material: String(draft.material || "").trim() || null,
     }).select("id, name").single()
   );
+  if (pErr && String(pErr.message || "").includes("v2_products_code_per_store_uq")) {
+    return { ok: false, error: `Another product already has the code ${String(draft.code || "").trim()}. Open that one, or use a different code.` };
+  }
   if (pErr || !product) {
     return { ok: false, error: pErr?.message || "Could not create the product." };
   }
@@ -755,9 +762,16 @@ export async function updateProduct(productId, draft = {}, { uploader = uploadPr
       moq_qty: Math.max(1, Number(draft.moqQty) || 1),
       supplier_id: draft.supplierId || null,
       barcode: String(draft.barcode || "").trim() || null,
+      // Chat 4 (144): only written when the form sent them, so a caller that
+      // does not know about the code or the fabric can never wipe them.
+      ...(draft.code !== undefined ? { source_ref: String(draft.code || "").trim() || null } : {}),
+      ...(draft.material !== undefined ? { material: String(draft.material || "").trim() || null } : {}),
       updated_at: new Date().toISOString(),
     }).eq("id", productId)
   );
+  if (pErr && String(pErr.message || "").includes("v2_products_code_per_store_uq")) {
+    return { ok: false, error: `Another product already has the code ${String(draft.code || "").trim()}. Use a different code.` };
+  }
   if (pErr) {
     return {
       ok: false,
