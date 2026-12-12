@@ -37,6 +37,8 @@ import { inviteView } from "./views/public-order.js";
 import { isStorefrontPath, registerStorefrontPublicRoutes, registerStorefrontRoutes } from "./views/storefronts.js";
 // 149 (Chat 9, Desk #778): WhatsApp — send photos, broadcast, set up (#/wholesaler/whatsapp…).
 import { registerWhatsappRoutes } from "./views/whatsapp.js";
+import { registerPlanRoutes } from "./views/plans.js";   // 150 (Chat 10): #/owner/plans, #/wholesaler/plan
+import { bilingualShell } from "./lib/shell-i18n.js";   // Chat 10: Arabic for the older screens
 import { storefrontByHost } from "./data/storefronts.js";
 
 const root = document.getElementById("app-root");
@@ -161,6 +163,7 @@ function mountShell(established) {
   // Mobile navigation. Rendered ALWAYS, alongside the sidebar -- CSS decides
   // which is visible, so rotating a phone or resizing a window needs no JS.
   renderBottomNav(document.getElementById("bottomnav"), session.role);
+  bilingualShell(document);   // Chat 10 (Desk #778): every older screen in Arabic too, the screen area right-to-left
 
   // 143 (Chat 3, Desk #778). One role, one set of screens: a customer who types
   // #/wholesaler/... is sent home, not drawn the owner's editors. And while a
@@ -182,6 +185,7 @@ function mountShell(established) {
   registerStoreAccessRoutes(router);   // 142: /buyer/account
   registerStorefrontRoutes(router);   // 146: #/shop/<slug> + /wholesaler/storefronts
   registerWhatsappRoutes(router);     // 149 (Chat 9): #/wholesaler/whatsapp, /broadcast, /business
+  registerPlanRoutes(router);         // 150 (Chat 10): Plans & prices (owner), My plan (wholesaler)
   registerMobileOpsRoutes(router);
   registerImportRoutes(router);
   registerIntegrationsRoutes(router);
