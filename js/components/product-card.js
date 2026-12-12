@@ -7,6 +7,8 @@
 import { cart } from "../data/cart.js";
 import { toast } from "./toast.js";
 import { tierForQty, nextTier, effectivePrice, productMoqStatus, variantMoqStatus, marginPct, round2 } from "../data/pricing.js";
+// Chat 5 (145): the offer badge and the "which discount applied" line.
+import { appliedDiscountText, formatOfferDay } from "../data/pricing.js";
 import { flyToCart } from "../lib/animations/fly-to-cart.js";
 import { openHologramModal } from "../lib/animations/product-hologram.js";
 
@@ -59,6 +61,9 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
   // "before" price. Both default to 0, so a screen that has not been taught
   // about discounts prices exactly as it did before.
   discountPct = 0, customerPct = 0,
+  // Migration 145: live offers by product id. Optional; without it the card
+  // prices and reads exactly as before.
+  offersByProduct = null,
   // Pinned to the top of this catalog. The card SAYS SO rather than relying on
   // the reader remembering that everything above a header is special -- by the
   // time you have scrolled past six of them the header is off screen and the
@@ -207,6 +212,7 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
         basePrice: v.price, productId: product.id, variantId: v.id,
         aggregateQty: aggQty, tiersByProduct: tiersByProductLocal, overridesByVariant,
         discountPct, customerPct,
+        offersByProduct,
       }));
     if (!prices.length) return null;
     const lo = Math.min(...prices.map((p) => p.price));
@@ -224,7 +230,14 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
     const was = r && r.cut
       ? ` <s class="pc-was" style="color:var(--text-tertiary);font-weight:400;">${r.listLo === r.listHi ? money(r.listLo, currency) : `${money(r.listLo, currency)} – ${money(r.listHi, currency)}`}</s>`
       : "";
+    // Migration 145: a live offer is the one discount a buyer is MEANT to see
+    // before adding anything -- so it is a badge on the card, with its last day.
+    const offer = offersByProduct?.get(product.id);
+    const offerBadge = offer && offer.pct > 0
+      ? `<span class="badge pc-offer-badge">Offer −${Number.isInteger(offer.pct) ? offer.pct : offer.pct.toFixed(1)}%${offer.endsOn ? ` · ends ${formatOfferDay(offer.endsOn)}` : ""}</span>`
+      : "";
     header.innerHTML = `
+      ${offerBadge ? `<div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;">${offerBadge}</div>` : ""}
       <div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;">${badges.join("")}</div>
       <h4 style="margin-bottom:2px;">${esc(product.name)}</h4>
       <div style="color:var(--text-secondary);font-size:13px;display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;">
@@ -394,6 +407,7 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
           aggregateQty: inCart + pack.unitCount * Math.max(n, 1),
           basePriceFor: (vid) => product.variants.find((v) => v.id === vid)?.price || 0,
           tiersByProduct: tiersByProductLocal, overridesByVariant, discountPct, customerPct,
+          offersByProduct,
         });
       }
 
@@ -681,6 +695,7 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
     const { subtotal } = priceCart(lines, {
       basePriceFor: (vid) => product.variants.find((v) => v.id === vid)?.price || 0,
       tiersByProduct: tiersByProductLocal, overridesByVariant, discountPct, customerPct,
+      offersByProduct,
     });
     const pieces = lines.reduce((n, l) => n + (l.isPack
       ? (l.components || []).reduce((s, c) => s + c.qtyPerPack * l.packQty, 0)
@@ -912,12 +927,20 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
           basePrice: variant.price, productId: product.id, variantId: variant.id,
           aggregateQty: aggQty, tiersByProduct: tiersByProductLocal, overridesByVariant,
           discountPct, customerPct,
+          offersByProduct,
         });
         const label = source === "override" ? "your price" : source === "tier" ? "tier price" : "price";
         const shown = listPrice > price
           ? `<s class="pc-was">${money(listPrice, currency)}</s> <strong>${money(price, currency)}</strong>`
           : money(price, currency);
         lines.push(`<div>${shown} per piece (${label})</div>`);
+        // 145: say WHICH discount is in that number, the same words the cart uses.
+        const appliedText = appliedDiscountText(effectivePrice({
+          basePrice: variant.price, productId: product.id, variantId: variant.id,
+          aggregateQty: aggQty, tiersByProduct: tiersByProductLocal, overridesByVariant,
+          discountPct, customerPct, offersByProduct,
+        }).applied);
+        if (appliedText) lines.push(`<div class="pc-applied">${esc(appliedText)}</div>`);
         lines.push(`<div><strong>${draft}</strong> pieces${baseUnit > 1 ? ` <span class="pc-multiplier">(${draft / baseUnit} × ${baseUnit})</span>` : ""} = <strong>${money(round2(price * draft), currency)}</strong></div>`);
         const skuMoq = variantMoqStatus(variant, draft);
         if (!skuMoq.met) lines.push(`<div class="os-warn">Add ${skuMoq.short} more of this SKU (min ${skuMoq.required})</div>`);
@@ -953,6 +976,7 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
         basePrice: variant.price, productId: product.id, variantId: variant.id,
         aggregateQty: otherQty + draft, tiersByProduct: tiersByProductLocal, overridesByVariant,
         discountPct, customerPct,
+        offersByProduct,
       });
       commit.disabled = true;
       const result = await cart.setLineQty(wid, {
