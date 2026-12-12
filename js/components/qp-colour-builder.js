@@ -19,6 +19,7 @@ import { t } from "../lib/i18n.js";
 import { COMMON_COLOURS } from "../lib/quick-draft.js";
 import { packsForSelling } from "../lib/colour-order.js";
 import "../lib/colour-order-ar.js";
+import { decorateCuts } from "./qp-cutouts.js";   // 13 Dec 2026, 00:40: each colour's see-through cut-out
 
 function ensureStyles() {
   if (document.getElementById("qp-colours-css")) return;
@@ -79,6 +80,7 @@ export function mountColourCards(host, state, repaint) {
     <input type="file" class="qpc-file" accept="image/*" hidden>
     <p class="qpc-note">${esc(t("{a} of {b} colours have a photo.", { a: list.filter((c) => state.colourPhotos.get(key(c))).length, b: list.length }))}</p>`;
 
+  decorateCuts(host, state, repaint);   // 13 Dec 2026, 00:40: the cut-out line under each colour
   const file = host.querySelector(".qpc-file");
   let target = null;
   host.querySelectorAll("[data-photo]").forEach((b) => b.addEventListener("click", () => {

@@ -20,6 +20,7 @@ import { packBreakdown } from "../lib/pack-breakdown.js";
 import { t } from "../lib/i18n.js";   // Chat 7 (Desk #778): new words on this card in English + Arabic
 import { openPhotoViewer } from "../lib/photo-viewer.js";   // Chat 7: "tap again and it opens big"
 import { orderColours, orderPacks, packPhotos } from "../lib/colour-order.js";   // 13 Dec 2026: colour order + a photo per pack
+import { cutoutOf, packCutouts } from "../lib/colour-order.js";   // 13 Dec 2026, 00:40: colours as see-through cut-outs
 /** Sum of this product's qty already in the cart, across every colour/
  * size -- the "aggregated across colorways" basis for both tiered pricing
  * and product-level MOQ (Batch 6).
@@ -392,6 +393,13 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
         pic.setAttribute("aria-label", pack.color ? t("See {colour} big", { colour: pack.color }) : t("See the colours big"));
         pic.style.cssText = `flex:none;width:64px;height:80px;border-radius:10px;overflow:hidden;padding:0;border:1px solid var(--border-subtle,#e5e5e5);background:#f4f2ee;display:grid;cursor:zoom-in;${packPics.length > 1 ? "grid-template-columns:1fr 1fr;gap:1px;" : ""}`;
         pic.innerHTML = packPics.map((u) => `<img src="${esc(u)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;">`).join("");
+        // 13 Dec 2026, 00:40 (Hadi's Moow video): where the colours have cut-outs, the pack shows the garment itself on
+        // a see-through background instead of the photo. A tap still opens the real photos big.
+        const packCuts = packCutouts(product, pack);
+        if (packCuts.length) {
+          pic.classList.add("is-cut");
+          pic.innerHTML = packCuts.map((u) => `<img src="${esc(u)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:contain;display:block;">`).join("");
+        }
         pic.addEventListener("click", () => openPhotoViewer(packPics, { label: pack.color || pack.name || "" }));
         row.insertBefore(head, info);
         head.appendChild(pic);
@@ -628,6 +636,9 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
       img.setAttribute("loading", "lazy");
       img.setAttribute("decoding", "async");
       img.src = pics[0];
+      // 13 Dec 2026, 00:40: the colour's see-through cut-out, where it has one, instead of the photo.
+      const cutUrl = cutoutOf(product, c.name);
+      if (cutUrl) { img.src = cutUrl; sw.classList.add("pc-swatch-cut"); }
       // A dead photo turns the tile back into the plain colour dot it was.
       img.addEventListener("error", () => {
         img.remove();
