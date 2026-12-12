@@ -37,6 +37,12 @@ async function restCall(path: string, init: RequestInit = {}) {
       "Content-Type": "application/json",
       apikey: SERVICE_KEY,
       Authorization: `Bearer ${SERVICE_KEY}`,
+      // 149 (Chat 9, Desk #778): every table and function this file reads lives in
+      // the wholesale_v2 schema since migration 026. Without these two headers
+      // PostgREST looked in `public`, found nothing, and every dispatch quietly
+      // read "no settings" and could not even mark its own event. Found 12 Dec 2026.
+      "Accept-Profile": "wholesale_v2",
+      "Content-Profile": "wholesale_v2",
       ...(init.headers || {}),
     },
   });
@@ -66,6 +72,72 @@ async function markEvent(eventId: number, status: string, detail: string, httpSt
   });
 }
 
+// ---------------------------------------------------------------- 149 (Chat 9, Desk #778)
+// Order messages to the buyer: "order received, status, shipping — like a tracker"
+// (Hadi, 10 Dec walkthrough). Arabic unless the customer's language is English.
+const ORDER_LINK_BASE = "https://oggi-wholesale-v2.oggi-teamz.workers.dev/#/o/";
+
+/** A phone as WhatsApp wants it: digits only, with the country code. A local
+ *  Lebanese number ("70 123 456", "03 123456") gets 961 in front. */
+export function waDigits(raw: string): string {
+  let d = String(raw || "").replace(/\D/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  if (d.length >= 7 && d.length <= 8) d = "961" + d.replace(/^0/, "");
+  return d;
+}
+
+const STATUS_WORD: Record<string, { ar: string; en: string }> = {
+  new:       { ar: "وصل",          en: "received" },
+  confirmed: { ar: "تم تأكيده",     en: "confirmed" },
+  shipped:   { ar: "في الطريق",     en: "on its way" },
+  delivered: { ar: "تم تسليمه",     en: "delivered" },
+  cancelled: { ar: "تم إلغاؤه",     en: "cancelled" },
+};
+
+export function buyerText(status: string, lang: string, ref: string, store: string, link: string): string {
+  const ar = lang !== "en";
+  const s = store || (ar ? "التاجر" : "the wholesaler");
+  const lines: Record<string, [string, string]> = {
+    new:       [`✅ وصل طلبك رقم ${ref} إلى ${s}. سنؤكده قريباً.`, `✅ Your order ${ref} reached ${s}. We will confirm it soon.`],
+    confirmed: [`👍 تم تأكيد طلبك رقم ${ref} من ${s} وبدأنا تجهيزه.`, `👍 Your order ${ref} from ${s} is confirmed and being prepared.`],
+    shipped:   [`🚚 طلبك رقم ${ref} من ${s} في الطريق إليك.`, `🚚 Your order ${ref} from ${s} is on its way.`],
+    delivered: [`📦 تم تسليم طلبك رقم ${ref}. شكراً لتعاملك مع ${s}!`, `📦 Your order ${ref} was delivered. Thank you for ordering from ${s}!`],
+    cancelled: [`❌ تم إلغاء طلبك رقم ${ref} من ${s}. للاستفسار راسلنا هنا.`, `❌ Your order ${ref} from ${s} was cancelled. Reply here with any question.`],
+  };
+  const pair = lines[status] || [`ℹ️ تحديث على طلبك رقم ${ref} من ${s}.`, `ℹ️ An update on your order ${ref} from ${s}.`];
+  const follow = link ? (ar ? `\nتابع طلبك: ${link}` : `\nFollow your order: ${link}`) : "";
+  return (ar ? pair[0] : pair[1]) + follow;
+}
+
+async function handleBuyerStatus(eventId: number, payload: any, phoneNumberId: string, accessToken: string) {
+  const to = waDigits(payload?.to || "");
+  if (to.length < 9) return markEvent(eventId, "skipped", "this customer's phone number is too short to message");
+  const lang = payload?.lang === "en" ? "en" : "ar";
+  const ref = String(payload?.ref || "");
+  const link = payload?.token ? ORDER_LINK_BASE + payload.token : "";
+  const word = (STATUS_WORD[payload?.status] || { ar: payload?.status, en: payload?.status })[lang];
+  // A Meta-approved template works at any time. Plain text only works within 24 h
+  // of the customer's last message to this number (Meta's rule, not ours).
+  const body = payload?.template
+    ? { messaging_product: "whatsapp", to, type: "template", template: {
+          name: payload.template, language: { code: payload.template_lang || lang },
+          components: [{ type: "body", parameters: [
+            { type: "text", text: ref }, { type: "text", text: word }, { type: "text", text: payload?.store || "" }] }] } }
+    : { messaging_product: "whatsapp", to, type: "text",
+        text: { body: buyerText(payload?.status, lang, ref, payload?.store || "", link), preview_url: false } };
+  const res = await fetch(`https://graph.facebook.com/v19.0/${phoneNumberId}/messages`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  const text = await res.text();
+  let detail = `to …${to.slice(-4)} (${payload?.status}): ${text.slice(0, 400)}`;
+  if (!res.ok && /131047|re-engagement|24 hours/i.test(text)) {
+    detail = `to …${to.slice(-4)}: outside WhatsApp's 24-hour window — add an approved order-update template in WhatsApp settings so these always go out. ${text.slice(0, 200)}`;
+  }
+  return markEvent(eventId, res.ok ? "success" : "failed", detail, res.status);
+}
+
 async function handleWhatsapp(wid: string, eventId: number, eventType: string, payload: any) {
   const settings = await getSettings(wid, "whatsapp");
   const phoneNumberId = settings?.config?.phone_number_id;
@@ -73,6 +145,10 @@ async function handleWhatsapp(wid: string, eventId: number, eventType: string, p
   if (!phoneNumberId || !accessToken) {
     return markEvent(eventId, "skipped", "not_configured: WhatsApp needs config.phone_number_id and a saved access_token secret");
   }
+  // 149 (Chat 9, Desk #778): a message TO THE BUYER about their own order
+  // (queued by trigger v2_orders_buyer_whatsapp_trg when the store switched
+  // "order messages" on). Goes to payload.to, never to notify_phone.
+  if (eventType === "buyer_order_status") return handleBuyerStatus(eventId, payload, phoneNumberId, accessToken);
   const buyerPhone = settings?.config?.notify_phone; // wholesaler's own ops number to notify, or a mapped buyer number
   if (!buyerPhone) {
     return markEvent(eventId, "skipped", "not_configured: no notify_phone configured to send to");
