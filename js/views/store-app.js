@@ -26,6 +26,8 @@ import { categoriesOf, inCategory, storefrontSiblings, storefrontFacts } from ".
 import { defaultCatalogFilters, distinctColorsAndSizes, filterAndSortCatalog } from "../data/catalog-filter.js";
 import { describeRule, rulesInUse } from "../lib/store-rules.js";
 import { orderColours, orderPacks, photoOfColour } from "../lib/colour-order.js";   // 13 Dec 2026, Desk #778
+import { colourPicture, cutoutOf, hasCutouts } from "../lib/colour-order.js";   // 13 Dec 2026, 00:40: colours as cut-outs
+import { mountPackingUnits } from "../components/sa-packing-units.js";   // 13 Dec 2026, 00:40: the "Packing unit" list
 import { openPhotoViewer } from "../lib/photo-viewer.js";
 import { devAuth } from "../lib/dev-auth.js";
 import "../lib/store-app-ar.js";
@@ -411,6 +413,27 @@ export async function mountStoreApp(outlet, ctx) {
         ${colours.length ? `<span class="sa-sw">${colours.map((c) => `<i style="background:${esc(c.hex || "#ccc")}" title="${esc(c.name)}"></i>`).join("")}${more > 0 ? `<em>+${more}</em>` : ""}</span>` : ""}
         <span class="sa-inorder" data-inorder="${esc(p.id)}" hidden></span>
       </span>`;
+    // 13 Dec 2026, 00:40 (Desk #778, Hadi's video of the Moow app): under the photo, each colour as a see-through
+    // cut-out of the item itself instead of a dot. A colour with no cut-out shows its photo, small; one with neither
+    // keeps its dot. The dots row stays in the page for screen readers and the old look, hidden while cut-outs show.
+    if (hasCutouts(p)) {
+      const all = p.colors || [];
+      const shown = all.slice(0, 4);
+      const row = document.createElement("span");
+      row.className = "sa-cuts";
+      row.setAttribute("data-testid", "sa-cuts");
+      row.innerHTML = shown.map((c) => {
+        const pic = colourPicture(p, c.name);
+        return pic.url
+          ? `<img class="sa-cut is-${pic.kind}" src="${esc(pic.url)}" alt="${esc(c.name)}" title="${esc(c.name)}" loading="lazy" decoding="async">`
+          : `<i class="sa-cut is-dot" style="background:${esc(c.hex || "#ccc")}" title="${esc(c.name)}"></i>`;
+      }).join("") + (all.length > shown.length ? `<em>+${all.length - shown.length}</em>` : "");
+      row.querySelectorAll("img.sa-cut").forEach((im) => im.addEventListener("error", () => im.remove(), { once: true }));
+      const meta = b.querySelector(".sa-tmeta");
+      if (meta) meta.insertBefore(row, meta.firstChild);
+      b.querySelector(".sa-sw")?.setAttribute("hidden", "");
+      b.classList.add("has-cuts");
+    }
     const img0 = b.querySelector("img");
     if (img0) img0.addEventListener("error", () => { img0.replaceWith(Object.assign(document.createElement("span"), { className: "sa-ph-empty", textContent: (p.name || "?").charAt(0) })); }, { once: true });
     paintInOrder(b.querySelector("[data-inorder]"));
@@ -844,6 +867,19 @@ export async function mountStoreApp(outlet, ctx) {
         c.textContent = code;
         card.querySelector("h4")?.before(c);
       }
+      // 13 Dec 2026, 00:40: in the "How it's sold" picture too, each colour as its cut-out where it has one.
+      ruleBox.querySelectorAll(".sa-pack tbody th").forEach((th) => {
+        const cut = cutoutOf(p, (th.textContent || "").trim());
+        const ph = th.querySelector("img.sa-pack-ph");
+        if (cut && ph) { ph.src = cut; ph.classList.add("is-cut"); }
+        else if (cut) {
+          const dot = th.querySelector("i");
+          if (dot) dot.replaceWith(Object.assign(document.createElement("img"), { className: "sa-pack-ph is-cut", src: cut, alt: "" }));
+        }
+      });
+      // 13 Dec 2026, 00:40 (Hadi's Moow video): the packs as one "Packing unit" list — number, cut-out, colour, price,
+      // − + — with a single "Add to order" at the bottom. It lays out the card's own rows; buying is unchanged.
+      mountPackingUnits(card, orderPacks(p, packsByProduct.get(p.id) || []), { series: p.sellingModel === "ratio" || p.sellingModel === "series" });
       wrap.appendChild(card);
       frag.appendChild(wrap);
     }
