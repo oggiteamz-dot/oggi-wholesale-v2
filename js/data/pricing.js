@@ -109,7 +109,83 @@ export async function getPricingContext(productIds, accountId, { clientId = null
     discountPct = Number(data) || 0;
   }
 
-  return { tiersByProduct, overridesByVariant, discountPct };
+  // Migration 145 (Chat 5, Desk #778). A live OFFER on a product -- the same
+  // for every buyer and every door, so it is asked for per PRODUCT, never per
+  // catalog. The server decides which offer is live (dates are Beirut days);
+  // this only carries the answer to the card and the cart so they can say
+  // "Offer −6% · ends 31 Dec" and price exactly what the invoice will.
+  const offersByProduct = new Map();
+  if (productIds.length && (accountId || token)) {
+    const { data: offers } = await sbCall(
+      supabase.rpc("v2_offers_for", {
+        p_product_ids: productIds, p_account_id: accountId || null, p_token: token || null,
+      })
+    );
+    (offers || []).forEach((o) => offersByProduct.set(o.product_id, {
+      pct: Number(o.pct) || 0, combine: !!o.combine, name: o.catalog_name || "Offer", endsOn: o.ends_on || null,
+    }));
+  }
+
+  return { tiersByProduct, overridesByVariant, discountPct, offersByProduct };
+}
+
+/**
+ * Migration 145. The buyer's normal rate meets a live offer -- the ONE
+ * stacking rule, mirrored from wholesale_v2.v2_apply_offer_pct:
+ *   no offer       -> the normal rate, unchanged
+ *   offer combines -> they add up        (Haj Zahed 5% + 6% = 11%)
+ *   otherwise      -> the bigger one wins (Haj Zahed 5% vs 6% -> 6%)
+ */
+export function applyOfferPct(basePct, offerPct, combine) {
+  const base = Number(basePct) || 0;
+  const offer = Number(offerPct) || 0;
+  if (offer <= 0) return base;
+  return combine ? base + offer : Math.max(base, offer);
+}
+
+/** Which discount the buyer is getting on a line, in words they can read in the
+ *  cart. `kind` is one of: "offer", "combined", "customer", or null (nothing
+ *  to say). The store dial is silent by design and is never named. */
+export function appliedDiscount({ offer = null, basePct = 0, customerPct = 0, source = "base" }) {
+  if (source === "override") return { kind: null };
+  const cust = Number(customerPct) || 0;
+  const o = offer && Number(offer.pct) > 0 ? offer : null;
+  if (o && o.combine) return { kind: "combined", customerPct: cust, offerPct: Number(o.pct), offer: o };
+  if (o && Number(o.pct) > (Number(basePct) || 0)) return { kind: "offer", offerPct: Number(o.pct), offer: o };
+  if (cust > 0) return { kind: "customer", customerPct: cust, beatOffer: o ? Number(o.pct) : null };
+  return { kind: null };
+}
+
+/** The sentence for appliedDiscount(), shared by the card and the cart so the
+ *  two never word the same rule differently. */
+export function appliedDiscountText(a, { short = false } = {}) {
+  if (!a || !a.kind) return "";
+  const ends = a.offer?.endsOn ? ` · ends ${formatOfferDay(a.offer.endsOn)}` : "";
+  if (a.kind === "offer") return `Offer −${fmtPct(a.offerPct)}${short ? "" : " applied"}${ends}`;
+  if (a.kind === "combined") {
+    return a.customerPct > 0
+      ? `Your ${fmtPct(a.customerPct)} + offer ${fmtPct(a.offerPct)}${short ? "" : " combined"}${ends}`
+      : `Offer −${fmtPct(a.offerPct)}${short ? "" : " applied"}${ends}`;
+  }
+  if (a.kind === "customer") {
+    return `Your ${fmtPct(a.customerPct)} discount${short ? "" : " applied"}${
+      a.beatOffer ? ` (better than the ${fmtPct(a.beatOffer)} offer)` : ""}`;
+  }
+  return "";
+}
+
+function fmtPct(n) {
+  const v = Number(n) || 0;
+  return `${Number.isInteger(v) ? v : v.toFixed(1)}%`;
+}
+
+/** "2026-12-31" -> "31 Dec". Read as a calendar day, not an instant, so no
+ *  time zone can move it to the 30th. */
+export function formatOfferDay(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ""));
+  if (!m) return "";
+  const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  return `${Number(m[3])} ${months[Number(m[2]) - 1]}`;
 }
 
 /** Best-effort client_id resolution for a buyer session: matches the
@@ -164,27 +240,40 @@ export function effectivePrice({
   basePrice, productId, variantId, aggregateQty,
   tiersByProduct, overridesByVariant,
   discountPct = 0, customerPct = 0,
+  // Migration 145: live offers by product id ({ pct, combine, name, endsOn }).
+  // Optional -- a screen that does not pass it prices exactly as before.
+  offersByProduct = null,
 }) {
   const override = overridesByVariant?.get(variantId);
   if (override != null) {
-    return { price: override, listPrice: override, source: "override" };
+    return { price: override, listPrice: override, source: "override", applied: { kind: null } };
   }
 
   const tier = tierForQty(tiersByProduct?.get(productId), aggregateQty);
   const before = tier ? tier.unitPrice : basePrice;
   const source = tier ? "tier" : "base";
 
-  const pct = Number(discountPct) || 0;
+  const basePct = Number(discountPct) || 0;
+  const offer = offersByProduct?.get(productId) || null;
+  const pct = offer ? applyOfferPct(basePct, offer.pct, offer.combine) : basePct;
+  const applied = appliedDiscount({ offer, basePct, customerPct, source });
   const price = pct === 0 ? round2(before) : round2(Math.max(before * (1 - pct / 100), 0));
 
   // The catalog's own share is invisible to the buyer, so the struck-through
   // "before" is the price with only the CUSTOMER's share added back. When the
   // customer has no share, before === price and the UI shows no strikethrough
   // at all -- one price, no theatre.
-  const catalogOnlyPct = pct - (Number(customerPct) || 0);
+  // 145: measured from the NORMAL rate (basePct), so a live offer -- which the
+  // buyer is meant to see -- shows as a cut against the price they would pay
+  // without it. With no offer basePct === pct and this is the old line exactly.
+  const catalogOnlyPct = basePct - (Number(customerPct) || 0);
   const listPrice = round2(Math.max(before * (1 - catalogOnlyPct / 100), 0));
 
-  return { price, listPrice, source, tier: tier || undefined, discountPct: pct };
+  // When the OFFER won, the store's silent share no longer applies -- so the
+  // honest "was" is the full list price, and "−6%" on the badge is exactly the
+  // cut between the two numbers the buyer reads.
+  return { price, listPrice: applied.kind === "offer" ? round2(before) : listPrice,
+           source, tier: tier || undefined, discountPct: pct, applied };
 }
 
 /** Two decimal places, the way Postgres round(numeric, 2) does it. Kept in one

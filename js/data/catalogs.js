@@ -29,7 +29,7 @@ export async function listCatalogs(wid) {
       // here deliberately. 045 revoked the blanket grant on this table so that
       // adding a column would have to be a decision to publish it; that only
       // holds if the read side is updated on purpose too.
-      .select("id, wid, name, description, is_default, active, created_at, access_tier, discount_pct, discount_mode, share_token, is_public, billboard_enabled, billboard_image_url, billboard_media_type, billboard_product_id, billboard_cta, highlight_label")
+      .select("id, wid, name, description, is_default, active, created_at, access_tier, discount_pct, discount_mode, share_token, is_public, billboard_enabled, billboard_image_url, billboard_media_type, billboard_product_id, billboard_cta, highlight_label, kind, offer_pct, starts_on, ends_on, offer_combine")
       .eq("wid", wid)
       .order("is_default", { ascending: false })
       .order("name", { ascending: true })
@@ -51,6 +51,13 @@ export async function listCatalogs(wid) {
       billboardProductId: c.billboard_product_id || null,
       billboardCta: c.billboard_cta || "",
       highlightLabel: c.highlight_label || "Featured",
+      // Migration 145 (Chat 5). An OFFER is a dated discount on the products in
+      // it, applied to the product for every buyer while it runs.
+      kind: c.kind === "offer" ? "offer" : "normal",
+      offerPct: Number(c.offer_pct) || 0,
+      startsOn: c.starts_on || null,
+      endsOn: c.ends_on || null,
+      offerCombine: !!c.offer_combine,
     })),
   };
 }
@@ -66,7 +73,7 @@ export async function listCatalogs(wid) {
 export async function getCatalogProducts(catalogId) {
   const { data: links, error } = await sbCall(
     supabase.from("v2_catalog_products")
-      .select("product_id, sort_order, added_at, highlighted")
+      .select("product_id, sort_order, added_at, highlighted, offer_pct")
       .eq("catalog_id", catalogId)
       // Highlighted first, exactly as the buyer sees it. The wholesaler
       // arranging a catalog and the customer reading it must be looking at the
@@ -102,6 +109,8 @@ export async function getCatalogProducts(catalogId) {
 
   const order = new Map((links || []).map((l, i) => [l.product_id, i]));
   const highlightedBy = new Map((links || []).map((l) => [l.product_id, !!l.highlighted]));
+  // 145: an item's own % inside an offer (null = the offer's %).
+  const offerPctBy = new Map((links || []).map((l) => [l.product_id, l.offer_pct == null ? null : Number(l.offer_pct)]));
   return {
     ok: true,
     rows: (products || []).map((p) => {
@@ -112,6 +121,7 @@ export async function getCatalogProducts(catalogId) {
         archived: !!p.archived, sellingModel: p.selling_model, createdAt: p.created_at,
         base_unit: p.base_unit,
         highlighted: !!highlightedBy.get(p.id),
+        offerPct: offerPctBy.get(p.id) ?? null,
         variantCount: vs.length,
         // ---------------------------------------------------------------
         // `variants` added 23 Aug 2026 (Batch 8C.1). THE BUG THIS FIXES:
@@ -158,6 +168,7 @@ export async function getCatalogProducts(catalogId) {
 
 export async function createCatalog(wid, {
   name, description = null, accessTier = 1, discountPct = 0, discountMode = "combine",
+  kind = "normal",
 } = {}) {
   const clean = String(name || "").trim();
   if (!clean) return { ok: false, error: "Give the catalog a name." };
@@ -170,6 +181,7 @@ export async function createCatalog(wid, {
         access_tier: Number(accessTier) || 1,
         discount_pct: Number(discountPct) || 0,
         discount_mode: discountMode,
+        kind: kind === "offer" ? "offer" : "normal",
       })
       .select("id, name").single()
   );
@@ -503,4 +515,118 @@ export async function catalogProductsByToken(token, accountId = null) {
     supabase.rpc("v2_catalog_products_by_token", { p_token: token, p_account_id: accountId || null })
   );
   return (data || []).map((r) => ({ id: r.product_id, highlighted: !!r.highlighted }));
+}
+
+
+// ---------------------------------------------------------------------
+// OFFERS (migration 145, Chat 5 of Desk #778)
+// ---------------------------------------------------------------------
+// Hadi, Recording 162: "A catalog can be an offer: a discount on chosen items,
+// from one date to another." Brief decision: a per-offer switch "Combine with
+// customer discounts" -- off (default) the bigger discount wins, on they add up.
+//
+// The price itself is the server's (v2_effective_unit_price). Everything here
+// only reads and writes the offer's settings, and says in words what they do.
+
+/** The same bounds the database checks (v2_catalogs_offer_pct_ck,
+ *  v2_catalogs_offer_dates_ck), in words a wholesaler can act on. */
+export function offerProblem({ offerPct, startsOn, endsOn }) {
+  const pct = Number(offerPct);
+  if (!Number.isFinite(pct) || pct < 0 || pct > 100) return "The offer has to be between 0% and 100% off.";
+  if (startsOn && endsOn && String(endsOn) < String(startsOn)) return "The last day cannot be before the first day.";
+  return null;
+}
+
+/** Turn a catalog into an offer (or back), and set its %, dates and the
+ *  combine switch. Dates are "YYYY-MM-DD" (Beirut days) or null. */
+export async function updateCatalogOffer(catalogId, { kind, offerPct, startsOn, endsOn, combine }) {
+  const bad = offerProblem({ offerPct, startsOn, endsOn });
+  if (bad) return { ok: false, error: bad };
+  const { error } = await sbCall(
+    supabase.from("v2_catalogs").update({
+      kind: kind === "offer" ? "offer" : "normal",
+      offer_pct: Number(offerPct) || 0,
+      starts_on: startsOn || null,
+      ends_on: endsOn || null,
+      offer_combine: !!combine,
+      updated_at: new Date().toISOString(),
+    }).eq("id", catalogId)
+  );
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+/** One item's own % inside an offer. null/"" = use the offer's %. */
+export async function setProductOfferPct(catalogId, productId, pct) {
+  const value = pct === null || pct === undefined || String(pct).trim() === "" ? null : Number(pct);
+  if (value !== null && (!Number.isFinite(value) || value < 0 || value > 100)) {
+    return { ok: false, error: "An item's offer has to be between 0% and 100% off." };
+  }
+  const { error } = await sbCall(
+    supabase.from("v2_catalog_products").update({ offer_pct: value })
+      .eq("catalog_id", catalogId).eq("product_id", productId)
+  );
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, pct: value };
+}
+
+/** Today as a Beirut calendar day, "YYYY-MM-DD" -- the same day the server
+ *  uses to decide whether an offer is live. */
+export function beirutToday(now = new Date()) {
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  } catch (_) {
+    return new Date(now.getTime() + 2 * 3600e3).toISOString().slice(0, 10);
+  }
+}
+
+function dayDiff(a, b) {
+  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400e3);
+}
+
+/** Where an offer stands, in one line. state: draft | upcoming | live | ended | off.
+ *  Pure, so the screen and the gate share it. */
+export function offerStatus(c, today = beirutToday()) {
+  if (!c || c.kind !== "offer") return { state: "normal", text: "" };
+  if (!c.active) return { state: "off", text: "Switched off — buyers pay normal prices." };
+  if (!(Number(c.offerPct) > 0)) return { state: "draft", text: "No discount set yet — buyers pay normal prices." };
+  if (c.startsOn && today < c.startsOn) {
+    const d = dayDiff(today, c.startsOn);
+    return { state: "upcoming", text: `Starts ${d === 1 ? "tomorrow" : `in ${d} days`}.` };
+  }
+  if (c.endsOn && today > c.endsOn) return { state: "ended", text: "Ended — buyers pay normal prices." };
+  if (c.endsOn) {
+    const d = dayDiff(today, c.endsOn);
+    return { state: "live", text: d === 0 ? "Live now — last day today." : `Live now — ends in ${d} day${d === 1 ? "" : "s"}.` };
+  }
+  return { state: "live", text: "Live now — no end date." };
+}
+
+/** Which catalogs each product of a store is in. One query for the whole
+ *  Stock screen: Map(productId -> [{ id, name, kind, active, isDefault }]). */
+export async function catalogMembership(wid) {
+  const { data: cats } = await sbCall(
+    supabase.from("v2_catalogs").select("id, name, kind, active, is_default").eq("wid", wid)
+  );
+  const byId = new Map((cats || []).map((c) => [c.id, {
+    id: c.id, name: c.name, kind: c.kind === "offer" ? "offer" : "normal",
+    active: c.active !== false, isDefault: !!c.is_default,
+  }]));
+  const out = new Map();
+  if (!byId.size) return out;
+  const { data: links } = await sbCall(
+    supabase.from("v2_catalog_products").select("catalog_id, product_id").in("catalog_id", [...byId.keys()])
+  );
+  (links || []).forEach((l) => {
+    const c = byId.get(l.catalog_id);
+    if (!c) return;
+    if (!out.has(l.product_id)) out.set(l.product_id, []);
+    out.get(l.product_id).push(c);
+  });
+  return out;
+}
+
+/** "On display" = in at least one catalog that is switched on. */
+export function isOnDisplay(memberships) {
+  return (memberships || []).some((c) => c.active);
 }

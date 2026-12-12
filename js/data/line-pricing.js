@@ -121,6 +121,7 @@ export function aggregateQtyByProduct(lines) {
  *                          component already carries its own price, so this is
  *                          only consulted for loose lines and as a fallback.
  * @param ctx.tiersByProduct / overridesByVariant / discountPct / customerPct
+ * @param ctx.offersByProduct  (145) live offers by product id, exactly as effectivePrice() takes them.
  *                          exactly as effectivePrice() takes them.
  *
  * Returns:
@@ -143,25 +144,36 @@ export function priceLine(line, ctx) {
     basePriceFor = () => 0,
     tiersByProduct, overridesByVariant,
     discountPct = 0, customerPct = 0,
+    offersByProduct = null,
   } = ctx || {};
 
   const pieces = linePieces(line);
   let units = 0;
   let lineTotal = 0;
   const unitPrices = new Set();
+  // 145: which discount priced this line ("Offer −6%", "Your 5%", ...). Taken
+  // from the first piece: every piece of one line is one product, and an offer
+  // or a customer rate is per product, so the pieces cannot disagree.
+  let applied = null;
 
   pieces.forEach((p) => {
     const base = p.basePrice != null ? p.basePrice : Number(basePriceFor(p.variantId) ?? 0);
     const { price } = effectivePrice({
       basePrice: base, productId, variantId: p.variantId,
       aggregateQty, tiersByProduct, overridesByVariant, discountPct, customerPct,
+      offersByProduct,
     });
+    const pieceApplied = effectivePrice({
+      basePrice: base, productId, variantId: p.variantId,
+      aggregateQty, tiersByProduct, overridesByVariant, discountPct, customerPct, offersByProduct,
+    }).applied;
     // Mirrors the server: it rounds the UNIT price to 2dp, then multiplies by
     // an integer qty. Rounding the product instead would drift by a cent on
     // long lines, and the drift would be in the invoice, not the cart.
     units += p.qty;
     lineTotal = round2(lineTotal + round2(price) * p.qty);
     unitPrices.add(round2(price));
+    if (!applied) applied = pieceApplied || null;
   });
 
   const isBlended = unitPrices.size > 1;
@@ -169,7 +181,7 @@ export function priceLine(line, ctx) {
     ? (isBlended ? round2(lineTotal / units) : [...unitPrices][0] ?? 0)
     : 0;
 
-  return { units, lineTotal, unitPrice, isBlended };
+  return { units, lineTotal, unitPrice, isBlended, applied: applied || { kind: null } };
 }
 
 /**
