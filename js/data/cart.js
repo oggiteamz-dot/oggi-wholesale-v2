@@ -10,6 +10,7 @@
 // server-side TTL as the real backstop).
 
 import { supabase, sbCall } from "../lib/supabase-client.js";
+import { devAuth } from "../lib/dev-auth.js";   // 143: a salesperson ordering for a shop
 
 // `scope` is normally just the wid (one cart per buyer per wholesaler).
 // Salespeople need MORE than that -- one concurrent cart PER CLIENT they're
@@ -369,6 +370,29 @@ export const cart = {
         note: l.note || null,
       }];
     });
+
+    // Chat 3 (migration 143). A SALESPERSON ordering for this shop: the same
+    // lines go to v2_sales_submit_order, which re-checks the salesperson, runs
+    // the ordinary order path AS THE SHOP (so every price is the server's for
+    // that shop) and records who placed it. Quantities are the rep's; money
+    // never is -- the unit_price in the payload is ignored there too.
+    const actingRep = devAuth.actingRep && devAuth.actingRep();
+    if (actingRep?.accountId && clientId) {
+      const { data: repOrder, error: repError } = await sbCall(
+        supabase.rpc("v2_sales_submit_order", {
+          p_account_id: actingRep.accountId,
+          p_client_id: clientId,
+          p_location_id: locationId,
+          p_lines: payload,
+          p_catalog_id: catalogId || null,
+          p_notes: notes || null,
+        })
+      );
+      if (repError || !repOrder) return { ok: false, reason: "submit_failed", error: repError };
+      writeCart(scope, []);
+      try { localStorage.removeItem(orderNoteKey(scope)); } catch { /* private mode */ }
+      return { ok: true, order: repOrder };
+    }
 
     const { data: order, error } = await sbCall(
       supabase.rpc("v2_submit_order", {

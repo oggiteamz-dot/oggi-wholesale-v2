@@ -33,6 +33,7 @@ export async function getWholesalerOrders(wid) {
       notes: o.notes,
       createdAt: o.created_at,
       clientId: o.client_id || null,
+      placedByLabel: o.placed_by_label || null,   // 143: a salesperson placed it for this shop
       locationId: null,
       catalogId: o.catalog_id || null,
       updatedAt: null,
@@ -88,6 +89,7 @@ export async function getWholesalerOrders(wid) {
     // (migration 086 -- it had been null on every order ever placed until
     // then). These three were already on the row and never mapped.
     clientId: o.client_id || null,
+    placedByLabel: o.placed_by_label || null,   // 143: a salesperson placed it for this shop
     locationId: o.location_id || null,
     catalogId: o.catalog_id || null,
     updatedAt: o.updated_at || null,
@@ -156,6 +158,7 @@ export async function getWholesalerOrder(wid, orderId) {
     subtotal: Number(o.subtotal), notes: o.notes,
     createdAt: o.created_at, updatedAt: o.updated_at || null,
     clientId: o.client_id || null, locationId: o.location_id || null,
+    placedByLabel: o.placed_by_label || null,   // 143
     catalogId: o.catalog_id || null,
     fulfilNote: o.fulfil_note || null,
     // Migration 088 -- the shareable half of /o/<token>.
