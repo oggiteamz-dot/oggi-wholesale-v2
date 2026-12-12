@@ -35,6 +35,8 @@ import { joinView } from "./views/join.js";
 import { inviteView } from "./views/public-order.js";
 // 146 (Chat 6, Desk #778): storefronts — #/shop/<slug>, and the wholesaler's Storefronts screen.
 import { isStorefrontPath, registerStorefrontPublicRoutes, registerStorefrontRoutes } from "./views/storefronts.js";
+// 149 (Chat 9, Desk #778): WhatsApp — send photos, broadcast, set up (#/wholesaler/whatsapp…).
+import { registerWhatsappRoutes } from "./views/whatsapp.js";
 import { storefrontByHost } from "./data/storefronts.js";
 
 const root = document.getElementById("app-root");
@@ -179,6 +181,7 @@ function mountShell(established) {
   registerBuyerRoutes(router);
   registerStoreAccessRoutes(router);   // 142: /buyer/account
   registerStorefrontRoutes(router);   // 146: #/shop/<slug> + /wholesaler/storefronts
+  registerWhatsappRoutes(router);     // 149 (Chat 9): #/wholesaler/whatsapp, /broadcast, /business
   registerMobileOpsRoutes(router);
   registerImportRoutes(router);
   registerIntegrationsRoutes(router);
