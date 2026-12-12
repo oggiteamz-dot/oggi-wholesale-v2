@@ -399,3 +399,19 @@
   --surface-2:      #FBFCFC;
   --surface-subtle: #EDEEEE;
 }
+
+/* The store app (css/store-app.css, 12 Dec 2026): the Square storefront look Hadi chose — ink, warm stone,
+   one green for "in your order", one red for offers. Scoped by name (--sa-*), used only under .sa. */
+:root{--sa-ink:#121212;
+  --sa-ink2:#4a4a48;
+  --sa-ink3:#7a7874;
+  --sa-line:#e8e5df;
+  --sa-stone:#efebe4;
+  --sa-stone2:#f7f5f1;
+  --sa-acc:#0e8a5f;
+  --sa-offer:#b42318;
+  
+  --sa-top:58px;
+  --sa-tabs:64px;
+  --sa-safe-b:env(safe-area-inset-bottom,0px);
+}
