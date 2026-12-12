@@ -83,7 +83,10 @@ export function decorateCuts(host, state, repaint) {
     } else if (e && e.status === "working") {
       line.innerHTML = `<span class="qpc-cut-wait" aria-hidden="true"></span><small>${esc(t("Cut-out"))}…</small>`;
     } else if (e && (e.status === "busy" || e.status === "empty" || e.status === "off")) {
-      line.innerHTML = `<small>${esc(t("Plain background needed for an automatic cut-out. Add your own, or leave the photo."))}</small>
+      const why = e.status === "empty" ? t("The item could not be told apart from its background. Add your own cut-out, or leave the photo.")
+        : e.status === "off" ? t("No cut-out: buyers see the photo.")
+        : t("Plain background needed for an automatic cut-out. Add your own, or leave the photo.");
+      line.innerHTML = `<small>${esc(why)}</small>
         <button type="button" class="qpc-cut-own" data-cutown>${esc(t("Add your own cut-out"))}</button>`;
     } else {
       return;                                          // no photo yet: nothing to say
