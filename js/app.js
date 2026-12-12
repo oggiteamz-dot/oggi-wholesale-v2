@@ -26,6 +26,7 @@ import { registerPublicRoutes, isPublicPath } from "./views/public-order.js";
 import { registerArchivedRoutes } from "./views/archived.js";
 import { registerPhotoRequestRoutes } from "./views/photo-requests.js";
 import { deskInView } from "./views/desk-in.js";   // 148 (Chat 8): Desk -> store, already signed in
+import { tryDemoView } from "./views/try-demo.js"; // 151: #/try/<wid> — a demo store as its buyer, no password
 // 142 (Chat 2, Desk #778): store access & customer accounts, in Arabic and English.
 import {
   isStoreAccessPublicPath, registerStoreAccessPublicRoutes, registerStoreAccessRoutes,
@@ -79,6 +80,8 @@ function mountShell(established) {
   // 148 (Chat 8, Desk #778): the Desk sent this person with a one-time code. It is
   // traded for the store's own session before anything else is drawn (desk-in.js).
   if (path.startsWith("/desk-in/")) { deskInView(root, path.slice("/desk-in/".length)); return; }
+  // 151 (12 Dec): a DEMO store opened as its buyer with no password (try-demo.js); real stores keep their sign-in.
+  if (path.startsWith("/try/")) { tryDemoView(root, path.slice("/try/".length)); return; }
 
   // 142 (Chat 2): the store's own sign-up page, its products before approval,
   // and "waiting for approval". No session needed, like every public page.
