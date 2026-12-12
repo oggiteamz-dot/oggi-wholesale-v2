@@ -41,7 +41,7 @@ begin
     -- one colour per photographed colour: each colour shows only photos of that colour
     -- (or Square's colour line-up picture); colours Square has no photo of are left out
     for col in select k from jsonb_each(p->'ph') with ordinality t(k, v, o) order by o loop
-      select array_agg(B || 'img/' || x || '.jpg' order by n) into imgs
+      select array_agg(B || 'img-web/' || x || '.webp' order by n) into imgs
         from jsonb_array_elements_text(p->'ph'->col) with ordinality t(x, n);
       for r in 1..5 loop
         insert into wholesale_v2.v2_product_variants (product_id, sku, price, retail_price, extra_attrs, image_url, images, size_rank)
@@ -65,8 +65,8 @@ begin
       hero_url = B || 'video/square-hero.mp4', hero_media_type = 'video', hero_cta = 'Shop Spring–Summer 2027', show_before_approval = true
     where wid = 'demo-square' and is_main;
   insert into wholesale_v2.v2_storefronts (wid, slug, name, tagline, is_main, active, sort_order, hero_url, hero_media_type, hero_cta, show_before_approval) values
-    ('demo-square', 'demo-square-tees',  'SQUARE Tees', 'Heavyweight oversized tees — 10% off this month', false, true, 10, B || 'img/sq33922_hero.jpg', 'image', 'Shop the tees', true),
-    ('demo-square', 'demo-square-linen', 'SQUARE Linen & Trousers', 'Linen shirts and easy trousers for the long days', false, true, 20, B || 'img/dt49096_hero.jpg', 'image', 'Shop linen', true);
+    ('demo-square', 'demo-square-tees',  'SQUARE Tees', 'Heavyweight oversized tees — 10% off this month', false, true, 10, B || 'img-web/sq33922_hero.webp', 'image', 'Shop the tees', true),
+    ('demo-square', 'demo-square-linen', 'SQUARE Linen & Trousers', 'Linen shirts and easy trousers for the long days', false, true, 20, B || 'img-web/dt49096_hero.webp', 'image', 'Shop linen', true);
   insert into wholesale_v2.v2_storefront_catalogs (storefront_id, catalog_id)
     select s.id, c.id from wholesale_v2.v2_storefronts s, (values (cat_tees), (cat_offer)) c(id) where s.slug = 'demo-square-tees'
     union all
