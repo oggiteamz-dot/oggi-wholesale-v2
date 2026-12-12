@@ -4029,3 +4029,47 @@ Inside one transaction that raised at the end (so nothing stayed):
 `GATE 1:PASS 2:PASS ... 15:PASS`. A first run went red on the fixture itself
 (`v2_catalogs_one_default`: a wholesaler gets a Main catalogue on creation), the
 fixture was corrected to a second catalogue, and the gate then passed 15/15.
+
+## check_whatsapp.sql — run on live 12 Dec 2026 (Chat 9, Desk #778)
+
+18 assertions. Rolls itself back; a pass raises `ROLLBACK_WITH_REPORT` (§7.1). The
+trigger's pg_net request sits in the same transaction, so no message is ever sent.
+
+**Red on its first live run, for a real reason — twice:**
+- **1c** `a grant is too wide on the 149 objects`: the project's default privileges had
+  given `authenticated` SELECT/INSERT/… on the two new tables. RLS (no policy) already
+  returned no rows, but 146's storefronts keep no table grants at all. Fixed by **149a**
+  (`revoke all … from anon, authenticated`), then green.
+- **6b** read the WRONG queued request: the old `v2_orders_integration_trg` also queues
+  an `order_created` event after ours, so "the last request" was not the buyer's. The
+  gate now selects the buyer message by its body — and then proved the payload: the
+  buyer's phone, `lang = ar`, the order reference, the store.
+
+Final live run (12 Dec 2026, 13:3x Beirut): `0 ok SENTINEL … 9 ok` — 18/18,
+`check_whatsapp: ALL ASSERTIONS HELD (0 rows written)`.
+
+## check_whatsapp_client.mjs — red-proved 12 Dec 2026 (Chat 9)
+
+25 assertions, all green. Each sabotage below was applied, the gate run, the file restored:
+
+| Sabotage | Went red |
+|---|---|
+| CRC-32 off by one in `js/lib/zip-store.js` | 1c |
+| the 961 rule removed from `js/data/whatsapp.js` | 2a, 2b |
+| `في الطريق إليك` shortened in `integration-dispatch` only | 4a |
+| the `return;` after the first broadcast tap removed | 6a (a first, weaker 6a did NOT go red when `armed` started true; rewritten until it did) |
+| `"Get photos ready"` deleted from the Arabic table | 9 |
+| `"Set up"` deleted from the Arabic table | 9 (a first version missed it — tab labels go through `t(x.label)`; the scan now reads them too) |
+
+## Phone walk — 12 Dec 2026 (Chat 9)
+
+The real app served locally at **360 × 780** (Pixel-class Android user agent), in English
+and in Arabic, Supabase answered from fixtures built from live product photos (the demo
+store Atelier Ronde). No console errors, no horizontal scroll. Walked: pick 3 product
+cards → *Send on WhatsApp* → *Get photos ready* (7 photos, 0.8 MB) → the share sheet
+received **7 JPEG files + the message**; again as **one zip, full resolution** → the share
+sheet received **1 zip (790,661 bytes) + the message**; Broadcast before connecting (rules
+card + *Connect*); Set up → saved → *connected*; *Send test*; order messages on, both
+bubbles; Broadcast to Traders → *4 customers × $0.0392 ≈ $0.16* → *Tap again…* → the
+edge function was called with exactly the 4 traders, the template, the language and the
+chosen photo. Dashboard card present.

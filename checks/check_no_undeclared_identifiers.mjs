@@ -88,6 +88,9 @@ const BROWSER_GLOBALS = new Set([
   "FileReader","Image","ImageData","OffscreenCanvas","createImageBitmap","atob","btoa",
   "TextEncoder","TextDecoder","crypto","localStorage","sessionStorage","indexedDB",
   "BarcodeDetector","MediaStream","caches","performance","Notification","Worker",
+  // Chat 9 (Desk #778): MediaRecorder is the browser's own voice recorder, used by Chat 8's
+  // photo-review-extras.js voice notes; main was red on this from 2a057e4 until this line.
+  "MediaRecorder",
   // service worker scope (sw.js lives outside js/, but register-sw.js touches these)
   "ServiceWorker","ServiceWorkerRegistration","self",
   // third-party global, loaded from js/lib/vendor by index.html
