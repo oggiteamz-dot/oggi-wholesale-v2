@@ -1077,8 +1077,33 @@ broke · ❌ not built
 | 747 | **The العربية / English button on every page title** — one tap, every signed-in screen, not hidden in a settings page | `js/lib/shell-i18n.js` `paintOutlet()` | `check_plans_client.mjs` 7 | ✅ |
 | 748 | **Try a demo store as its buyer, no password** — `#/try/<store>` opens a store listed as a demo (investor demo `demo-square`) signed in as its one demo buyer; every real store keeps its sign-in | `js/views/try-demo.js`, migration 151 `v2_demo_buyer_session` | walked at 360px 12 Dec (demo opens with prices; `#/try/sq` refused) | ✅ |
 | 749 | **The app's modules are fetched in one parallel wave on a first visit** — `index.html` lists every module `js/app.js` imports as `<link rel="modulepreload">`; and `#/try/<store>` draws the store in place instead of reloading (one load, not two) | `tools/gen-modulepreload.mjs`, `index.html`, `js/views/try-demo.js` | `check_modulepreload_fresh.mjs` | ✅ |
+| 750 | **The store opens as an app** (Hadi 22:25: *"like a full-on app"*) — on every storefront (`#/shop/<slug>`) and on the buyer's store (`#/buyer`): its own top bar (store name, search, order badge) and tab bar (Home · Categories · Search · Order · Me); the OGGI console header, side menu and bottom bar step aside while the store is open; the phone's back button moves between the app's pages | `js/views/store-app.js` `mountStoreApp()`; `css/store-app.css`; `js/views/buyer.js` (inserted branch) | `check_store_app.mjs` 8a, 8b; walked at 390px and 1280px 12 Dec | ✅ |
+| 751 | **The billboard** — a swipeable hero: the storefront's own picture or video first, then up to four products with photos, one per category before any repeat, each with *View this piece*; dots, auto-advance, stops when touched or with reduced motion | `store-app.js` `heroSlides()`, `viewHome()` | `check_store_app.mjs` 4a–4c | ✅ |
+| 752 | **Shop by category as photo TILES that open their own page** (Hadi: *"that was just a filter. I don't like this"*) — each category with its photo and count; a tile opens the category page | `store-app.js` `categoryTiles()`, `catTile()` | `check_store_app.mjs` 4d–4f | ✅ |
+| 753 | **Category pages** — big title and count, a row to hop between categories, a sticky *Filter & sort* sheet (sort, colour, size, in stock, low minimum — the same `filterAndSortCatalog()` the classic list used) with a live *Show N styles* button, two-column photo grid | `store-app.js` `viewList()`, `openFilters()` | walked at 390px 12 Dec (Trousers 4 → hop to T-shirts; filter sheet) | ⚠️ |
+| 754 | **The product page** — full screen, the SAME order card as before (photos per colour, offer, fabric, packs or the size sheet, stock holds, minimums — one copy of the pricing), with the product code, a *How it's sold* box under the colours, a drawn picture of what one pack holds (size × colour), and *More in <category>*; side-by-side on a laptop | `store-app.js` `viewProduct()`, `packPicture()`; `buyer.js` `makeCard` | `check_store_app.mjs` 5a; walked: Series 1-2-2-1-1 added, 7 pieces in the order | ✅ |
+| 755 | **Every item says how it is sold, on its tile** — named from the product's own data and packs, for ANY store: Any amount · Units of N · Min N per colour · Min N pieces · Series 1-2-1-1-1 · Full series · By colour · By size · Carton of N; a pack-only item with no packs says *Ask the store*, never a made-up rule | `js/lib/store-rules.js` `describeRule()` | `check_store_app.mjs` 1a–1k (red-proved) | ✅ |
+| 756 | **How ordering works** — on the store's home, one card per way of selling the store really uses, each in plain words | `store-rules.js` `rulesInUse()` | `check_store_app.mjs` 2 | ✅ |
+| 757 | **Product tiles** — 4:5 photo, offer or *New* flag, the rule chip, code, name, price per piece through the same `effectivePrice()` as the card and the server (with the struck-through price when an offer wins), colour dots, *N in your order* | `store-app.js` `tile()`, `priceOf()` | `check_store_app.mjs` 5b; walked | ✅ |
+| 758 | **Search** — instant, by name, code or SKU; empty search shows the categories to browse | `store-app.js` `viewSearch()` | walked: "chino" → 2 results | ⚠️ |
+| 759 | **Categories tab** — every category as a big photo tile, plus *Everything (N)* | `store-app.js` `viewCats()` | walked at 390px | ⚠️ |
+| 760 | **The order pill** — floats above the tab bar once anything is in the order: pieces · total (through `priceCart()`, like the cart) · *Review order*; the bag badges count pieces | `store-app.js` `paintPill()` | `check_store_app.mjs` 5c; walked: 7 pieces · $52.50 | ✅ |
+| 761 | **Cart, My orders, Saved and My account keep the store's top bar and tab bar** when opened from the store, so the buyer never drops into the OGGI console; Categories / Search from there go straight to those pages | `store-app.js` `showChrome()` | `check_store_app.mjs` 8; walked: cart ↔ categories | ✅ |
+| 762 | **A visitor gets the same app** — billboard, category tiles and pages, product pages with big photos, no prices, the store's own *Sign up to order* / *I have an account*; a closed store shows *Sign up to see the goods* | `js/views/storefronts.js` (inserted branch) → `mountStoreApp({ signedOut })` | `check_store_app.mjs` 6d; walked signed out | ✅ |
+| 763 | **Nothing removed: the classic list stays** — *Me → Classic list* opens the old catalogue for the tab, with *Back to the store app* on top; the old visitor page likewise | `store-app.js` `storeAppWanted()`; `buyer.js`, `storefronts.js` (inserted lines) | `check_store_app.mjs` 6a–6c | ✅ |
+| 764 | **Arabic for the whole app** — every word of the app and the rules (107 lines), right-to-left layout, pack contents kept left-to-right inside Arabic sentences | `js/lib/store-app-ar.js`; `store-rules.js` `packContentsText()` | `check_store_app.mjs` 3, 7; walked in Arabic | ✅ |
 
 
+
+## Reconciliation — 12 December 2026, night (Desk #778 follow-up: the store as an app — billboard, category pages, product pages, search, its own tab bar; every item's way of selling named on its tile; the investor demo's 15 items spread over 8 ways of selling)
+
+| | |
+|---|---|
+| Features listed | **764** |
+| Enforced and proven (✅) | **708** |
+| Present but unproven (⚠️) | **56** |
+| Not built (❌) | **0** |
+| **Features lost since the last count** | **0** |
 
 ## Reconciliation — 12 December 2026, evening (Desk #778 follow-up: the investor demo store opens as its buyer with no password — `#/try/demo-square`, migration 151; real stores keep their sign-in; then faster first load — modulepreload list, no reload after #/try/, phone-sized demo photos)
 
