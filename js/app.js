@@ -81,7 +81,7 @@ function mountShell(established) {
   // traded for the store's own session before anything else is drawn (desk-in.js).
   if (path.startsWith("/desk-in/")) { deskInView(root, path.slice("/desk-in/".length)); return; }
   // 151 (12 Dec): a DEMO store opened as its buyer with no password (try-demo.js); real stores keep their sign-in.
-  if (path.startsWith("/try/")) { tryDemoView(root, path.slice("/try/".length)); return; }
+  if (path.startsWith("/try/")) { tryDemoView(root, path.slice("/try/".length), (s) => mountShell(s)); return; }
 
   // 142 (Chat 2): the store's own sign-up page, its products before approval,
   // and "waiting for approval". No session needed, like every public page.
