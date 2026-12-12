@@ -42,6 +42,7 @@ import { storefrontProductIds, storefrontSiblings, categoriesOf, inCategory } fr
 import { renderStorefrontHero, renderCategoryChips, renderOtherShops } from "../components/storefront-hero.js";
 import { t } from "../lib/i18n.js";
 import { cartPhotoLookup, decorateCartRow, addCartStepper, groupCartLines, changingBanner, waitingOrdersSection, changeOrderButton, openOrderDetails } from "../components/cart-extras.js";   // Chat 7 (Desk #778)
+import { mountStoreApp, storeAppWanted, leaveClassicList } from "./store-app.js";   // 12 Dec: the store as an app (Desk #778 follow-up)
 async function defaultLocation(wid) {
   // 18 Aug 2026 (migration 047): reads the RPC, not the table.
   //
@@ -254,6 +255,55 @@ async function dashboard(outlet) {
   // the only part the buyer is allowed to SEE. The catalog's share is silent
   // by design, so it must never appear as a struck-through "before" price.
   const customerPct = Number(session.discountPct) || 0;
+
+  // ---------------------------------------------- THE STORE AS AN APP (12 Dec 2026) --
+  // Hadi, 22:25: "I want it to be like a full-on app ... a hero banner and different categories ... that was just
+  // a filter. I don't like this." The store (#/buyer) and every storefront (#/shop/<slug>) now open as an app:
+  // billboard, category pages, product pages, search, its own tab bar (js/views/store-app.js). Everything that
+  // prices, holds stock or builds an order line is the SAME code as below — the product page wraps the same card.
+  // Nothing below is removed: "Classic list" in the app's Me menu brings this screen back for the tab.
+  if (storeAppWanted()) {
+    clearSkeleton();
+    return mountStoreApp(outlet, {
+      wid, storeName: wholesaler.name || session.wholesalerName || wid, currency: wholesaler.currency || "$",
+      storefront, products: shownCatalog, packsByProduct,
+      lowMoqThreshold: wholesaler.low_moq_threshold ?? 12,
+      pricing: { tiersByProduct, overridesByVariant, discountPct, customerPct, offersByProduct },
+      makeCard: (product) => renderProductCard({
+        product, wid, locationId: location.id, currency: wholesaler.currency || "$",
+        tiers: tiersByProduct.get(product.id) || [],
+        overridesByVariant, discountPct, customerPct, offersByProduct,
+        isReorder: orderedProductIds.has(product.id),
+        packs: packsByProduct.get(product.id) || [],
+        onCartChange: () => document.dispatchEvent(new CustomEvent("v2:cart-changed")),
+      }),
+      // The two shelves this screen already had (Buy it again, Popular) — they draw nothing when empty.
+      extraHome: (slot, openProduct) => {
+        const open = (it) => {
+          if (it.wid === wid && shownCatalog.some((p) => p.id === it.productId)) return openProduct(it.productId);
+          window.location.hash = `#/buyer/s/${encodeURIComponent(it.wid)}/p/${encodeURIComponent(it.productId)}`;
+        };
+        listBuyItAgain({ limit: 12 }).then((items) => {
+          const r = renderProductRail({ title: "Buy it again", items, testId: "reorder", onOpen: open });
+          if (r && slot.isConnected) slot.appendChild(r);
+        }).catch(() => {});
+        listPopularNow({ limit: 12 }).then((items) => {
+          const r = renderProductRail({ title: popularTitle(items), subtitle: popularSubtitle(items), items, testId: "popular", onOpen: open });
+          if (r && slot.isConnected) slot.appendChild(r);
+        }).catch(() => {});
+      },
+    });
+  }
+  // The classic list: one line at the top to go back to the app.
+  {
+    const toApp = document.createElement("button");
+    toApp.type = "button";
+    toApp.className = "btn btn-secondary btn-sm";
+    toApp.style.cssText = "margin:0 0 12px;min-height:44px;";
+    toApp.textContent = t("Back to the store app");
+    toApp.addEventListener("click", () => { leaveClassicList(); window.location.reload(); });
+    outlet.insertBefore(toApp, skeletonWrap);
+  }
 
   // Batch 8: trust badge strip (generic-only, compact) shown once above the
   // toolbar -- the full card with wholesaler-specific payment/return terms

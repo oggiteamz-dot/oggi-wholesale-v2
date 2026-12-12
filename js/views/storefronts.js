@@ -44,6 +44,7 @@ import { uploadCatalogBillboard } from "../data/uploads.js";
 import { enterStore, marketplaceSession } from "../data/marketplace.js";
 import { openStorefront } from "./buyer.js";
 import { planGate } from "./plans.js";   // 150 (Chat 10)
+import { mountStoreApp, storeAppWanted } from "./store-app.js";   // 12 Dec: the store as an app (Desk #778 follow-up)
 
 // ================================================================ #/shop/:slug
 
@@ -85,6 +86,23 @@ export async function storefrontView(outlet, params) {
     }
   }
 
+  // 12 Dec 2026 (Desk #778 follow-up): a visitor gets the same app as a buyer — billboard, category pages, product
+  // pages — with no prices and the store's own sign-up buttons (js/views/store-app.js). The page below stays for a
+  // tab that chose the classic list.
+  if (storeAppWanted()) {
+    const visitorItems = facts.showBeforeApproval ? await storefrontPreview(facts.slug) : [];
+    const signupLink = facts.storeToken ? `#/s/${encodeURIComponent(facts.storeToken)}` : "#/";
+    return mountStoreApp(outlet, {
+      wid: facts.wid, storeName: facts.name, currency: facts.currency, storefront: facts,
+      products: visitorItems.map((p) => ({ ...p, primaryImage: p.imageUrl, colors: [], variants: [] })),
+      signedOut: true, locked: !facts.showBeforeApproval, accessMode: facts.accessMode, signUpHref: signupLink,
+      signIn: () => {
+        try { sessionStorage.setItem("v2:after-login", `/shop/${facts.slug}`); } catch { /* private mode */ }
+        window.location.hash = "#/login";
+        window.location.reload();
+      },
+    });
+  }
   page.innerHTML = "";
   const top = document.createElement("div");
   top.className = "sf-topbar";
