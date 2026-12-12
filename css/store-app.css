@@ -303,3 +303,62 @@ body.sa-on #public-outlet{padding:0!important;margin:0!important;max-width:none!
 .sa-pdp .pc-pack-head > div{font-size:13.5px}
 .sa-pack-ph{width:28px;height:35px;border-radius:7px;object-fit:cover;flex:none;border:1px solid var(--sa-line)}
 .sa-pack tbody th{gap:8px}
+
+/* ---------------------------------------------------------------------------------------------------------------
+   13 Dec 2026, 00:40 (Desk #778) — colours as see-through cut-outs, and the packs as one "Packing unit" list,
+   after Hadi's video of the MyStories/Moow wholesale app. Layout only: the store's own look stays.
+   --------------------------------------------------------------------------------------------------------------- */
+/* tiles: the item itself in each colour, right under the photo */
+.sa-sw[hidden]{display:none!important}
+.sa-cuts{display:flex;gap:6px;align-items:flex-end;height:36px;margin:2px 0 4px}
+.sa-cut{display:block;height:34px;width:auto;max-width:36px;object-fit:contain;filter:drop-shadow(0 1px 1.2px rgba(0,0,0,.22))}
+.sa-cut.is-photo{width:27px;height:34px;object-fit:cover;border-radius:6px;filter:none;border:1px solid var(--sa-line)}
+.sa-cut.is-dot{width:13px;height:13px;border-radius:99px;align-self:center;border:1px solid rgba(0,0,0,.14);filter:none}
+.sa-cuts em{font-style:normal;font-size:11.5px;color:var(--sa-ink3);align-self:center}
+.sa-tile.is-wide .sa-cuts{height:40px}.sa-tile.is-wide .sa-cut{height:38px;max-width:40px}
+
+/* product page colour picker: cut-outs, no boxes */
+.sa-pdp .color-swatch.pc-swatch-cut{background:transparent!important;border:0!important;box-shadow:none!important;width:52px!important;height:64px!important}
+.sa-pdp .color-swatch.pc-swatch-cut .pc-swatch-img{object-fit:contain;border-radius:0;filter:drop-shadow(0 1.5px 2px rgba(0,0,0,.22))}
+.sa-pdp .color-swatch.pc-swatch-cut::after{content:"";position:absolute;inset-inline:10px;bottom:-5px;height:2.5px;border-radius:2px;background:transparent}
+.sa-pdp .color-swatch.pc-swatch-cut[aria-pressed="true"]{transform:none}
+.sa-pdp .color-swatch.pc-swatch-cut[aria-pressed="true"]::after{background:var(--sa-ink)}
+.sa-pdp .color-swatch.pc-swatch-cut .pc-swatch-dot{display:none}
+
+/* the packing-unit list */
+.sa-pdp .sa-units{gap:0!important;padding-top:4px!important}
+.sa-units-head{display:flex;align-items:center;justify-content:space-between;padding:10px 2px 8px;border-bottom:1px solid var(--sa-line)}
+.sa-units-head b{font-size:16px;font-weight:700;color:var(--sa-ink)}
+.sa-units-x{background:var(--sa-ink);color:#fff;font-weight:800;font-size:14px;padding:6px 12px;border-radius:6px}
+.sa-pdp .pc-pack-row.sa-unit{display:grid!important;grid-template-columns:44px 52px minmax(0,1fr) 40px 40px;align-items:center;column-gap:10px;row-gap:0!important;
+  padding:10px 2px;border:0!important;border-bottom:1px solid var(--sa-line)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;margin:0!important}
+.sa-unit-qty{display:flex;flex-direction:column;align-items:center;line-height:1}
+.sa-unit-qty input{width:44px!important;height:auto!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;
+  font-size:26px!important;font-weight:700;text-align:center;color:var(--sa-ink3);-moz-appearance:textfield}
+.sa-unit-qty input::-webkit-outer-spin-button,.sa-unit-qty input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.sa-unit.is-picked .sa-unit-qty input{color:var(--sa-ink)}
+.sa-unit-qty small{font-size:10.5px;color:var(--sa-ink3);font-weight:600;margin-top:2px}
+.sa-pdp .sa-unit .pc-pack-pic{width:52px!important;height:60px!important;border:0!important;border-radius:0!important;background:transparent!important}
+.sa-pdp .sa-unit .pc-pack-pic.is-cut img{filter:drop-shadow(0 1.5px 2px rgba(0,0,0,.22))}
+.sa-pdp .sa-unit .pc-pack-pic:not(.is-cut){border-radius:8px!important}
+.sa-unit-body{min-width:0}
+.sa-unit-name{display:block;font-size:14.5px;font-weight:800;letter-spacing:.02em;text-transform:uppercase;color:var(--sa-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sa-unit-body > div > div:first-child{display:none}
+.sa-unit-body > div{font-size:12px!important;line-height:1.35}
+.sa-unit-body .pc-multiplier{display:none}
+.sa-pdp .sa-unit .pc-step-pack{width:40px!important;height:40px!important;min-width:0!important;padding:0!important;border-radius:99px!important;border:0!important;
+  background:transparent!important;font-size:24px!important;font-weight:300;color:var(--sa-ink)!important}
+.sa-pdp .sa-unit .pc-step-pack:active{background:var(--sa-stone)!important}
+.sa-unit .sa-unit-add{display:none!important}
+.sa-units-bar{position:sticky;bottom:calc(var(--sa-tabs) + var(--sa-safe-b) + 8px);z-index:5;display:flex;align-items:center;gap:12px;justify-content:space-between;
+  margin-top:12px;padding:10px 10px 10px 16px;background:#fff;border:1px solid var(--sa-line);border-radius:99px;box-shadow:0 8px 24px rgba(0,0,0,.10)}
+.sa-units-sum{font-size:13.5px;font-weight:600;color:var(--sa-ink2);min-width:0}
+.sa-units-go{height:44px!important;flex:none}
+.sa-units-go:disabled{opacity:.35}
+.sa-units-go.is-done{background:var(--sa-acc)!important;border-color:var(--sa-acc)!important}
+.sa-units-content{margin:0;padding:8px 2px;font-size:12.5px;color:var(--sa-ink2);border-bottom:1px solid var(--sa-line)}
+.sa-units-content span{color:var(--sa-ink3)}
+.sa-units.is-same-content .sa-unit-body > div > div:nth-child(2){display:none}
+.sa-unit-body > div > div{overflow-wrap:anywhere}
+.sa-pack-ph.is-cut{object-fit:contain!important;border:0!important;background:transparent!important;filter:drop-shadow(0 1px 1.2px rgba(0,0,0,.22))}
+.sa-units-x,.sa-unit-qty small{direction:ltr;unicode-bidi:isolate}
