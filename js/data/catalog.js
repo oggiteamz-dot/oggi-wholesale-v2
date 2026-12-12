@@ -10,6 +10,7 @@
 import { supabase, sbCall } from "../lib/supabase-client.js";
 import { selectIn } from "../lib/chunked-in.js";
 import { sortSizes } from "../lib/size-order.js";
+import { attachFabrics } from "./order-change.js";   // Chat 7 (147): the fabric reaches the buyer
 
 const NEW_BADGE_DAYS = 30;
 const LOW_STOCK_THRESHOLD = 15;
@@ -312,6 +313,10 @@ export async function getCatalogByToken(token, accountId = null) {
   const { data } = await sbCall(
     supabase.rpc("v2_catalog_read", { p_token: token, p_account_id: accountId || null })
   );
+  // Chat 7 (147): the fabric, through its own gated read -- see js/data/order-change.js.
+  // Added before the original return, which is kept (checks/check_no_feature_loss.sh).
+  const withFabricByToken = await attachFabrics(groupCatalogRows(data), { accountId, token });
+  if (Array.isArray(withFabricByToken)) return withFabricByToken;
   return groupCatalogRows(data);
 }
 
@@ -343,6 +348,9 @@ export async function getBuyerCatalog(accountId, catalogId) {
   const { data } = await sbCall(
     supabase.rpc("v2_buyer_catalog_read", { p_account_id: accountId, p_catalog_id: catalogId })
   );
+  // Chat 7 (147): the fabric, same as above.
+  const withFabricInCatalog = await attachFabrics(groupCatalogRows(data), { accountId });
+  if (Array.isArray(withFabricInCatalog)) return withFabricInCatalog;
   return groupCatalogRows(data);
 }
 
@@ -368,6 +376,9 @@ export async function getBuyerStore(accountId) {
   const { data } = await sbCall(
     supabase.rpc("v2_buyer_store_read", { p_account_id: accountId })
   );
+  // Chat 7 (147): the fabric, same as above.
+  const withFabricInStore = await attachFabrics(groupCatalogRows(data), { accountId });
+  if (Array.isArray(withFabricInStore)) return withFabricInStore;
   return groupCatalogRows(data);
 }
 
