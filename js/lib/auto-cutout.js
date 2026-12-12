@@ -68,18 +68,46 @@ export function maskFrom(data, w, h, bg, tol = TOLERANCE) {
   return soft;
 }
 
+/** One item is one piece. Keeps the biggest piece (drops stray specks) and says what share of the item it held: a
+ *  collage leaves many big pieces once its frame is gone, a garment leaves one. */
+export const ONE_PIECE = 0.85;
+export function mainPiece(alpha, w, h) {
+  const n = w * h;
+  const lab = new Int32Array(n);
+  let next = 0, best = 0, bestSize = 0, total = 0;
+  const stack = [];
+  for (let i = 0; i < n; i++) {
+    if (!alpha[i] || lab[i]) continue;
+    next++; let size = 0; lab[i] = next; stack.push(i);
+    while (stack.length) {
+      const j = stack.pop(); size++;
+      const x = j % w, y = (j / w) | 0;
+      if (x > 0 && alpha[j - 1] && !lab[j - 1]) { lab[j - 1] = next; stack.push(j - 1); }
+      if (x < w - 1 && alpha[j + 1] && !lab[j + 1]) { lab[j + 1] = next; stack.push(j + 1); }
+      if (y > 0 && alpha[j - w] && !lab[j - w]) { lab[j - w] = next; stack.push(j - w); }
+      if (y < h - 1 && alpha[j + w] && !lab[j + w]) { lab[j + w] = next; stack.push(j + w); }
+    }
+    total += size;
+    if (size > bestSize) { bestSize = size; best = next; }
+  }
+  const out = alpha.slice();
+  for (let i = 0; i < n; i++) if (lab[i] !== best) out[i] = 0;
+  return { alpha: out, share: total ? bestSize / total : 0 };
+}
+
 /** The box around the item, or null when there is no item. */
 export function boxOf(alpha, w, h) {
   let x0 = w, y0 = h, x1 = -1, y1 = -1, count = 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     if (alpha[y * w + x] > 40) { count++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   }
-  return count ? { x0, y0, x1, y1, share: count / (w * h) } : null;
+  return count ? { x0, y0, x1, y1, share: count / (w * h), fill: count / ((x1 - x0 + 1) * (y1 - y0 + 1)) } : null;
 }
 
-/** Is the result worth showing? Too little item = the fill ate it; nearly all item = nothing was removed. */
+/** Is the result worth showing? Too little item = the fill ate it; nearly all item = nothing was removed; an item
+ *  that fills its own box like a rectangle is a PHOTO (a collage on a plain frame), not a garment. */
 export function usable(box) {
-  return !!box && box.share >= 0.03 && box.share <= 0.9;
+  return !!box && box.share >= 0.03 && box.share <= 0.9 && !(box.fill > 0.93);
 }
 
 function canvasType() {
@@ -107,7 +135,9 @@ export async function makeCutout(file) {
   const img = g.getImageData(0, 0, w, h);
   const border = readBorder(img.data, w, h);
   if (!border.plain) return { ok: false, reason: "busy" };
-  const alpha = maskFrom(img.data, w, h, border.bg);
+  const piece = mainPiece(maskFrom(img.data, w, h, border.bg), w, h);
+  if (piece.share < ONE_PIECE) return { ok: false, reason: "empty" };   // several big pieces: a collage, not one item
+  const alpha = piece.alpha;
   const box = boxOf(alpha, w, h);
   if (!usable(box)) return { ok: false, reason: "empty" };
   for (let i = 0; i < w * h; i++) img.data[i * 4 + 3] = alpha[i];

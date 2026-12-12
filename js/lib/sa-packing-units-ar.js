@@ -17,5 +17,7 @@ Object.assign(AR, {
   "Made from the photo — check it looks clean.": "صُنعت من الصورة — تأكد أنها نظيفة.",
   "Plain background needed for an automatic cut-out. Add your own, or leave the photo.": "التفريغ التلقائي يحتاج خلفية سادة. أضف صورتك المفرّغة أو اترك الصورة.",
   "Add your own cut-out": "أضف صورة مفرّغة",
+  "The item could not be told apart from its background. Add your own cut-out, or leave the photo.": "لم نستطع فصل القطعة عن خلفيتها. أضف صورتك المفرّغة أو اترك الصورة.",
+  "No cut-out: buyers see the photo.": "بلا صورة مفرّغة: يرى المشتري الصورة.",
   "Remove cut-out": "احذف الصورة المفرّغة",
 });
