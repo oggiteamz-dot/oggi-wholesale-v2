@@ -13,6 +13,8 @@ import { renderLogin } from "./views/login.js";
 import { registerOwnerRoutes } from "./views/owner.js";
 import { registerWholesalerRoutes } from "./views/wholesaler.js";
 import { registerSalespersonRoutes } from "./views/salesperson.js";
+import { registerSalesAppRoutes, renderActingBanner } from "./views/sales-app.js";   // 143
+import { redirectFor } from "./lib/role-guard.js";   // 143
 import { registerBuyerRoutes } from "./views/buyer.js";
 import { registerMobileOpsRoutes } from "./views/mobile-ops.js";
 import { registerImportRoutes } from "./views/import-catalog.js";
@@ -68,6 +70,7 @@ function mountShell(established) {
 
   // 142 (Chat 2): the store's own sign-up page, its products before approval,
   // and "waiting for approval". No session needed, like every public page.
+  router.setGuard(null);   // 143: set again below once a role is known
   if (isStoreAccessPublicPath(path)) {
     const outlet = document.createElement("div");
     outlet.id = "public-outlet";
@@ -134,6 +137,14 @@ function mountShell(established) {
   // which is visible, so rotating a phone or resizing a window needs no JS.
   renderBottomNav(document.getElementById("bottomnav"), session.role);
 
+  // 143 (Chat 3, Desk #778). One role, one set of screens: a customer who types
+  // #/wholesaler/... is sent home, not drawn the owner's editors. And while a
+  // salesperson orders for a shop, every screen says so.
+  router.setGuard((p) => redirectFor(session.role, p));
+  const actingHost = document.createElement("div");
+  root.insertBefore(actingHost, document.getElementById("app-body"));
+  renderActingBanner(actingHost);
+
   // Register all role routes once per shell mount. Registering is cheap
   // and idempotent-enough for a hash router with a fresh `routes` array
   // per module load; app.js only mounts the shell once per session change.
@@ -141,6 +152,7 @@ function mountShell(established) {
   registerWholesalerRoutes(router);
   registerPhotoRequestRoutes(router);   // Desk #754: Snap & request product photos (Estalon)
   registerSalespersonRoutes(router);
+  registerSalesAppRoutes(router);   // 143: replaces the four /sales screens, adds /sales/client/:id
   registerBuyerRoutes(router);
   registerStoreAccessRoutes(router);   // 142: /buyer/account
   registerMobileOpsRoutes(router);
