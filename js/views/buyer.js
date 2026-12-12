@@ -37,6 +37,10 @@ import { listSimilarProducts, similarSubtitle } from "../data/similar.js";
 import { enterStore, marketplaceSession } from "../data/marketplace.js";
 import { registerMarketplaceRoutes } from "./marketplace.js";
 import { packBreakdown } from "../lib/pack-breakdown.js";
+// Chat 6 (Desk #778): storefronts — a storefront narrows the store; shop by category.
+import { storefrontProductIds, storefrontSiblings, categoriesOf, inCategory } from "../data/storefronts.js";
+import { renderStorefrontHero, renderCategoryChips, renderOtherShops } from "../components/storefront-hero.js";
+import { t } from "../lib/i18n.js";
 async function defaultLocation(wid) {
   // 18 Aug 2026 (migration 047): reads the RPC, not the table.
   //
@@ -66,6 +70,17 @@ let activeCatalogId = null;
 // call sites that have no other reason to know about it.
 let pendingProductFocus = null;
 
+// Chat 6 (Desk #778). Set by openStorefront() (#/shop/<slug>), read once by
+// dashboard() — the same one-shot pattern as pendingProductFocus above.
+let activeStorefront = null;
+
+/** #/shop/<slug> for an approved buyer of that store: their real store,
+ *  narrowed to the storefront, with its hero and shop-by-category on top. */
+export function openStorefront(outlet, facts) {
+  activeStorefront = facts || null;
+  return dashboard(outlet);
+}
+
 function buyerLabel() {
   const s = devAuth.getSession();
   return s?.actorLabel || "Dev Buyer";
@@ -76,10 +91,15 @@ function buyerLabel() {
 async function dashboard(outlet) {
   const session = devAuth.getSession();
   const wid = session.wid;
+  // Chat 6: is this the store, or one of its storefronts? (one-shot, see above)
+  const storefront = activeStorefront && activeStorefront.wid === wid ? activeStorefront : null;
+  activeStorefront = null;
 
   // No "Switch supplier" action: switching implied a roster to switch
   // between, and that roster was the leak. See suppliers() below.
   outlet.appendChild(pageHeader("Catalog", `Browsing ${session.wholesalerName || wid}`));
+  // Chat 6: a storefront shows its own name in the hero, so the plain header steps aside.
+  if (storefront && outlet.lastElementChild) outlet.lastElementChild.style.display = "none";
 
   const skeletonWrap = document.createElement("div");
   skeletonWrap.style.cssText = "display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;";
@@ -206,6 +226,16 @@ async function dashboard(outlet) {
   // which is the point of the batch, and incidentally makes the bug above
   // unrepresentable rather than merely fixed.
   let shownCatalog = catalog;
+  // Chat 6 (Desk #778): A STOREFRONT ONLY EVER NARROWS. The ids come from
+  // v2_storefront_product_ids, which starts from v2_buyer_catalogs() — the same
+  // gate as getBuyerStore above — so nothing appears that #/buyer would not show.
+  if (storefront) {
+    const sfIds = new Set(await storefrontProductIds(storefront.slug, session.accountId));
+    shownCatalog = shownCatalog.filter((p) => sfIds.has(p.id));
+  }
+  // B4: shop by category works on what this screen shows (store or storefront).
+  const categoryBase = shownCatalog;
+  let lastGridFilters = null;
 
   const [{ tiersByProduct, overridesByVariant, discountPct, offersByProduct }, packsByProduct] = await Promise.all([
     // Batch 16: pricing takes the ACCOUNT id now, not a client id -- the
@@ -332,6 +362,7 @@ async function dashboard(outlet) {
   outlet.appendChild(gridWrap);
 
   function renderGrid(filters) {
+    lastGridFilters = filters;   // Chat 6: so a category tap can redraw with the same filters
     const filtered = filterAndSortCatalog(shownCatalog, filters, { lowMoqThreshold: wholesaler.low_moq_threshold ?? 12 });
     toolbar.setResultCount(filtered.length, catalog.length);
     gridWrap.innerHTML = "";
@@ -361,6 +392,40 @@ async function dashboard(outlet) {
     onChange: renderGrid,
   });
   outlet.insertBefore(toolbar.el, gridWrap);
+  // ---------------------------------------------------- Chat 6, Desk #778 --
+  // B4 SHOP BY CATEGORY, above the toolbar, on the store and on every storefront.
+  // Tapping narrows shownCatalog and redraws with whatever filters are set.
+  const categoryChips = renderCategoryChips({
+    categories: categoriesOf(categoryBase), total: categoryBase.length,
+    onPick: (key) => {
+      shownCatalog = inCategory(categoryBase, key);
+      renderGrid(lastGridFilters || defaultCatalogFilters());
+    },
+  });
+  if (categoryChips) outlet.insertBefore(categoryChips, toolbar.el);
+  // B3 THE HERO (any picture or video) and "our other shops", on a storefront only.
+  if (storefront) {
+    const target = storefront.heroProductId && categoryBase.some((p) => p.id === storefront.heroProductId)
+      ? storefront.heroProductId : null;
+    const heroEl = renderStorefrontHero({
+      facts: storefront,
+      actions: [{
+        label: storefront.heroCta || t("Shop now"),
+        testId: "sf-shop-now",
+        onClick: () => {
+          const card = target && outlet.querySelector(`[data-product-id="${CSS.escape(target)}"]`);
+          (card || categoryChips || toolbar.el).scrollIntoView({ behavior: "smooth", block: card ? "center" : "start" });
+        },
+      }],
+    });
+    outlet.insertBefore(heroEl, outlet.firstChild);
+    if (storefront.siblingCount) {
+      storefrontSiblings(storefront.slug).then((list) => {
+        const strip = renderOtherShops(list);
+        if (strip) gridWrap.after(strip);
+      }).catch(() => { /* a strip that fails is a strip that is absent */ });
+    }
+  }
   renderGrid(defaultCatalogFilters());
 
   // ---------------------------------------------------------------- MK-01 --
