@@ -1,5 +1,12 @@
 # How OGGI breaks into modules, and what each one is worth
 
+> **12 Dec 2026 — built (Chat 10, Desk #778, migration 150).** Hadi's walkthrough asked for three
+> subscriptions — Desk only, website only, Desk + website — and a per-item price for AI photos.
+> They are rows in `v2_plans` and `v2_generation_pricing`, edited on `#/owner/plans`. The trap this
+> document warns about below was avoided: the locks are in the database (`v2_has_module`, checked
+> by `v2__storefront_by_slug`, `v2_buyer_catalogs` and `v2_photo_request`), proven by
+> `checks/check_plans.sql`. Every existing store was put on Desk + website, so nobody lost anything.
+
 **Written 11 September 2026, answering Hadi:**
 
 > "Look at the full system and decide how can we actually price it and how many
