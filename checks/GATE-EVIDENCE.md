@@ -4073,3 +4073,17 @@ card + *Connect*); Set up → saved → *connected*; *Send test*; order messages
 bubbles; Broadcast to Traders → *4 customers × $0.0392 ≈ $0.16* → *Tap again…* → the
 edge function was called with exactly the 4 traders, the template, the language and the
 chosen photo. Dashboard card present.
+
+### Chat 9 follow-up — 149b, a buyer's own change is "changed" (12 Dec 2026, ~14:10 Beirut)
+
+Chat 7's census note asked Chat 9: when a buyer uses *Change this order*, the old order
+is cancelled and replaced — the buyer must be told "changed", not "cancelled".
+
+| Step | Result |
+|---|---|
+| `check_whatsapp.sql` 7b on live **before** 149b | **RED** — `7b FAIL a buyer change went out as cancelled` |
+| migration `149b` applied (replaces only `v2_orders_buyer_whatsapp()`) | success |
+| `check_whatsapp.sql` on live **after** | **20/20** (7b changed, 7c a wholesaler's cancel still "cancelled"), rolled back, 0 rows written |
+| `integration-dispatch` v6 deployed | boots (`{"ok":false,"reason":"bad_request"}` on an empty call) |
+| `check_whatsapp_client.mjs` 4d–4f, sabotaged (card line + "changed" sentence removed) | **RED** — 4e, 4f fail |
+| restored | **28/28 PASS**; every `checks/check_*.mjs` passes; no-feature-loss, imports (564), anon scope, buyer path all green |

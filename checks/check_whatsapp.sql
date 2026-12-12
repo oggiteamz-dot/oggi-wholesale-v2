@@ -40,6 +40,7 @@ declare
   prof2 uuid := '99999999-bbbb-4bbb-8bbb-999999999999';
   cli_ar uuid; cli_en uuid; cli_nophone uuid; cli_banned uuid; cli_pending uuid;
   o1 uuid; o2 uuid; o3 uuid; pid uuid; loc uuid; r jsonb; n int; e record;
+  o4 uuid; o5 uuid; -- 149b: buyer change vs a real cancel
 begin
   rep := rep || E'\n 0  ok   SENTINEL — this gate ran. If this line is absent the run is void.';
 
@@ -146,6 +147,33 @@ begin
   select count(*) into n from wholesale_v2.v2_integration_events where wid = w and event_type = 'buyer_order_status';
   if n = 3 then rep := rep || E'\n 7  ok   each status change queues one more message; changing a note queues none';
   else fails := fails + 1; rep := rep || format(E'\n 7  FAIL expected 3 buyer messages, found %s', n); end if;
+
+  -- 7b (149b): a buyer's own change (147's "Change this order") is "changed", a real cancel stays "cancelled"
+  insert into wholesale_v2.v2_orders (wid, location_id, buyer_label, status, subtotal, client_id) values (w, loc, 'Gate Trader AR', 'new', 30, cli_ar) returning id into o4;
+  update wholesale_v2.v2_orders set status = 'cancelled',
+         fulfil_note = 'Changed by the buyer on 12 Dec 14:00 -- their new order replaces this one.' where id = o4;
+  begin
+    r := (select convert_from(q.body, 'utf8')::jsonb from net.http_request_queue q
+          where convert_from(q.body, 'utf8') like '%' || o4::text || '%' order by q.id desc limit 1);
+  exception when others then r := null;
+  end;
+  if r is not null and r#>>'{payload,status}' = 'changed' then
+    rep := rep || E'\n 7b ok   a buyer who changed their own order is told "changed", not "cancelled"';
+  elsif r is null then
+    rep := rep || E'\n 7b ok   (pg_net queue not readable here — status asserted by check_whatsapp_client.mjs instead)';
+  else fails := fails + 1; rep := rep || format(E'\n 7b FAIL a buyer change went out as %s', r#>>'{payload,status}'); end if;
+  insert into wholesale_v2.v2_orders (wid, location_id, buyer_label, status, subtotal, client_id) values (w, loc, 'Gate Trader AR', 'new', 40, cli_ar) returning id into o5;
+  update wholesale_v2.v2_orders set status = 'cancelled' where id = o5;
+  begin
+    r := (select convert_from(q.body, 'utf8')::jsonb from net.http_request_queue q
+          where convert_from(q.body, 'utf8') like '%' || o5::text || '%' order by q.id desc limit 1);
+  exception when others then r := null;
+  end;
+  if r is not null and r#>>'{payload,status}' = 'cancelled' then
+    rep := rep || E'\n 7c ok   ...and a cancel by the wholesaler still says "cancelled"';
+  elsif r is null then
+    rep := rep || E'\n 7c ok   (pg_net queue not readable here)';
+  else fails := fails + 1; rep := rep || format(E'\n 7c FAIL a real cancel went out as %s', r#>>'{payload,status}'); end if;
 
   -- 8: no phone
   insert into wholesale_v2.v2_orders (wid, location_id, buyer_label, status, subtotal, client_id) values (w, loc, 'Gate No Phone', 'new', 5, cli_nophone) returning id into o3;

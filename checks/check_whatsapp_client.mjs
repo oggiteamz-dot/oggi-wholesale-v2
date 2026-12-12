@@ -107,6 +107,16 @@ ok(sentences.every((x) => dataSrc.includes(x) && dispatchSrc.includes(x)), "4a t
 const sh = wa.orderStatusText("shipped", "ar", { ref: "A1B2", store: "SQ", link: "L" });
 ok(sh.startsWith("🚚 طلبك رقم A1B2 من SQ في الطريق إليك.") && sh.endsWith("تابع طلبك: L"), "4b the Arabic shipped message reads right");
 ok(wa.orderStatusText("delivered", "en", { ref: "X", store: "S" }) === "📦 Your order X was delivered. Thank you for ordering from S!", "4c the English one too");
+// 149b: Chat 7's "Change this order" cancels the old order — the buyer is told it was CHANGED
+ok(wa.buyerChangedOrder("cancelled", "Changed by the buyer on 12 Dec 14:00 -- their new order replaces this one.")
+   && !wa.buyerChangedOrder("cancelled", "out of stock") && !wa.buyerChangedOrder("new", "Changed by the buyer on 1 Dec"),
+   "4d a buyer's own change is told apart from a real cancel");
+ok(wa.orderStatusText("changed", "en", { ref: "X", store: "S" }).startsWith("✏️ You changed your order X from S.")
+   && ["عدّلت طلبك رقم", "Your new order replaces it"].every((x) => dataSrc.includes(x) && dispatchSrc.includes(x))
+   && /changed:\s+\{ ar: "تم تعديله"/.test(dispatchSrc),
+   "4e ...and both the automatic message and the one-tap card say \"changed\" (AR + EN, template word too)");
+ok(/if \(buyerChangedOrder\(order\.status, order\.fulfilNote\)\) order = \{ \.\.\.order, status: "changed" \};/.test(viewSrc),
+   "4f the order card uses it before writing the message");
 
 // 5 ---------------------------------------------------------------- no bulk from a personal number
 ok(/navigator\.share\(\{ files,/.test(sheetSrc) && /canShareFiles\(files\)/.test(sheetSrc), "5a on a phone the PHOTOS are handed to WhatsApp through the share sheet");
