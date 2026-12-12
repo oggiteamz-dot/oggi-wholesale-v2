@@ -3314,3 +3314,59 @@ textarea.input { height: auto; padding: var(--space-3); min-height: 88px; resize
 .product-form .pf-advanced[open] > summary::after { content: "－"; }
 .product-form .pf-advanced-grid { padding: 4px 14px 14px; }
 .product-form .pf-code-field .input { letter-spacing: .04em; }
+
+/* =============================================================================
+   Chat 5 (Desk #778, migration 145) — offers, "which discount applied",
+   catalog chips in Stock. Light mode only; tokens from tokens.css.
+   ============================================================================= */
+.pc-offer-badge {
+  background: var(--danger-50, #FEF3F2);
+  color: var(--danger, #B42318);
+  border: 1px solid color-mix(in srgb, var(--danger, #B42318) 25%, transparent);
+  font-weight: 700;
+  animation: pc-offer-in .45s cubic-bezier(.2,.8,.2,1) both;
+}
+@keyframes pc-offer-in { from { opacity: 0; transform: translateY(-3px) scale(.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .pc-offer-badge { animation: none; } }
+
+.pc-applied, .cart-applied {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-700, #026B4E);
+}
+.cart-applied { margin-top: 2px; }
+
+/* The offer panel on the catalog screen */
+.offer-panel { display: flex; flex-direction: column; gap: 12px; }
+.offer-kind { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.offer-kind button {
+  min-height: 48px; border-radius: 12px; border: 1.5px solid var(--border-subtle, #E4E7EC);
+  background: var(--bg-surface, #fff); font-weight: 600; font-size: 14px; color: var(--text-primary);
+  transition: border-color .2s, background .2s, transform .15s;
+}
+.offer-kind button[aria-pressed="true"] { border-color: var(--accent-600, #00845F); background: var(--accent-50, #EFFBF5); color: var(--accent-700, #026B4E); }
+.offer-kind button:active { transform: scale(.98); }
+.offer-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.offer-row > label { min-width: 0; }
+.offer-row .input { width: 100%; min-width: 0; box-sizing: border-box; }
+.offer-pct-label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); font-weight: 600; max-width: 160px; }
+.offer-pct-label .input { min-height: 48px; font-size: 18px; font-weight: 700; }
+.offer-row label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); font-weight: 600; }
+.offer-row .input { min-height: 44px; }
+.offer-switch { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border-radius: 12px; background: var(--bg-sunken, #F3F4F4); }
+.offer-switch input { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--accent-600, #00845F); flex: none; }
+.offer-switch b { display: block; font-size: 14px; }
+.offer-switch span { font-size: 12px; color: var(--text-secondary); }
+.offer-status { font-size: 13px; font-weight: 600; padding: 8px 12px; border-radius: 10px; background: var(--accent-50, #EFFBF5); color: var(--accent-700, #026B4E); }
+.offer-status.is-off { background: var(--bg-sunken, #F3F4F4); color: var(--text-secondary); }
+.offer-item-pct { width: 76px; min-height: 40px; text-align: center; }
+.offer-templates { display: flex; gap: 8px; flex-wrap: wrap; }
+.offer-templates button { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border-subtle, #E4E7EC); background: var(--bg-surface, #fff); font-weight: 600; font-size: 13px; }
+
+/* Stock: which catalogs a product is in */
+.inv-cat-chips { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.inv-cat-chip { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--bg-sunken, #F3F4F4); color: var(--text-secondary); }
+.inv-cat-chip.is-offer { background: var(--danger-50, #FEF3F2); color: var(--danger, #B42318); }
+.inv-not-shown { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--danger, #B42318); color: #fff; }
+.inv-tile-not-shown { box-shadow: inset 0 0 0 2px var(--danger, #B42318); }
+[dir="rtl"] .offer-switch { flex-direction: row-reverse; text-align: right; }
