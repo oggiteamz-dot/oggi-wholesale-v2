@@ -35,6 +35,7 @@ import { listProductsForAdmin } from "../data/products-admin.js";
 import {
   getWaSettings, saveWaSettings, saveWaToken, listPresets, savePreset, deletePreset,
   waAudience, sendTestMessage, sendBroadcast, broadcastCost, orderStatusText, buyerContact,
+  buyerChangedOrder,
   waLink, DEFAULT_MESSAGE_AR, DEFAULT_MESSAGE_EN,
 } from "../data/whatsapp.js";
 
@@ -515,6 +516,8 @@ export function waButtonForImages(item) {
  * with the order's own link. Says plainly whether the automatic message is on.
  */
 export async function orderWhatsappCard(order) {
+  // Chat 7's "Change this order" cancels the old order — the buyer is told it was changed, not cancelled.
+  if (buyerChangedOrder(order.status, order.fulfilNote)) order = { ...order, status: "changed" };
   const card = document.createElement("div");
   card.className = "card no-print wa-order";
   card.setAttribute("data-testid", "order-whatsapp");
