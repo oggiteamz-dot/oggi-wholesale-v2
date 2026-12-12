@@ -294,3 +294,12 @@ body.sa-on #public-outlet{padding:0!important;margin:0!important;max-width:none!
   .sa-pdp .sa-card>*:not(.pc-photo){grid-column:2}
   .sa-tabs{inset-inline:max(0px,calc(50% - 360px));border-radius:22px 22px 0 0;border-inline:1px solid var(--sa-line)}
 }
+
+/* ---------- 13 Dec: every pack as a card with its colour's photo ---------- */
+.sa-pdp .pc-pack-row{background:#fff;border:1px solid var(--sa-line);border-radius:16px;padding:10px 12px 12px!important;row-gap:10px!important}
+.sa-pdp .pc-pack-row + .pc-pack-row{margin-top:2px}
+.sa-pdp .pc-pack-pic{width:84px!important;height:105px!important;border-radius:12px!important;border-color:var(--sa-line)!important}
+.sa-pdp .pc-pack-head{gap:14px!important}
+.sa-pdp .pc-pack-head > div{font-size:13.5px}
+.sa-pack-ph{width:28px;height:35px;border-radius:7px;object-fit:cover;flex:none;border:1px solid var(--sa-line)}
+.sa-pack tbody th{gap:8px}

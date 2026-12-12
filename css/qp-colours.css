@@ -1,0 +1,41 @@
+/* Quick add, colour by colour (js/components/qp-colour-builder.js) — 13 Dec 2026, Desk #778 follow-up.
+   Each colour a row with its own photo and its place in the order; "How do you sell it?" as big choices. */
+
+/* the chip row above repeats the same colours once the cards are there */
+.qp-has-cards .qp-chosen-colours{display:none}
+
+.qp-colour-cards:empty{display:none}
+.qp-colour-cards{margin:10px 0 4px;padding:12px;border:1px solid var(--border-subtle);border-radius:14px;background:var(--bg-sunken)}
+.qpc-head{display:flex;flex-direction:column;gap:2px;margin-bottom:10px}
+.qpc-head b{font-size:14px;color:var(--text-primary)}
+.qpc-head span{font-size:12.5px;color:var(--text-secondary)}
+.qpc-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.qpc-row{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;padding:8px;border-radius:12px;background:#fff;border:1px solid var(--border-subtle)}
+.qpc-photo{width:64px;height:80px;border-radius:10px;border:1.5px dashed var(--border-subtle);background:var(--surface-2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0;overflow:hidden;cursor:pointer;color:var(--text-secondary)}
+.qpc-photo.has-photo{border-style:solid}
+.qpc-photo img{width:100%;height:100%;object-fit:cover;display:block}
+.qpc-plus{font-size:22px;line-height:1}
+.qpc-photo small{font-size:11px;font-weight:600}
+.qpc-name{display:flex;align-items:center;gap:10px;min-width:0}
+.qpc-name i{width:18px;height:18px;border-radius:99px;border:1px solid rgba(0,0,0,.15);flex:none}
+.qpc-name span{display:flex;flex-direction:column;min-width:0}
+.qpc-name small{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-tertiary)}
+.qpc-name b{font-size:15px;color:var(--text-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qpc-moves{display:flex;gap:4px}
+.qpc-mv{width:44px;height:44px;border-radius:99px;border:1px solid var(--border-subtle);background:#fff;font-size:17px;font-weight:700;cursor:pointer;color:var(--text-primary)}
+.qpc-mv:disabled{opacity:.3;cursor:default}
+.qpc-mv.is-x{color:var(--danger)}
+.qpc-note{margin:8px 2px 0;font-size:12.5px;color:var(--text-secondary)}
+
+.qp-sell-pick{margin-top:14px}
+.qpc-modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.qpc-mode{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:start;min-height:64px;padding:10px 12px;border-radius:12px;border:1.5px solid var(--border-subtle);background:#fff;cursor:pointer;color:var(--text-primary)}
+.qpc-mode b{font-size:14px}
+.qpc-mode span{font-size:12px;color:var(--text-secondary);line-height:1.35}
+.qpc-mode.is-on{border-color:var(--accent-600);background:var(--accent-50);box-shadow:0 0 0 1px var(--accent-600) inset}
+.qpc-curve{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.qpc-curve label{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;font-weight:700;color:var(--text-secondary)}
+.qpc-curve input{width:56px;height:44px;text-align:center;font-weight:700;font-size:16px}
+.qpc-sum{margin:8px 2px 0;font-size:13px;font-weight:600;color:var(--accent-600)}
+@media (max-width:380px){.qpc-modes{grid-template-columns:1fr}}
+.qpc-name small{white-space:nowrap}
