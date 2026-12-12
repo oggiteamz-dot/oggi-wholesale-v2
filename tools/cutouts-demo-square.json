@@ -1,0 +1,345 @@
+[
+ {
+  "src": "design/previews/square-storefront/img/dt49092_col.jpg",
+  "part": "upper",
+  "box": [
+   72,
+   164,
+   533,
+   778
+  ],
+  "out": "dt49092_white.webp",
+  "close": 34
+ },
+ {
+  "src": "design/previews/square-storefront/img/dt49092_col.jpg",
+  "part": "upper",
+  "box": [
+   547,
+   164,
+   1007,
+   778
+  ],
+  "out": "dt49092_olive.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/dt49092_col.jpg",
+  "part": "upper",
+  "box": [
+   72,
+   792,
+   533,
+   1405
+  ],
+  "out": "dt49092_navy.webp",
+  "close": 34
+ },
+ {
+  "src": "design/previews/square-storefront/img/dt49092_col.jpg",
+  "part": "upper",
+  "box": [
+   547,
+   792,
+   1007,
+   1405
+  ],
+  "out": "dt49092_beige.webp",
+  "drop": "green-dark"
+ },
+ {
+  "src": "design/previews/square-storefront/img/sq33922_col.jpg",
+  "part": "upper",
+  "box": [
+   72,
+   164,
+   533,
+   778
+  ],
+  "out": "sq33922_white.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/sq33922_col.jpg",
+  "part": "upper",
+  "box": [
+   547,
+   164,
+   1007,
+   778
+  ],
+  "out": "sq33922_bone.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/sq33922_col.jpg",
+  "part": "upper",
+  "box": [
+   72,
+   792,
+   533,
+   1405
+  ],
+  "out": "sq33922_black.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/sq33922_col.jpg",
+  "part": "upper",
+  "box": [
+   547,
+   792,
+   1007,
+   1405
+  ],
+  "out": "sq33922_green.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/sq33923_col.jpg",
+  "part": "upper",
+  "box": [
+   72,
+   164,
+   533,
+   778
+  ],
+  "out": "sq33923_white.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/sq33923_col.jpg",
+  "part": "upper",
+  "box": [
+   547,
+   164,
+   1007,
+   778
+  ],
+  "out": "sq33923_stone.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/sq33923_col.jpg",
+  "part": "upper",
+  "box": [
+   72,
+   792,
+   533,
+   1405
+  ],
+  "out": "sq33923_sage-green.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/sq33923_col.jpg",
+  "part": "upper",
+  "box": [
+   547,
+   792,
+   1007,
+   1405
+  ],
+  "out": "sq33923_black.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/sq33924_col.jpg",
+  "part": "upper",
+  "box": [
+   72,
+   164,
+   533,
+   778
+  ],
+  "out": "sq33924_bone.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/sq33924_col.jpg",
+  "part": "upper",
+  "box": [
+   547,
+   164,
+   1007,
+   778
+  ],
+  "out": "sq33924_forest-green.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/sq33924_col.jpg",
+  "part": "upper",
+  "box": [
+   72,
+   792,
+   533,
+   1405
+  ],
+  "out": "sq33924_black.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/sq33924_col.jpg",
+  "part": "upper",
+  "box": [
+   547,
+   792,
+   1007,
+   1405
+  ],
+  "out": "sq33924_white.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/sq73201_col.jpg",
+  "part": "upper",
+  "box": [
+   29,
+   164,
+   534,
+   779
+  ],
+  "out": "sq73201_white.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/sq73201_col.jpg",
+  "part": "upper",
+  "box": [
+   546,
+   165,
+   1051,
+   778
+  ],
+  "out": "sq73201_brown.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/sq73201_col.jpg",
+  "part": "upper",
+  "box": [
+   29,
+   792,
+   361,
+   1405
+  ],
+  "out": "sq73201_stone.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/sq73201_col.jpg",
+  "part": "upper",
+  "box": [
+   374,
+   791,
+   706,
+   1405
+  ],
+  "out": "sq73201_slate-blue.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/sq73201_col.jpg",
+  "part": "upper",
+  "box": [
+   719,
+   792,
+   1050,
+   1405
+  ],
+  "out": "sq73201_black.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/bs73153_col.jpg",
+  "part": "upper",
+  "box": [
+   72,
+   164,
+   533,
+   778
+  ],
+  "out": "bs73153_dusty-blue.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/bs73153_col.jpg",
+  "part": "upper",
+  "box": [
+   547,
+   164,
+   1007,
+   778
+  ],
+  "out": "bs73153_black.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/bs73153_col.jpg",
+  "part": "upper",
+  "box": [
+   72,
+   792,
+   533,
+   1405
+  ],
+  "out": "bs73153_green.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/bs73153_col.jpg",
+  "part": "upper",
+  "box": [
+   547,
+   792,
+   1007,
+   1405
+  ],
+  "out": "bs73153_white.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/bs73151_hero.jpg",
+  "part": "upper",
+  "out": "bs73151_stone.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/bs73151_b.jpg",
+  "part": "upper",
+  "out": "bs73151_black.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/dt1707_hero.jpg",
+  "part": "lower",
+  "out": "dt1707_gray.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/dt1707_navy.jpg",
+  "part": "lower",
+  "out": "dt1707_navy.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/dt1710_hero.jpg",
+  "part": "lower",
+  "out": "dt1710_coffee.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/dt1727_hero.jpg",
+  "part": "lower",
+  "out": "dt1727_beige.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/dt1732_hero.jpg",
+  "part": "lower",
+  "out": "dt1732_khaki.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/dt49096_hero.jpg",
+  "part": "upper",
+  "out": "dt49096_burgundy.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/dt49096_close.jpg",
+  "part": "upper",
+  "out": "dt49096_beige.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/sq1706_hero.jpg",
+  "part": "lower",
+  "out": "sq1706_army.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/sq1706_b.jpg",
+  "part": "lower",
+  "out": "sq1706_navy.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/sq33937_hero.jpg",
+  "part": "upper",
+  "out": "sq33937_white.webp"
+ },
+ {
+  "src": "design/previews/square-storefront/img/sq33937_b.jpg",
+  "part": "upper",
+  "out": "sq33937_stone.webp"
+ }
+]
