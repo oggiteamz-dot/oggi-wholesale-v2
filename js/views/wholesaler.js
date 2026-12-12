@@ -73,6 +73,9 @@ import { updateCatalogSettings, addProductsToCatalog, DISCOUNT_MODES,
          setBillboard, setHighlightLabel, setProductHighlighted,
          listCatalogs, getCatalogProducts, createCatalog, getDefaultCatalog,
          addProductToCatalog, removeProductFromCatalog } from "../data/catalogs.js";
+// Chat 5 (145): offers, and which catalogs a product is in.
+import { updateCatalogOffer, setProductOfferPct, offerStatus, beirutToday,
+         catalogMembership, isOnDisplay } from "../data/catalogs.js";
 import { createProduct, getProductForEdit, getProductDetail, updateProduct } from "../data/products-admin.js";
 import { sellingModelBadge } from "../lib/selling-model.js";
 import { openModal, closeModal } from "../lib/modal-stack.js";
@@ -1170,6 +1173,7 @@ async function productsPane(outlet) {
   // copy-pasted into two places is a bug waiting for one copy to be fixed.
   const openPanel = (title, product, painter) => openProductPanel(panelHost, title, product, painter);
 
+  const prodMembership = await catalogMembership(wid);
   products.forEach((p) => {
     const badges = [];
     if (p.archived) badges.push({ text: "Archived", kind: "badge-neutral" });
@@ -1235,6 +1239,9 @@ async function productsPane(outlet) {
     }));
   });
 
+  // Chat 5: which catalogs each product is in; red when it is in none.
+  [...grid.children].forEach((tile, i) => { if (products[i]) markCatalogs(tile, prodMembership.get(products[i].id)); });
+  outlet.appendChild(notOnDisplayFilter(grid));
   outlet.appendChild(grid);
   outlet.appendChild(panelHost);
 }
@@ -1618,6 +1625,7 @@ async function stockPane(outlet) {
   // filled seven near-identical text rows -- a ledger, when what a wholesaler
   // needs to find a garment is a catalogue.
   const [products, invStatusByVariant] = await Promise.all([getStockByProduct(wid), getVariantStatuses(wid)]);
+  const stockMembership = await catalogMembership(wid);
   const grid = productGrid();
   const reload = () => { outlet.innerHTML = ""; stockPane(outlet); };
 
@@ -1674,8 +1682,11 @@ async function stockPane(outlet) {
       ],
       onOpen: () => openProductDetail(p),
     });
+    // Chat 5: which catalogs it is in; red "Not on display" when none.
+    markCatalogs(tile, stockMembership.get(p.productId));
     grid.appendChild(tile);
   });
+  outlet.appendChild(notOnDisplayFilter(grid));
   outlet.appendChild(grid);
 
   const detailHost = document.createElement("div");
@@ -3791,6 +3802,65 @@ async function renderDeskAdmin(outlet, wid) {
  * @param {string} [params.pid]  Product id, when the packs drawer is itself
  *                               the route.
  */
+// =============================================================================
+// WHICH CATALOGS IS IT IN?  (Chat 5 of Desk #778, migration 145)
+// =============================================================================
+// Hadi, Recording 162: the inventory must show which catalogs each product is
+// in, mark in red the ones shown nowhere, and filter for "not on display".
+// "On display" = in at least one catalog that is switched on. One query for
+// the whole screen (catalogMembership), never one per tile.
+function catalogChipsFor(memberships) {
+  const row = document.createElement("div");
+  row.className = "inv-cat-chips";
+  const live = (memberships || []).filter((c) => c.active);
+  if (!live.length) {
+    row.innerHTML = `<span class="inv-not-shown" title="Buyers cannot see this product: it is in no catalog that is switched on. Open Catalogs and add it to one.">Not on display</span>`;
+    return row;
+  }
+  row.innerHTML = live.slice(0, 4).map((c) =>
+    `<span class="inv-cat-chip${c.kind === "offer" ? " is-offer" : ""}">${c.kind === "offer" ? "🏷️ " : ""}${esc(c.name)}</span>`).join("")
+    + (live.length > 4 ? `<span class="inv-cat-chip">+${live.length - 4}</span>` : "");
+  return row;
+}
+
+/** Adds the chips to a tile and marks it red when it is shown nowhere.
+ *  Returns whether the product is on display, for the filter. */
+function markCatalogs(tile, memberships) {
+  const shown = isOnDisplay(memberships);
+  const body = tile.querySelector(".pcard-body") || tile;
+  const chips = catalogChipsFor(memberships);
+  const actions = body.querySelector(".pcard-actions");
+  if (actions && actions.parentNode === body) body.insertBefore(chips, actions);
+  else body.appendChild(chips);
+  tile.dataset.onDisplay = shown ? "1" : "0";
+  if (!shown) tile.classList.add("inv-tile-not-shown");
+  return shown;
+}
+
+/** "Not on display (N)" — one tap hides everything that buyers CAN see. */
+function notOnDisplayFilter(grid) {
+  const tiles = [...grid.children].filter((t) => t.dataset && t.dataset.onDisplay != null);
+  const hidden = tiles.filter((t) => t.dataset.onDisplay === "0").length;
+  const bar = document.createElement("div");
+  bar.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin:var(--space-3,12px) 0;";
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "btn btn-sm " + (hidden ? "btn-secondary" : "btn-ghost");
+  btn.style.minHeight = "44px";
+  btn.setAttribute("aria-pressed", "false");
+  btn.textContent = `Not on display (${hidden})`;
+  btn.title = "Show only products buyers cannot see — in no catalog that is switched on";
+  btn.addEventListener("click", () => {
+    const on = btn.getAttribute("aria-pressed") !== "true";
+    btn.setAttribute("aria-pressed", String(on));
+    btn.className = "btn btn-sm " + (on ? "btn-primary" : "btn-secondary");
+    btn.textContent = on ? `Not on display (${hidden}) ✕` : `Not on display (${hidden})`;
+    tiles.forEach((t) => { t.style.display = on && t.dataset.onDisplay === "1" ? "none" : ""; });
+  });
+  bar.appendChild(btn);
+  return bar;
+}
+
 async function catalogsView(outlet, params = {}) {
   const session = devAuth.getSession();
   const wid = session.wid;
@@ -3851,6 +3921,7 @@ async function catalogsView(outlet, params = {}) {
       b.type = "button";
       b.className = "btn btn-sm " + (c.id === activeId ? "btn-primary" : "btn-secondary");
       b.textContent = c.name + (c.isDefault ? " ★" : "");
+      if (c.kind === "offer") b.textContent += " 🏷️";
       b.setAttribute("aria-pressed", String(c.id === activeId));
       // Navigating rather than swapping in place. Same rule as the Inventory
       // sub-tabs (js/components/sub-tabs.js): the tab is in the URL, so a
@@ -3893,6 +3964,31 @@ async function catalogsView(outlet, params = {}) {
       else { outlet.innerHTML = ""; catalogsView(outlet); }
     });
     tabs.appendChild(add);
+
+    // 145: an offer is a catalog with a discount and dates. Its own button,
+    // because "make a catalog, then find the switch" is two steps a phone user
+    // should not have to discover.
+    const addOffer = document.createElement("button");
+    addOffer.type = "button";
+    addOffer.className = "btn btn-ghost btn-sm";
+    addOffer.textContent = "+ New offer 🏷️";
+    addOffer.addEventListener("click", async () => {
+      const name = await ask({
+        title: "New offer",
+        body: "An offer puts a discount on the items you pick, between two dates. Every buyer who can see those items gets it.",
+        label: "What is this offer called?",
+        placeholder: "Eid offer, Winter clearance, Weekend −10%…",
+        confirmLabel: "Create offer",
+        validate: (v) => (v.trim().length >= 2 ? null : "Give it a name — buyers see it next to the price."),
+      });
+      if (!name) return;
+      const res = await createCatalog(wid, { name, kind: "offer" });
+      if (!res.ok) { toast(res.error, { type: "danger" }); return; }
+      toast(`"${res.name}" created — set the % and the dates, then pick the items.`, { type: "success" });
+      if (res.id) router.go(`/wholesaler/catalogs/${encodeURIComponent(res.id)}`);
+      else { outlet.innerHTML = ""; catalogsView(outlet); }
+    });
+    tabs.appendChild(addOffer);
   }
 
   async function paintPanel() {
@@ -4020,6 +4116,126 @@ async function catalogsView(outlet, params = {}) {
    * money: -10 could reasonably be read as "ten percent off" by someone in a
    * hurry. Saying what it will DO removes the guess.
    */
+  /**
+   * THE OFFER. Migration 145, Chat 5 of Desk #778.
+   *
+   * Hadi, Recording 162: "A catalog can be an offer: a discount on chosen
+   * items, from one date to another." Customer 10% + catalog 6% -- "is it 16,
+   * 10 or 6?" -- "there must be a combine choice." The brief decided the
+   * switch: OFF (default) the bigger discount wins, ON they add up.
+   *
+   * Phone first: two big buttons (Normal / Offer), then four controls, one
+   * line saying where the offer stands, and one save. The example under the
+   * switch uses Haj Zahed's own numbers so the choice is read, not guessed.
+   */
+  function offerPanel(catalog) {
+    const box = document.createElement("div");
+    box.className = "offer-panel";
+    let kind = catalog.kind === "offer" ? "offer" : "normal";
+    const today = beirutToday();
+
+    function render() {
+      const isOffer = kind === "offer";
+      const st = offerStatus({ ...catalog, kind });
+      box.innerHTML = `
+        <div class="offer-kind" role="group" aria-label="What kind of catalog is this?">
+          <button type="button" data-kind="normal" aria-pressed="${!isOffer}">Normal catalog</button>
+          <button type="button" data-kind="offer" aria-pressed="${isOffer}">Offer 🏷️</button>
+        </div>
+        ${isOffer ? `
+          <label class="offer-pct-label">% off every item
+            <input class="input" id="offer-pct" type="number" inputmode="decimal" min="0" max="100" step="0.5" value="${catalog.offerPct || ""}" placeholder="6">
+          </label>
+          <div class="offer-templates" role="group" aria-label="Quick dates">
+            <button type="button" data-days="3">3 days</button>
+            <button type="button" data-days="7">1 week</button>
+            <button type="button" data-days="month">To month end</button>
+          </div>
+          <div class="offer-row">
+            <label>First day
+              <input class="input" id="offer-start" type="date" value="${catalog.startsOn || ""}">
+            </label>
+            <label>Last day
+              <input class="input" id="offer-end" type="date" value="${catalog.endsOn || ""}">
+            </label>
+          </div>
+          <label class="offer-switch">
+            <input type="checkbox" id="offer-combine" ${catalog.offerCombine ? "checked" : ""}>
+            <div>
+              <b>Combine with customer discounts</b>
+              <span id="offer-combine-hint"></span>
+            </div>
+          </label>
+          <p class="cat-hint">You can give single items a different % in the list below. Leave a date empty for "from today" or "until I switch it off".</p>
+          <div class="offer-status ${st.state === "live" ? "" : "is-off"}" id="offer-status">${esc(st.text || "")}</div>
+        ` : `<p class="cat-hint">A normal catalog groups products (Summer, Winter, Men…). It does not change prices. Choose <b>Offer</b> to put a dated discount on the products in it.</p>`}
+        <div class="pf-actions">
+          <button type="button" class="btn btn-primary btn-sm" id="offer-save">${isOffer ? "Save offer" : "Save"}</button>
+          <span class="cat-hint" id="offer-saved"></span>
+        </div>
+      `;
+
+      box.querySelectorAll(".offer-kind button").forEach((b) => b.addEventListener("click", () => {
+        kind = b.dataset.kind;
+        render();
+      }));
+      if (isOffer) {
+        const pct = box.querySelector("#offer-pct");
+        const start = box.querySelector("#offer-start");
+        const end = box.querySelector("#offer-end");
+        const comb = box.querySelector("#offer-combine");
+        const hint = () => {
+          const o = Number(pct.value) || 6;
+          box.querySelector("#offer-combine-hint").textContent = comb.checked
+            ? `On: they add up. A customer with 5% pays ${5 + o}% less.`
+            : `Off: the bigger one wins. A customer with 5% pays ${Math.max(5, o)}% less, not ${5 + o}%.`;
+          const s2 = offerStatus({ ...catalog, kind, offerPct: Number(pct.value) || 0, startsOn: start.value || null, endsOn: end.value || null });
+          const el = box.querySelector("#offer-status");
+          el.textContent = s2.text;
+          el.classList.toggle("is-off", s2.state !== "live");
+        };
+        [pct, start, end, comb].forEach((x) => x.addEventListener("input", hint));
+        hint();
+        box.querySelectorAll(".offer-templates button").forEach((b) => b.addEventListener("click", () => {
+          const from = start.value && start.value > today ? start.value : today;
+          start.value = from;
+          let last;
+          if (b.dataset.days === "month") {
+            const [y, m] = from.split("-").map(Number);
+            last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+          } else {
+            last = new Date(Date.parse(`${from}T00:00:00Z`) + (Number(b.dataset.days) - 1) * 86400e3).toISOString().slice(0, 10);
+          }
+          end.value = last;
+          hint();
+        }));
+      }
+
+      box.querySelector("#offer-save").addEventListener("click", async (ev) => {
+        const btn = ev.currentTarget;
+        const draft = kind === "offer" ? {
+          kind, offerPct: Number(box.querySelector("#offer-pct").value) || 0,
+          startsOn: box.querySelector("#offer-start").value || null,
+          endsOn: box.querySelector("#offer-end").value || null,
+          combine: box.querySelector("#offer-combine").checked,
+        } : { kind: "normal", offerPct: catalog.offerPct, startsOn: catalog.startsOn, endsOn: catalog.endsOn, combine: catalog.offerCombine };
+        btn.disabled = true;
+        const res = await updateCatalogOffer(catalog.id, draft);
+        btn.disabled = false;
+        if (!res.ok) { box.querySelector("#offer-saved").textContent = res.error; toast(res.error, { type: "danger" }); return; }
+        Object.assign(catalog, { kind: draft.kind, offerPct: draft.offerPct, startsOn: draft.startsOn, endsOn: draft.endsOn, offerCombine: draft.combine });
+        toast(draft.kind === "offer"
+          ? `${catalog.name}: ${offerStatus(catalog).text}`
+          : `${catalog.name} is a normal catalog — it does not change prices.`, { type: "success" });
+        render();
+        paintTabs();
+        await paintList();
+      });
+    }
+    render();
+    return box;
+  }
+
   function catalogSettingsCard(catalog, products = []) {
     const card = document.createElement("div");
     card.className = "card cat-settings";
@@ -4029,6 +4245,10 @@ async function catalogsView(outlet, params = {}) {
         <h4>${esc(catalog.name)}${catalog.isDefault ? ' <span class="badge badge-neutral">Default</span>' : ""}</h4>
         <p>Who can see this catalog, and what it does to every price in it.</p>
       </div>
+      <div class="offer-host"></div>
+      <details class="cat-legacy-discount">
+        <summary>Old catalog discount (kept, but it no longer changes any price)</summary>
+        <p class="cat-hint">Since 7 Sep 2026 every buyer pays one price whichever link they open, so this box is stored but does not price anything. To put a discount on these products, switch this catalog to <b>Offer</b> above.</p>
       <div class="cat-settings-grid">
         <div>
           <label for="cat-discount">Discount %</label>
@@ -4044,7 +4264,9 @@ async function catalogsView(outlet, params = {}) {
         </div>
       </div>
       <p class="cat-hint cat-silent">Buyers never see this discount as a discount — the adjusted number is simply the price on the product. Only a customer's own rate is shown to them, struck through.</p>
+      </details>
     `;
+    card.querySelector(".offer-host").appendChild(offerPanel(catalog));
 
     const pctInput = card.querySelector("#cat-discount");
     const modeSel = card.querySelector("#cat-mode");
@@ -4417,6 +4639,11 @@ async function catalogsView(outlet, params = {}) {
       }
 
       if (p.highlighted) badges.push({ text: catalog.highlightLabel || "Featured", kind: "badge-success" });
+      // 145: in an offer, every tile says what this item is discounted by.
+      if (catalog.kind === "offer") {
+        const itemPct = p.offerPct != null ? p.offerPct : catalog.offerPct;
+        badges.push({ text: itemPct > 0 ? `−${itemPct}%${p.offerPct != null ? " (own)" : ""}` : "No % yet", kind: "badge-danger" });
+      }
       p.colors.slice(0, 6).forEach((c) => badges.push({ text: c.name, kind: "badge-neutral" }));
 
       const tile = renderProductTile({
@@ -4487,6 +4714,24 @@ async function catalogsView(outlet, params = {}) {
       // The same glow the customer sees. Arranging a catalog and reading it
       // should look like the same catalog.
       if (p.highlighted) tile.classList.add("pcard-highlighted");
+      // 145: "a discount on chosen items" -- one box per item, blank = the
+      // offer's own %. Saved the moment the number changes.
+      if (catalog.kind === "offer") {
+        const row = document.createElement("label");
+        row.className = "offer-item-row";
+        row.style.cssText = "display:flex;align-items:center;gap:8px;padding:8px 12px;font-size:12px;font-weight:600;color:var(--text-secondary);";
+        row.innerHTML = `This item's % off <input class="input offer-item-pct" type="number" inputmode="decimal" min="0" max="100" step="0.5" value="${p.offerPct ?? ""}" placeholder="${catalog.offerPct || 0}">`;
+        const inp = row.querySelector("input");
+        inp.addEventListener("change", async () => {
+          const res = await setProductOfferPct(activeId, p.id, inp.value);
+          if (!res.ok) { toast(res.error, { type: "danger" }); inp.value = p.offerPct ?? ""; return; }
+          p.offerPct = res.pct;
+          toast(res.pct == null
+            ? `"${p.name}" follows the offer's ${catalog.offerPct}%.`
+            : `"${p.name}" is now ${res.pct}% off in ${catalog.name}.`, { type: "success" });
+        });
+        tile.appendChild(row);
+      }
       grid.appendChild(tile);
     });
     listHost.appendChild(grid);

@@ -12,6 +12,8 @@ import { renderBillboard, sectionHeader } from "../components/billboard.js";
 import { cart } from "../data/cart.js";
 import { getBuyerOrders, orderedTimesCount, getBuyerOrderedProductIds } from "../data/orders.js";
 import { getPricingContext, tierForQty, nextTier, effectivePrice, productMoqStatus, marginPct } from "../data/pricing.js";
+// Chat 5 (145): every cart line says which discount applied.
+import { appliedDiscountText } from "../data/pricing.js";
 import { listPacksByToken, listPacksForBuyerCatalog, getBuyerPack } from "../data/prepacks.js";
 // Batch 5: the one place a cart total is calculated. See js/data/line-pricing.js
 // for why the buyer app previously had two.
@@ -205,7 +207,7 @@ async function dashboard(outlet) {
   // unrepresentable rather than merely fixed.
   let shownCatalog = catalog;
 
-  const [{ tiersByProduct, overridesByVariant, discountPct }, packsByProduct] = await Promise.all([
+  const [{ tiersByProduct, overridesByVariant, discountPct, offersByProduct }, packsByProduct] = await Promise.all([
     // Batch 16: pricing takes the ACCOUNT id now, not a client id -- the
     // database resolves which client that account belongs to. clientId above
     // is still needed, but only for order submission below.
@@ -345,6 +347,7 @@ async function dashboard(outlet) {
         tiers: tiersByProduct.get(product.id) || [],
         overridesByVariant,
         discountPct, customerPct,
+        offersByProduct,
         isReorder: orderedProductIds.has(product.id),
         packs: packsByProduct.get(product.id) || [],
         onCartChange: () => document.dispatchEvent(new CustomEvent("v2:cart-changed")),
@@ -442,6 +445,7 @@ async function dashboard(outlet) {
         return 0;
       },
       tiersByProduct, overridesByVariant, discountPct, customerPct,
+      offersByProduct,
     },
     onReview: () => { window.location.hash = "#/buyer/cart"; },
   });
@@ -516,7 +520,7 @@ async function cartView(outlet) {
   // it survived three batches -- the same way the missing size axis survived
   // the 2.0 rewrite by being recorded in a PRD as the design.
   const cartProductIds = [...new Set(lines.map((l) => l.productId).filter(Boolean))];
-  const { tiersByProduct, overridesByVariant, discountPct: cartDiscountPct } = cartProductIds.length
+  const { tiersByProduct, overridesByVariant, discountPct: cartDiscountPct, offersByProduct: cartOffers } = cartProductIds.length
     ? await getPricingContext(cartProductIds, session.accountId, {
         clientId: session.clientId || null,
         // Same catalog the buyer was shopping, so the cart shows what the
@@ -524,7 +528,7 @@ async function cartView(outlet) {
         // arrives discounted, which looks like a pricing bug to everyone.
         catalogId: activeCatalogId,
       })
-    : { tiersByProduct: new Map(), overridesByVariant: new Map(), discountPct: 0 };
+    : { tiersByProduct: new Map(), overridesByVariant: new Map(), discountPct: 0, offersByProduct: new Map() };
 
   // The customer's own share of the discount -- the only part that may appear
   // as a struck-through "before" price. Same rule as the catalog grid.
@@ -557,6 +561,7 @@ async function cartView(outlet) {
       },
       tiersByProduct, overridesByVariant,
       discountPct: cartDiscountPct, customerPct: cartCustomerPct,
+      offersByProduct: cartOffers,
     };
   }
 
@@ -591,6 +596,7 @@ async function cartView(outlet) {
             <div style="font-weight:600;font-size:14px;">${esc(line.packName)}${line.packColor ? ` — ${esc(line.packColor)}` : ""}</div>
             <div style="font-size:12px;color:var(--text-secondary);">${breakdown}</div>
             <div style="font-size:12px;">${currency}${priced.unitPrice.toFixed(2)}${priced.isBlended ? " avg" : ""} per piece <span class="badge badge-neutral pc-multiplier">×${line.unitCount || priced.units / Math.max(line.packQty, 1)}</span> <span style="color:var(--text-secondary);">= ${priced.units} pieces</span></div>
+            ${appliedDiscountText(priced.applied) ? `<div class="cart-applied">${esc(appliedDiscountText(priced.applied))}</div>` : ""}
           </div>
         `;
         const qtyInput = document.createElement("input");
@@ -634,6 +640,7 @@ async function cartView(outlet) {
         <div style="flex:1;min-width:0;">
           <div style="font-weight:600;font-size:14px;">${esc(line.productName)}</div>
           <div style="font-size:12px;color:var(--text-secondary);">${esc(line.color)} · ${esc(line.size)} · ${currency}${priced.unitPrice.toFixed(2)} per piece × ${priced.units}</div>
+          ${appliedDiscountText(priced.applied) ? `<div class="cart-applied">${esc(appliedDiscountText(priced.applied))}</div>` : ""}
         </div>
       `;
       const qtyInput = document.createElement("input");
@@ -1108,7 +1115,7 @@ async function catalogLinkView(outlet, params) {
     return;
   }
 
-  const { tiersByProduct, overridesByVariant, discountPct } =
+  const { tiersByProduct, overridesByVariant, discountPct, offersByProduct } =
     await getPricingContext(products.map((p) => p.id), session.accountId, {
       // Batch S/S4: the link route passes its TOKEN, so the database can
       // gate the tiers and the discount on the link the buyer actually holds.
@@ -1131,6 +1138,7 @@ async function catalogLinkView(outlet, params) {
     product, wid, locationId: location?.id, currency: "$",
     tiers: tiersByProduct.get(product.id) || [],
     overridesByVariant, discountPct, customerPct,
+    offersByProduct,
     packs: linkPacks.get(product.id) || [],
     highlighted: !!product.highlighted,
   });
