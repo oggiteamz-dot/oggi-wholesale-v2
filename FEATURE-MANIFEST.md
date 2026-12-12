@@ -1,6 +1,6 @@
 # Feature Manifest — OGGI Wholesale v2
 
-**Last reconciled: 12 December 2026**
+**Last reconciled: 13 December 2026**
 days and seven batches out of date, which is the problem this rewrite exists to stop repeating.)
 
 One row per shipped feature, naming **the file it lives in** and **the assertion
@@ -1092,8 +1092,24 @@ broke · ❌ not built
 | 762 | **A visitor gets the same app** — billboard, category tiles and pages, product pages with big photos, no prices, the store's own *Sign up to order* / *I have an account*; a closed store shows *Sign up to see the goods* | `js/views/storefronts.js` (inserted branch) → `mountStoreApp({ signedOut })` | `check_store_app.mjs` 6d; walked signed out | ✅ |
 | 763 | **Nothing removed: the classic list stays** — *Me → Classic list* opens the old catalogue for the tab, with *Back to the store app* on top; the old visitor page likewise | `store-app.js` `storeAppWanted()`; `buyer.js`, `storefronts.js` (inserted lines) | `check_store_app.mjs` 6a–6c | ✅ |
 | 764 | **Arabic for the whole app** — every word of the app and the rules (107 lines), right-to-left layout, pack contents kept left-to-right inside Arabic sentences | `js/lib/store-app-ar.js`; `store-rules.js` `packContentsText()` | `check_store_app.mjs` 3, 7; walked in Arabic | ✅ |
+| 765 | **Colours in the wholesaler's order** — each colour carries its place (first, second, third …, `extra_attrs.colorRank`); the order card, the store tiles and the packs all show colours in that order instead of the database's random one | `js/lib/colour-order.js` `colourRanks()`, `orderColours()`; `js/data/catalog.js` (inserted line); `product-card.js`, `store-app.js` (inserted lines) | `check_colour_order.mjs` 1, 6a–6b | ✅ |
+| 766 | **New products keep that order** — the colours are numbered in the order the wholesaler put them, on create and on every edit | `colour-order.js` `rankFor()`; `js/data/products-admin.js` (inserted lines, create and update) | `check_colour_order.mjs` 4 | ✅ |
+| 767 | **Every pack shows its colour as a photo** — a one-colour pack (a series, a colour pack) shows that colour's photo; a pack of several colours shows a small mosaic of their photos; tap to see it big. Packs are listed in the colour order, size packs S → XXL | `colour-order.js` `orderPacks()`, `packPhotos()`, `photoOfColour()`; `product-card.js` `.pc-pack-pic`; `store-app.js` pack picture | `check_colour_order.mjs` 2, 3 | ✅ |
+| 768 | **Quick add, colour by colour** — one card per colour with its own photo, *Colour 1 / 2 / 3*, ↑ ↓ to reorder, ✕ to remove, and how many colours have a photo; each photo goes to its own colour only | `js/components/qp-colour-builder.js` `mountColourCards()`; `js/data/quick-product.js` `quickColourPhotos()`; `css/qp-colours.css` | `check_colour_order.mjs` 5a, 6c; walked in English and Arabic | ✅ |
+| 769 | **"How do you sell it?" when the product is made** — Any amount, By series (a number per size; one pack per colour), By colour pack, By size pack, Full series; the packs and the product's rule are made in the same step, and a series with no numbers is refused | `qp-colour-builder.js` `mountSellPick()`; `quick-product.js` `packsForSelling()` use, `checkQuickSelling()`, `applyQuickSelling()` | `check_colour_order.mjs` 5b–5h, 6d; the database accepted ratio / prepack / series on a rolled-back test product | ✅ |
+| 770 | **Arabic for the colour builder** — every new line in Arabic | `js/lib/colour-order-ar.js` | `check_colour_order.mjs` 7 | ✅ |
 
 
+
+## Reconciliation — 13 December 2026 (Desk #778 follow-up: each colour its own photo, in the wholesaler's order; Quick add colour by colour with "How do you sell it?")
+
+| | |
+|---|---|
+| Features listed | **770** |
+| Enforced and proven (✅) | **714** |
+| Present but unproven (⚠️) | **56** |
+| Not built (❌) | **0** |
+| **Features lost since the last count** | **0** |
 
 ## Reconciliation — 12 December 2026, night (Desk #778 follow-up: the store as an app — billboard, category pages, product pages, search, its own tab bar; every item's way of selling named on its tile; the investor demo's 15 items spread over 8 ways of selling)
 
