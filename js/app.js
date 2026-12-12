@@ -32,6 +32,9 @@ import {
 } from "./views/store-access.js";
 import { joinView } from "./views/join.js";
 import { inviteView } from "./views/public-order.js";
+// 146 (Chat 6, Desk #778): storefronts — #/shop/<slug>, and the wholesaler's Storefronts screen.
+import { isStorefrontPath, registerStorefrontPublicRoutes, registerStorefrontRoutes } from "./views/storefronts.js";
+import { storefrontByHost } from "./data/storefronts.js";
 
 const root = document.getElementById("app-root");
 
@@ -76,6 +79,21 @@ function mountShell(established) {
     outlet.id = "public-outlet";
     root.appendChild(outlet);
     registerStoreAccessPublicRoutes(router);
+    router.notFound((o) => {
+      o.innerHTML = `<div class="empty-state card"><h4>Page not found</h4><p>That link doesn't exist.</p></div>`;
+    });
+    router.init(outlet);
+    return;
+  }
+
+  // 146 (Chat 6): a storefront is a shop window — open without a session, in a
+  // bare outlet, like the store sign-up page. An approved BUYER instead gets it
+  // inside the shell (below), so the cart and the navigation are there.
+  if (isStorefrontPath(path) && session?.role !== "buyer") {
+    const outlet = document.createElement("div");
+    outlet.id = "public-outlet";
+    root.appendChild(outlet);
+    registerStorefrontPublicRoutes(router);
     router.notFound((o) => {
       o.innerHTML = `<div class="empty-state card"><h4>Page not found</h4><p>That link doesn't exist.</p></div>`;
     });
@@ -155,6 +173,7 @@ function mountShell(established) {
   registerSalesAppRoutes(router);   // 143: replaces the four /sales screens, adds /sales/client/:id
   registerBuyerRoutes(router);
   registerStoreAccessRoutes(router);   // 142: /buyer/account
+  registerStorefrontRoutes(router);   // 146: #/shop/<slug> + /wholesaler/storefronts
   registerMobileOpsRoutes(router);
   registerImportRoutes(router);
   registerIntegrationsRoutes(router);
@@ -237,4 +256,20 @@ function mountShell(established) {
 // ever runs. A brief "Loading…" placeholder covers the one real network
 // round trip this adds to page load.
 root.innerHTML = `<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;color:var(--text-tertiary);font-size:13px;">Loading…</div>`;
-devAuth.bootstrap().then(mountShell);
+// 146 (Chat 6, Desk #778) — B2 "the main domain opens the main storefront".
+// When this app is served on a wholesaler's own web address and nothing is in
+// the address after it, open the storefront that address belongs to. On the
+// app's own addresses (workers.dev, localhost) this does nothing and costs
+// nothing. A failed lookup just opens the app as before.
+async function openCustomDomain() {
+  try {
+    const h = window.location.hash;
+    if (h && h !== "#" && h !== "#/") return;
+    const host = (window.location.hostname || "").toLowerCase();
+    if (!host || host === "localhost" || /^\d+\.\d+\.\d+\.\d+$/.test(host)
+        || host.endsWith(".workers.dev") || host.endsWith(".pages.dev")) return;
+    const slug = await storefrontByHost(host);
+    if (slug) window.location.hash = `#/shop/${encodeURIComponent(slug)}`;
+  } catch { /* open the app as before */ }
+}
+openCustomDomain().then(() => devAuth.bootstrap()).then(mountShell);
