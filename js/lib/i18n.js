@@ -1415,6 +1415,9 @@ export const AR = {
   "Return policy": "سياسة الإرجاع",
   "1 store on this plan": "متجر واحد على هذه الباقة",
   "Home": "الرئيسية",
+  // 151 (12 Dec): #/try/<wid> — a demo store opened as its buyer
+  "Opening the store as a buyer…": "عم نفتح المتجر كزبون…",
+  "This store needs a sign-in.": "هيدا المتجر بدّو تسجيل دخول.",
 };
 
 function hasStorage() {
