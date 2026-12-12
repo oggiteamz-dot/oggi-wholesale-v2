@@ -1006,7 +1006,35 @@ broke · ❌ not built
 | 676 | **⭐ PRICING RULE FOR ONE GROUP (brief C6).** Hadi: *"everything in this group +10%, applied in one tap."* One category or one catalog, by a percentage: preview → apply. One predicate for preview and apply, 0% refused, floors at zero, archived left alone, every change logged under one batch so the existing Undo reverses it. The whole-store change is untouched | `144` (`v2_group_price_targets`, `v2_group_price_preview`, `v2_group_price_apply`), `js/views/quick-product.js` `mountGroupPricingCard()` | `check_fast_products.sql` 3–9; walked live: 5 products / 40 items, $8.00–$12.00 → $8.80–$13.20, one logged batch of 40 | ✅ |
 | 677 | **Stock per item and restock (brief D9)** — unchanged and already there: every Stock card shows its stock and carries "Receive delivery" | `js/views/wholesaler.js` (untouched) | walked live 12 Dec | ⚠️ |
 | 678 | **Arabic and right-to-left on every Chat 4 screen** — 80 new lines in the string table, the sheet mirrors, nothing scrolls sideways | `js/lib/i18n.js` (lines added), `css/components.css` (logical properties) | `check_i18n_and_sheet_file.mjs` passes; walked live in Arabic at 360px | ⚠️ |
+| 679 | **⭐ AN OFFER IS A CATALOG WITH A DISCOUNT AND DATES (brief C1, Chat 5, 12 Dec 2026).** Hadi, Recording 162: *"A catalog can be an offer: a discount on chosen items, from one date to another."* `v2_catalogs.kind` (normal / offer), `offer_pct` 0–100, `starts_on` / `ends_on` (Beirut days). Outside its dates, switched off, or at 0% an offer prices nothing | `supabase/migrations/145` | `check_offers.sql` 11, 12, 15, 22, 23 | ✅ |
+| 680 | **⭐ An offer prices the PRODUCT, not the door — one price per buyer survives.** Migration 122's rule (Hadi, 7 Sep: *"They should get the same price"*) stays true with an offer live: the same buyer through the default catalog and through a 10% shelf pays the same offer price. The old shelf `discount_pct` still prices nothing | `145` `v2_offer_for_product`, `v2_effective_unit_price` (same signature) | `check_offers.sql` 13, 14; `check_one_price_per_buyer.sql` untouched | ✅ |
+| 681 | **⭐ "Combine with customer discounts" per offer — OFF (default) the bigger wins, ON they add up (brief C4, open point decided).** Haj Zahed 5% in a 6% offer: off → 6% (94.00), on → 11% (89.00). One rule, `v2_apply_offer_pct`, mirrored by `applyOfferPct()` | `145`, `js/data/pricing.js` | `check_offers.sql` 1, 2, 3; `check_offer_pricing.mjs` (same numbers, cross-checked against the SQL file) | ✅ |
+| 682 | **A chosen item can carry its own % inside an offer** (blank = the offer's %) — the "discount on chosen items" half of C1 | `v2_catalog_products.offer_pct` (145), `setProductOfferPct()`, the % box on every tile of an offer catalog | `check_offers.sql` 10; `check_offer_pricing.mjs` | ✅ |
+| 683 | **What must not move under an offer:** a negotiated price still wins outright with no offer on top; the quantity break is chosen first and the offer comes off it; the store dial still counts; the buyer's own-rate read (`v2_buyer_discount_pct`) is unchanged; two live offers → the bigger one | `145` | `check_offers.sql` 6, 7, 8, 9, 16 | ✅ |
+| 684 | **⭐ THE CART SAYS WHICH DISCOUNT APPLIED (brief C4).** Every cart line — loose and pack — and the quantity box on the card: *"Offer −6% applied · ends 31 Dec"*, *"Your 5% + offer 6% combined"*, *"Your 10% discount applied (better than the 6% offer)"*. One wording function for both screens; a negotiated price names nothing | `js/data/pricing.js` `appliedDiscount()` / `appliedDiscountText()`, `js/data/line-pricing.js` (`applied` on each line), `js/views/buyer.js`, `js/components/product-card.js` | `check_offer_pricing.mjs` | ✅ |
+| 685 | **The offer badge on the buyer's card, with its last day (brief E6 badge part)** — *"Offer −6% · ends 31 Dec"*; the struck-through price is the price without the offer | `js/components/product-card.js` `.pc-offer-badge`, `v2_offers_for` (145, gated: active account, live link, or the store's own login — another store's buyer gets nothing) | `check_offers.sql` 17–21; `check_offer_pricing.mjs` | ✅ |
+| 686 | **⭐ THE OFFER PANEL on the catalog screen** — Normal / Offer as two big buttons, % off, first day, last day, quick dates (3 days, 1 week, to month end), the combine switch explained with Haj Zahed's own numbers, and one line saying where the offer stands (*"Live now — ends in 3 days"*, *"Starts tomorrow"*, *"Ended"*). Plus **+ New offer 🏷️** next to + New catalog, and 🏷️ on offer tabs | `js/views/wholesaler.js` `offerPanel()`, `js/data/catalogs.js` `updateCatalogOffer()`, `offerStatus()` | `check_offer_pricing.mjs` | ✅ |
+| 687 | **The old catalog "Discount %" box is kept and says the truth** — it has priced nothing since 7 Sep (122); it now sits under *"Old catalog discount (kept, but it no longer changes any price)"* and points to Offer. Nothing removed: field, modes and save are all still there | `js/views/wholesaler.js` `catalogSettingsCard()` | `check_catalog_builder.mjs` (unchanged, green); `check_offer_pricing.mjs` | ✅ |
+| 688 | **⭐ STOCK AND PRODUCTS SHOW WHICH CATALOGS EACH PRODUCT IS IN (brief C5)** — chips on every card (🏷️ for offers), a red **Not on display** mark and red outline when a product is in no catalog that is switched on, and a **Not on display (N)** filter. One query per screen, never per tile | `js/views/wholesaler.js` `markCatalogs()`, `notOnDisplayFilter()`; `js/data/catalogs.js` `catalogMembership()`, `isOnDisplay()` | `check_offer_pricing.mjs` | ✅ |
 
+
+## Reconciliation — 12 December 2026, Chat 5 (Desk #778: catalogs, offers & discounts — an offer is a catalog with a % and dates, priced on the PRODUCT so one price per buyer survives; "Combine with customer discounts" per offer, off = bigger wins, on = add up; a chosen item's own %; the cart and the card say which discount applied; the offer badge with its last day; + New offer; Stock and Products show which catalogs each product is in, red "Not on display" and a filter)
+
+| | |
+|---|---|
+| Features listed | **688** |
+| Enforced and proven (✅) | **639** |
+| Present but unproven (⚠️) | **49** |
+| Not built (❌) | **0** |
+| **Features lost since the last count** | **0** |
+
+> **Zero lines deleted** — `check_no_feature_loss.sh` passes against `main`.
+> The old catalog "Discount %" box is kept (it has priced nothing since 122)
+> and now says so. Migration 145 moves no existing price: no catalog is an
+> offer until a wholesaler makes one (asserted at the foot of the migration).
+> `check_offers.sql` (23 cases, incl. the brief's Haj Zahed test both ways and
+> the one-price-per-buyer door test) and `check_offer_pricing.mjs` (55, the
+> same numbers cross-checked against the SQL file).
 
 ## Reconciliation — 12 December 2026, Chat 4 (Desk #778: fast product creation & inventory — a product starts with its code, Quick add on a phone, type a code to open or create, the full form's Details / Advanced, fabric, first-time guide, "How do you sell it?", and a pricing rule for one category or catalog)
 
