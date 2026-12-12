@@ -25,6 +25,7 @@ import { piecesInCart } from "../components/order-bar.js";
 import { categoriesOf, inCategory, storefrontSiblings, storefrontFacts } from "../data/storefronts.js";
 import { defaultCatalogFilters, distinctColorsAndSizes, filterAndSortCatalog } from "../data/catalog-filter.js";
 import { describeRule, rulesInUse } from "../lib/store-rules.js";
+import { orderColours, orderPacks, photoOfColour } from "../lib/colour-order.js";   // 13 Dec 2026, Desk #778
 import { openPhotoViewer } from "../lib/photo-viewer.js";
 import { devAuth } from "../lib/dev-auth.js";
 import "../lib/store-app-ar.js";
@@ -210,6 +211,8 @@ export async function mountStoreApp(outlet, ctx) {
   const currency = ctx.currency || facts?.currency || "$";
   const products = ctx.products || [];
   const packsByProduct = ctx.packsByProduct || new Map();
+  // 13 Dec 2026 (Desk #778): every product's packs in the wholesaler's colour order (one-size packs S → XXL).
+  for (const [pid, list] of packsByProduct) { const prod = products.find((x) => x.id === pid); if (prod && Array.isArray(list)) packsByProduct.set(pid, orderPacks(prod, list)); }
   const pricing = ctx.pricing || {};
   const signedOut = !!ctx.signedOut;
 
@@ -379,6 +382,7 @@ export async function mountStoreApp(outlet, ctx) {
   }
 
   function tile(p, { wide = false } = {}) {
+    p = orderColours(p);   // 13 Dec 2026: the colour dots in the wholesaler's order
     const b = document.createElement("button");
     b.type = "button";
     b.className = `sa-tile${wide ? " is-wide" : ""}`;
@@ -819,6 +823,15 @@ export async function mountStoreApp(outlet, ctx) {
       ruleBox.setAttribute("data-testid", "sa-howsold");
       ruleBox.innerHTML = `<div class="sa-howsold-head"><span>${esc(t("How it's sold"))}</span><span class="sa-rule" data-kind="${esc(rule.kind)}">${esc(rule.short)}</span></div>
         <p>${esc(rule.long)}</p>${rule.example ? packPicture(rule.example) : ""}`;
+      // 13 Dec 2026 (Desk #778): each colour in the pack picture as its own photo, where it has one.
+      ruleBox.querySelectorAll(".sa-pack tbody th").forEach((th) => {
+        const dot = th.querySelector("i");
+        const u = dot ? photoOfColour(p, (th.textContent || "").trim()) : null;
+        if (!u) return;
+        const im = document.createElement("img");
+        im.className = "sa-pack-ph"; im.src = u; im.alt = ""; im.loading = "lazy";
+        dot.replaceWith(im);
+      });
       const hook = card.querySelector(".pc-swatch-hint");
       if (hook) hook.after(ruleBox); else card.insertBefore(ruleBox, card.children[2] || null);
       // The card's own one-line note ("Sold in ratio packs — …") says less than the box above; the app hides it.

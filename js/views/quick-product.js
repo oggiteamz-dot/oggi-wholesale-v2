@@ -33,6 +33,7 @@ import {
   findProductByCode, quickCreate, countProducts, usedCategories, setSellingModel, readLabel,
   previewGroupPrice, applyGroupPrice,
 } from "../data/quick-product.js";
+import { mountColourCards, mountSellPick, ensureQuickState } from "../components/qp-colour-builder.js";   // 13 Dec 2026: colour by colour, with photos and order
 
 const GUIDE_KEY = (wid) => `oggi.qp.guide.${wid}`;
 function guideState(wid) {
@@ -273,6 +274,7 @@ export function openQuickAdd(ctx, preset = {}, opts = {}) {
         <button type="button" class="qp-chip ${state.colours.some((c) => c.toLowerCase() === n.toLowerCase()) ? "is-on" : ""}" data-colour="${esc(n)}">
           <i style="background:${hex}"></i>${esc(t(n))}</button>`).join("")}</div>
       <p class="qp-err" data-for="colours" hidden></p>
+      <div class="qp-colour-cards"></div>
 
       <div class="pf-label">${esc(t("Sizes"))} <span class="qp-req">*</span></div>
       <div class="qp-chips qp-presets">${Object.keys(SIZE_PRESETS).map((k) => `
@@ -284,6 +286,7 @@ export function openQuickAdd(ctx, preset = {}, opts = {}) {
         <button type="button" class="btn btn-secondary btn-sm qp-size-add">${esc(t("Add"))}</button>
       </div>
       <p class="qp-err" data-for="sizes" hidden></p>
+      <div class="qp-sell-pick"></div>
 
       <div class="qp-two">
         <div>
@@ -328,6 +331,11 @@ export function openQuickAdd(ctx, preset = {}, opts = {}) {
 
   function wire() {
     sheet.querySelector(".qp-x").addEventListener("click", close);
+    // 13 Dec 2026 (Desk #778): each colour its own photo, in the order buyers will see; and how it sells, right here.
+    ensureQuickState(state);
+    const repaintKeepingTyped = () => { readInputs(); paint(); };
+    mountColourCards(sheet.querySelector(".qp-colour-cards"), state, repaintKeepingTyped);
+    mountSellPick(sheet.querySelector(".qp-sell-pick"), state, repaintKeepingTyped);
     const addColour = (name) => {
       const n = String(name || "").trim();
       if (!n) return;
@@ -423,6 +431,7 @@ export function openQuickAdd(ctx, preset = {}, opts = {}) {
   }
 
   function done(res, askHowSold) {
+    if (res.sold) askHowSold = false;   // 13 Dec 2026: already chosen in the sheet, and its packs are made
     sheet.innerHTML = `
       <div class="qp-sheet-head">
         <strong>✓ ${esc(t("Created"))}</strong>
@@ -445,6 +454,7 @@ export function openQuickAdd(ctx, preset = {}, opts = {}) {
     sheet.querySelector(".qp-again").addEventListener("click", () => {
       // Same category and sizes: a delivery is usually many styles of one kind.
       Object.assign(state, { code: "", name: "", colours: [], price: state.price, qtyEach: state.qtyEach, material: "" });
+      state.colourPhotos = new Map();   // 13 Dec 2026: a new style has its own photos; the way of selling is kept
       paint();
       sheet.querySelector("#qp-code")?.focus();
     });
