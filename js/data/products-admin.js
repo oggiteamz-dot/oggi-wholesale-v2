@@ -5,6 +5,7 @@ import { imagesForVariants } from "../components/image-gallery.js";
 import { getDefaultCatalog, addProductToCatalog } from "./catalogs.js";
 import { uploadProductImage } from "./uploads.js";
 import { getSupplier } from "./suppliers.js";
+import { rankFor } from "../lib/colour-order.js";   // 13 Dec 2026: the colour order on a new product
 
 export async function listProductsForAdmin(wid) {
   const { data: products } = await sbCall(
@@ -519,6 +520,8 @@ export async function createProduct(wid, draft = {}, { uploader = uploadProductI
           color: String(v.color || "").trim() || null,
           size: String(v.size || "").trim() || null,
           colorHex: String(v.colorHex || "").trim() || null,
+          // 13 Dec 2026 (Desk #778): colour 1, 2, 3 … in the order the wholesaler entered them.
+          colorRank: rankFor(variants, v.color),
         },
       }).select("id, sku").single()
     );
@@ -798,6 +801,8 @@ export async function updateProduct(productId, draft = {}, { uploader = uploadPr
         color: String(v.color || "").trim() || null,
         size: String(v.size || "").trim() || null,
         colorHex: String(v.colorHex || "").trim() || null,
+        // 13 Dec 2026 (Desk #778): saving the product saves its colour order — the order of the colours in the form.
+        colorRank: rankFor(wanted, v.color),
       },
       archived: false,          // re-adding a previously archived pair revives it
     };

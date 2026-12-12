@@ -159,6 +159,8 @@ function shapeVariant(v, avail) {
     compareAtPrice: v.compare_at_price != null ? Number(v.compare_at_price) : null,
     color: v.extra_attrs?.color || null,
     colorHex: v.extra_attrs?.colorHex || "#999",
+    // 13 Dec 2026 (Desk #778): the wholesaler's colour order — colour 1, 2, 3 … (js/lib/colour-order.js).
+    colorRank: v.extra_attrs?.colorRank ?? null,
     size: v.extra_attrs?.size || null,
     sellMode: v.extra_attrs?.sellMode || "open",
     available: avail ? Number(avail.total_available) : 0,

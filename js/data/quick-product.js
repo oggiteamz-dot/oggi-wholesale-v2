@@ -21,6 +21,8 @@
 
 import { supabase, sbCall } from "../lib/supabase-client.js";
 import { createProduct } from "./products-admin.js";
+import { createPack } from "./prepacks.js";   // 13 Dec 2026: packs made from Quick add
+import { packsForSelling } from "../lib/colour-order.js";
 
 export {
   SIZE_PRESETS, COMMON_COLOURS, normaliseCode, makeSku, buildQuickDraft, labelToForm, suggestCode,
@@ -109,6 +111,12 @@ export async function usedCategories(wid) {
 export async function quickCreate(wid, form) {
   const built = buildQuickDraft(form);
   if (!built.ok) return built;
+  // 13 Dec 2026 (Desk #778): each colour's own photo goes up with the product, tied to that colour only; the colours
+  // are created in the order the wholesaler set, which createProduct() records as the colour order.
+  const colourPhotos = quickColourPhotos(form);
+  if (colourPhotos.files.length) { built.draft.photos = colourPhotos.files; built.draft.coloursPhotos = colourPhotos.coloursPhotos; }
+  const sellCheck = checkQuickSelling(form);
+  if (!sellCheck.ok) return sellCheck;
   const res = await createProduct(wid, built.draft);
   if (!res.ok) {
     const msg = String(res.error || "");
@@ -124,6 +132,10 @@ export async function quickCreate(wid, form) {
     const found = await findProductByCode(wid, built.draft.code);
     productId = found?.id || null;
   }
+  // 13 Dec 2026: how it sells, chosen in the sheet — the product's rule and its packs, made now.
+  const sold = productId ? await applyQuickSelling(wid, productId, form) : { ok: true, sold: false };
+  res.sold = !!sold.sold;
+  if (!sold.ok) { res.sold = false; res.variantsFailed = [...(res.variantsFailed || []), "packs"]; res.message = sold.error; }
   return { ...res, productId, code: built.draft.code };
 }
 
@@ -196,4 +208,63 @@ export async function applyGroupPrice(wid, pct, { category = null, catalogId = n
   if (error) return { ok: false, error: error.message };
   const r = Array.isArray(data) ? data[0] : data;
   return { ok: true, batchId: r?.batch_id, variantCount: r?.variant_count || 0 };
+}
+
+
+// ------------------------------------------------- 13 Dec 2026, Desk #778 --
+// Quick add, colour by colour: each colour's photo, and how it sells (js/components/qp-colour-builder.js).
+
+/** The colour photos as createProduct() takes them: the files in colour order, and which file is which colour's. */
+export function quickColourPhotos(form = {}) {
+  const map = form.colourPhotos instanceof Map ? form.colourPhotos : new Map();
+  const files = [];
+  const coloursPhotos = [];
+  for (const c of form.colours || []) {
+    const f = map.get(String(c || "").trim().toLowerCase());
+    if (!f) { coloursPhotos.push({ colour: String(c).trim(), photoIndexes: [] }); continue; }
+    files.push(f);
+    coloursPhotos.push({ colour: String(c).trim(), photoIndexes: [files.length - 1] });
+  }
+  return { files, coloursPhotos };
+}
+
+/** A series needs at least one size with a number in it. */
+export function checkQuickSelling(form = {}) {
+  const mode = form.sell?.mode || "open";
+  if (mode !== "ratio") return { ok: true };
+  const packs = packsForSelling("ratio", form.colours, form.sizes, form.sell?.curve || {});
+  return packs.length ? { ok: true } : { ok: false, field: "sell", error: "Give at least one size a number in the series." };
+}
+
+const MODEL_OF = { ratio: "ratio", "by-colour": "prepack", "by-size": "prepack", series: "series" };
+
+/** Sets the product's way of selling and makes its packs (one per colour, or per size). The full series is made by
+ *  the database itself when the product becomes 'series'. Any amount needs nothing. */
+export async function applyQuickSelling(wid, productId, form = {}) {
+  const mode = form.sell?.mode || "open";
+  const model = MODEL_OF[mode];
+  if (!model) return { ok: true, sold: false };
+  const { data: vs, error: vErr } = await sbCall(
+    supabase.from("v2_product_variants").select("id, extra_attrs").eq("product_id", productId).eq("archived", false)
+  );
+  if (vErr) return { ok: false, error: "The product was made, but its packs could not be: " + vErr.message };
+  const idOf = new Map((vs || []).map((v) => [`${String(v.extra_attrs?.color || "").toLowerCase()}|${String(v.extra_attrs?.size || "").toLowerCase()}`, v.id]));
+  const packs = packsForSelling(mode, form.colours, form.sizes, form.sell?.curve || {});
+  if (mode === "ratio") {
+    const sizes = (form.sizes || []).filter(Boolean);
+    await sbCall(supabase.from("v2_products").update({
+      ratio_curve: { sizes, weights: sizes.map((z) => Math.max(0, Math.floor(Number(form.sell?.curve?.[z] ?? 1)) || 0)) },
+    }).eq("id", productId));
+  }
+  for (const p of packs) {
+    const components = p.cells
+      .map((c) => ({ variantId: idOf.get(`${String(c.colour).toLowerCase()}|${String(c.size).toLowerCase()}`), qtyPerPack: c.qty }))
+      .filter((c) => c.variantId && c.qtyPerPack > 0);
+    if (!components.length) continue;
+    const r = await createPack(wid, productId, { name: p.name, color: p.color, components });
+    if (!r.ok) return { ok: false, error: "The product was made, but one of its packs could not be." };
+  }
+  const set = await setSellingModel(productId, model);
+  if (!set.ok) return { ok: false, error: set.error };
+  return { ok: true, sold: true };
 }
