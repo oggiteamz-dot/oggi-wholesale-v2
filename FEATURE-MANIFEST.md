@@ -1076,15 +1076,16 @@ broke · ❌ not built
 | 746 | **⭐ Every older signed-in screen in Arabic (census §0.4)** — Dashboard, Orders, Clients, Catalogs, Inventory, the product form, Team, Settings, the buyer's catalogue, cart, orders and favourites, the salesperson's screens, the warehouse and finance desks: translated after they draw (exact text only, a shop's name never touched), the screen area right-to-left, the menus in Arabic in their usual place. 907 new Arabic lines (1,362 in all, from 455). The owner console stays English (decided on Desk #778). No older line edited | `js/lib/shell-i18n.js` (new), `js/app.js` (inserted lines), `js/lib/i18n.js` (inserted lines) | `check_plans_client.mjs` 7 (red-proved 3 ways); phone walk 12 Dec: 38 screens × 4 roles × EN/AR at 360px, 0 errors, 0 sideways scroll | ✅ |
 | 747 | **The العربية / English button on every page title** — one tap, every signed-in screen, not hidden in a settings page | `js/lib/shell-i18n.js` `paintOutlet()` | `check_plans_client.mjs` 7 | ✅ |
 | 748 | **Try a demo store as its buyer, no password** — `#/try/<store>` opens a store listed as a demo (investor demo `demo-square`) signed in as its one demo buyer; every real store keeps its sign-in | `js/views/try-demo.js`, migration 151 `v2_demo_buyer_session` | walked at 360px 12 Dec (demo opens with prices; `#/try/sq` refused) | ✅ |
+| 749 | **The app's modules are fetched in one parallel wave on a first visit** — `index.html` lists every module `js/app.js` imports as `<link rel="modulepreload">`; and `#/try/<store>` draws the store in place instead of reloading (one load, not two) | `tools/gen-modulepreload.mjs`, `index.html`, `js/views/try-demo.js` | `check_modulepreload_fresh.mjs` | ✅ |
 
 
 
-## Reconciliation — 12 December 2026, evening (Desk #778 follow-up: the investor demo store opens as its buyer with no password — `#/try/demo-square`, migration 151; real stores keep their sign-in)
+## Reconciliation — 12 December 2026, evening (Desk #778 follow-up: the investor demo store opens as its buyer with no password — `#/try/demo-square`, migration 151; real stores keep their sign-in; then faster first load — modulepreload list, no reload after #/try/, phone-sized demo photos)
 
 | | |
 |---|---|
-| Features listed | **748** |
-| Enforced and proven (✅) | **695** |
+| Features listed | **749** |
+| Enforced and proven (✅) | **696** |
 | Present but unproven (⚠️) | **53** |
 | Not built (❌) | **0** |
 | **Features lost since the last count** | **0** |
