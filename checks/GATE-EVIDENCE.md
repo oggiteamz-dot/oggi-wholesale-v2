@@ -4087,3 +4087,59 @@ is cancelled and replaced — the buyer must be told "changed", not "cancelled".
 | `integration-dispatch` v6 deployed | boots (`{"ok":false,"reason":"bad_request"}` on an empty call) |
 | `check_whatsapp_client.mjs` 4d–4f, sabotaged (card line + "changed" sentence removed) | **RED** — 4e, 4f fail |
 | restored | **28/28 PASS**; every `checks/check_*.mjs` passes; no-feature-loss, imports (564), anon scope, buyer path all green |
+
+## check_plans.sql — run on live 12 Dec 2026 (Chat 10, Desk #778, migration 150)
+
+23 assertions. Rolls itself back; a pass raises `ROLLBACK_WITH_REPORT` (§7.1). The photo
+request in case 9 inserts a Desk job and an Estalon job inside the same transaction, so
+nothing is queued and nothing is made.
+
+Live run (12 Dec 2026, ~14:30 Beirut): `0 ok SENTINEL … 13b ok` — **23/23**,
+`check_plans: ALL ASSERTIONS HELD (0 rows written)`.
+
+**Red-proved:** in a rolled-back run, `v2_has_module` was replaced by `select true` (a plan
+that unlocks everything), then the gate's own cases 7 and 8 were run:
+
+    SABOTAGE RED: 2 FAILURE(S)
+     7  FAIL a Desk-only store still serves its website
+     8  FAIL a Website-only store sent a photo request
+
+Afterwards the live `v2_has_module` body was checked: md5 `2484675c…` — the real lock, unchanged.
+
+**After applying 150, every re-stated function was compared with the repo file** (bodies,
+whitespace removed): all 14 identical. And on the real data: 16/16 live storefronts still
+resolve, 16/16 active buyer/sales accounts still see their catalogues, 14/14 stores on
+Desk + website.
+
+**Chat 6's `check_storefronts.sql` re-run on live after the lock:** 20/20 — the storefront
+chokepoint now carries the plan check and nothing the storefronts promised changed.
+
+## check_plans_client.mjs — red-proved 12 Dec 2026 (Chat 10)
+
+43 assertions, all green. Each sabotage below was applied, the gate run, the file restored:
+
+| Sabotage | Went red |
+|---|---|
+| `quoteFor` off by one (`<` for `<=` on the first tier) | 1 (the price table) |
+| `planGate` never shows the card | 2 — four assertions |
+| `"See the plans"` deleted from the Arabic table | 6 (names the missing line) |
+| the plan picker line removed from `owner.js` | 5 |
+| `translateDom` removed from the shell layer | 7 — two assertions (old screens, late text) |
+| `bilingualShell(document)` removed from `app.js` | 7 |
+| the owner console translated too | 7 |
+
+A first run of section 7 failed for the TEST's reason: Node has no global
+`MutationObserver` (jsdom keeps it on `window`), so the observer never started. The
+browser walk below had already shown late text translated; the gate now sets the global
+like a browser does, and then went red/green as above.
+
+## Phone walk — 12 Dec 2026 (Chat 10, `checks/phone_walk_chat10.mjs`)
+
+The real app served locally at **360 × 780** (Pixel-class Android user agent), signed in as
+the owner, a wholesaler, a salesperson and a buyer, in English and in Arabic; Supabase
+answered from fixtures (no live data touched). **38 screens, 0 page errors, 0 console
+errors, 0 sideways scroll; every Arabic screen right-to-left.** English still on screen in
+Arabic after the sweep: Orders, Catalogs, Inventory, Team, My plan, the buyer's cart, orders
+and favourites, all salesperson screens — none; elsewhere only shop names, dates, links and
+sentences built from data (`Atelier Ronde — Dashboard`), which exact-match translation
+deliberately leaves alone.
