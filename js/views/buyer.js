@@ -41,6 +41,7 @@ import { packBreakdown } from "../lib/pack-breakdown.js";
 import { storefrontProductIds, storefrontSiblings, categoriesOf, inCategory } from "../data/storefronts.js";
 import { renderStorefrontHero, renderCategoryChips, renderOtherShops } from "../components/storefront-hero.js";
 import { t } from "../lib/i18n.js";
+import { cartPhotoLookup, decorateCartRow, addCartStepper, groupCartLines, changingBanner, waitingOrdersSection, changeOrderButton, openOrderDetails } from "../components/cart-extras.js";   // Chat 7 (Desk #778)
 async function defaultLocation(wid) {
   // 18 Aug 2026 (migration 047): reads the RPC, not the table.
   //
@@ -559,6 +560,23 @@ async function cartView(outlet) {
   const wid = session.wid;
   outlet.appendChild(pageHeader("Cart", "Edit quantities directly — no need to remove and re-add."));
 
+  // ---- Chat 7 (Desk #778) ----------------------------------------------------
+  // Hadi, voice note 163, 07:10: "On the cart I see all my orders and I can
+  // edit them right here." So the cart opens with (1) a note when it is
+  // carrying a reopened order, and (2) the buyer's orders the wholesaler has
+  // not confirmed yet, each with "Change this order" (js/components/
+  // cart-extras.js, migration 147). Shown above the empty state too: a buyer
+  // with an empty cart and a pending order is exactly who needs it.
+  {
+    const chBanner = changingBanner(wid);
+    if (chBanner) outlet.appendChild(chBanner);
+    const chWholesaler = await getWholesaler(wid);
+    outlet.appendChild(waitingOrdersSection({
+      wid, accountId: session.accountId, currency: chWholesaler?.currency || "$",
+      onReopened: () => { outlet.innerHTML = ""; cartView(outlet); },
+    }));
+  }
+
   const lines = cart.get(wid);
   if (!lines.length) {
     outlet.appendChild(emptyState({ icon: "🧺", title: "Your cart is empty", body: "Add products from the catalog to see them here." }));
@@ -568,6 +586,8 @@ async function cartView(outlet) {
   const wholesaler = await getWholesaler(wid);
   const currency = wholesaler?.currency || "$";
   const location = await defaultLocation(wid);
+  // Chat 7: the photo of every line (the brief: every product shows its image).
+  const cartPhotos = await cartPhotoLookup(session.accountId);
 
   // Batch 8: quantity-tiered price nudge in the cart itself (not just the
   // product card) -- a buyer editing quantities directly in the cart should
@@ -633,6 +653,7 @@ async function cartView(outlet) {
   const list = document.createElement("div");
   list.className = "card";
   list.style.padding = "8px";
+  list.classList.add("cart-list");   // Chat 7: the list holds product cards now
 
   function renderLines() {
     list.innerHTML = "";
@@ -667,6 +688,7 @@ async function cartView(outlet) {
         const qtyInput = document.createElement("input");
         qtyInput.type = "number"; qtyInput.className = "input"; qtyInput.style.width = "80px"; qtyInput.min = "0";
         qtyInput.value = String(line.packQty);
+        decorateCartRow(row, line, cartPhotos);   // Chat 7: photo + card classes
         qtyInput.addEventListener("change", async () => {
           const qty = parseInt(qtyInput.value, 10) || 0;
           const result = await cart.updatePackQty(wid, line.packLineId, qty);
@@ -695,6 +717,7 @@ async function cartView(outlet) {
         row.appendChild(qtyInput);
         row.appendChild(lineTotal);
         row.appendChild(removeBtn);
+        addCartStepper(row, qtyInput);   // Chat 7: − [qty] + around the same box
         list.appendChild(row);
         list.appendChild(noteEditor(line));
         return;
@@ -708,6 +731,7 @@ async function cartView(outlet) {
           ${appliedDiscountText(priced.applied) ? `<div class="cart-applied">${esc(appliedDiscountText(priced.applied))}</div>` : ""}
         </div>
       `;
+      decorateCartRow(row, line, cartPhotos);   // Chat 7: photo + card classes
       const qtyInput = document.createElement("input");
       qtyInput.type = "number";
       qtyInput.className = "input";
@@ -743,6 +767,7 @@ async function cartView(outlet) {
       row.appendChild(qtyInput);
       row.appendChild(lineTotal);
       row.appendChild(removeBtn);
+      addCartStepper(row, qtyInput);   // Chat 7: − [qty] + around the same box
       list.appendChild(row);
       list.appendChild(noteEditor(line));
 
@@ -830,6 +855,8 @@ async function cartView(outlet) {
     wrap.appendChild(hint);
     return wrap;
   }
+
+    groupCartLines(list);   // Chat 7: one card per product
 
     if (!current.length) {
       outlet.querySelectorAll(".cart-summary,.card").forEach((n) => n.remove());
@@ -1044,6 +1071,28 @@ async function ordersView(outlet) {
       window.location.hash = "#/buyer/cart";
     });
     card.appendChild(reorderBtn);
+    // Chat 7 (Desk #778): every order opens to a sheet with the photo of every
+    // item (voice note 163, 07:18), and an order the wholesaler has not
+    // confirmed yet can be changed (07:10, migration 147).
+    {
+      const odRow = document.createElement("div");
+      odRow.className = "od-actions";
+      // The sentence of items above may wrap on a phone (css .mo-lines), and the
+      // Reorder button joins this row: the same button, moved, not re-made.
+      if (reorderBtn.previousElementSibling) reorderBtn.previousElementSibling.classList.add("mo-lines");
+      reorderBtn.style.marginTop = "0";
+      odRow.appendChild(reorderBtn);
+      const detailsBtn = document.createElement("button");
+      detailsBtn.type = "button";
+      detailsBtn.className = "btn btn-secondary btn-sm";
+      detailsBtn.textContent = t("Order details");
+      detailsBtn.addEventListener("click", () => openOrderDetails(order, { currency, wid, accountId: session.accountId }));
+      odRow.appendChild(detailsBtn);
+      if (order.status === "new") {
+        odRow.appendChild(changeOrderButton({ wid, accountId: session.accountId, order, className: "btn btn-primary btn-sm" }));
+      }
+      card.appendChild(odRow);
+    }
     outlet.appendChild(card);
   });
 }
