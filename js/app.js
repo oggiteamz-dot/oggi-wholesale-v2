@@ -25,6 +25,7 @@ import { registerFinanceRoutes } from "./views/finance.js";
 import { registerPublicRoutes, isPublicPath } from "./views/public-order.js";
 import { registerArchivedRoutes } from "./views/archived.js";
 import { registerPhotoRequestRoutes } from "./views/photo-requests.js";
+import { deskInView } from "./views/desk-in.js";   // 148 (Chat 8): Desk -> store, already signed in
 // 142 (Chat 2, Desk #778): store access & customer accounts, in Arabic and English.
 import {
   isStoreAccessPublicPath, registerStoreAccessPublicRoutes, registerStoreAccessRoutes,
@@ -70,6 +71,10 @@ function mountShell(established) {
   // bottom navigation, no cart badge. Whoever opened this is not a user of
   // this product and should not be handed its furniture.
   const path = router.currentPath();
+
+  // 148 (Chat 8, Desk #778): the Desk sent this person with a one-time code. It is
+  // traded for the store's own session before anything else is drawn (desk-in.js).
+  if (path.startsWith("/desk-in/")) { deskInView(root, path.slice("/desk-in/".length)); return; }
 
   // 142 (Chat 2): the store's own sign-up page, its products before approval,
   // and "waiting for approval". No session needed, like every public page.
