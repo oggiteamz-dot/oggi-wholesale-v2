@@ -19,6 +19,8 @@ import { devAuth } from "../lib/dev-auth.js";
 import { esc, pageHeader } from "../lib/utils.js";
 import { emptyState } from "../components/empty-state.js";
 import { toast } from "../components/toast.js";
+// 148 (Chat 8, Desk #778): the Desk's voice notes, notes thread and "Open my Desk" (inserted lines only)
+import { decorateImageCard, deskButton, fromDeskBadge } from "../components/photo-review-extras.js";
 
 const BUCKET = "v2-product-img";
 const MAX_EDGE = 2400;          // sharper than the catalogue's 1600: the AI reads labels and stitching from these
@@ -200,6 +202,15 @@ function itemCard(it, idx, state, wid, rerender) {
     });
   };
   drawPhotos();
+  // Chat 8 fix (12 Dec 2026): ticking a kind of image redraws this card while photos are still uploading, and the
+  // upload then updated the OLD (detached) grid — the photo said "Uploading…" forever though it had arrived.
+  // Keep the visible grid in step with the photos' real state while the card is on screen.
+  const shown = () => it.photos.map((p) => p.state).join();
+  let drawn = shown();
+  const keepInStep = setInterval(() => {
+    if (!document.body.contains(grid)) return clearInterval(keepInStep);
+    if (shown() !== drawn) { drawn = shown(); drawPhotos(); }
+  }, 1000);
   const add = document.createElement("div");
   add.className = "pr-add";
   const pick = (capture) => {
@@ -311,6 +322,7 @@ async function renderMine(box) {
       const hb = card.querySelector(".pr-badge");
       if (hb) { hb.className = "pr-badge wait"; hb.textContent = heldN === r.items.length ? "Waiting for your monthly limit" : `${heldN} waiting for your monthly limit`; }
     }
+    if (r.source === "desk") card.querySelector(".pr-req-head strong")?.appendChild(fromDeskBadge());
     for (const it of r.items) {
       const sec = document.createElement("div");
       sec.style.marginTop = "12px";
@@ -328,6 +340,7 @@ async function renderMine(box) {
       const out = document.createElement("div");
       out.className = "pr-out";
       for (const im of it.images) out.appendChild(imageCard(im, () => renderMine(box)));
+      out.querySelectorAll(":scope > .pr-img").forEach((c, k) => decorateImageCard(c, it.images[k], () => renderMine(box)));
       sec.appendChild(out);
       card.appendChild(sec);
     }
@@ -409,6 +422,7 @@ async function photosView(outlet, params = {}) {
   const session = devAuth.getSession();
   const wid = session?.wid;
   outlet.appendChild(pageHeader("Product photos", "Snap your products, get studio-quality images, approve them, and they fill your store."));
+  outlet.appendChild(deskButton());   // 148: one account with the Desk (nothing shows for a store without one)
   if (!wid) { outlet.appendChild(emptyState({ icon: "🔒", title: "Sign in as a wholesaler", body: "Product photos are made for a wholesaler's own store." })); return; }
   const tabs = document.createElement("div");
   tabs.className = "pr-tabs";
@@ -449,6 +463,7 @@ export async function photosDashboardCard() {
   btns.style.cssText = "display:flex;gap:8px;flex-wrap:wrap";
   btns.innerHTML = `<a class="btn btn-primary" href="#/wholesaler/photos">New request</a><a class="btn" href="#/wholesaler/photos/mine">My requests</a>`;
   card.appendChild(btns);
+  btns.appendChild(deskButton());   // 148: "Open my Desk"
   // the storefront: the default catalogue's own link
   try {
     const wid = devAuth.getSession()?.wid;
