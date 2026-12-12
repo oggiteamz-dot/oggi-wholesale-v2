@@ -4005,3 +4005,27 @@ satisfies that. The strengthened condition is `hasImgEl && !loaded &&
 system genuinely have no photograph and Hadi chose the placeholder over hiding
 them. `naturalWidth > 0` is the test for "loaded", not "has a src" — pixels
 arrived, or they did not.
+
+## check_buyer_cart_and_colours.mjs — red-proved 12 Dec 2026 (Chat 7, Desk #778)
+
+With the `decorateSwatch()` call removed from `renderSwatches()` and the photo
+insertion disabled in `decorateCartRow()`, the gate went red and NAMED each
+loss (exit 1, 14 of 40):
+
+    ✗ a colour WITH a photo becomes a photo tile
+    ✗ the tile shows that colour's own first photo
+    ✗ ... (12 more)
+    ✗ EVERY cart line has a picture frame (the gate)
+    ✗ the old colour dot is replaced by the photo
+    ✗ FAIL — 14 of 40 assertions failed.
+
+Restored: ✓ PASS — all 40 assertions held. (A first version crashed on the
+first missing element instead of naming the rest; fixed with safe lookups
+before this run, per the rule at the top of check_buyer_product_card.mjs.)
+
+## check_buyer_reopen_order.sql — run on live 12 Dec 2026 (Chat 7)
+
+Inside one transaction that raised at the end (so nothing stayed):
+`GATE 1:PASS 2:PASS ... 15:PASS`. A first run went red on the fixture itself
+(`v2_catalogs_one_default`: a wholesaler gets a Main catalogue on creation), the
+fixture was corrected to a second catalogue, and the gate then passed 15/15.
