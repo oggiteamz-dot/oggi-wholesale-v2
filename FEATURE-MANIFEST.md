@@ -1075,8 +1075,19 @@ broke · ❌ not built
 | 745 | **The price before sending** — under the photo request's send button: *"Price: $8 · 2 products × $4"*, recomputed as kinds of image are ticked | `js/views/plans.js` `quoteLine()`; `js/views/photo-requests.js` (inserted line) | `check_plans_client.mjs` 1, 5 | ✅ |
 | 746 | **⭐ Every older signed-in screen in Arabic (census §0.4)** — Dashboard, Orders, Clients, Catalogs, Inventory, the product form, Team, Settings, the buyer's catalogue, cart, orders and favourites, the salesperson's screens, the warehouse and finance desks: translated after they draw (exact text only, a shop's name never touched), the screen area right-to-left, the menus in Arabic in their usual place. 907 new Arabic lines (1,362 in all, from 455). The owner console stays English (decided on Desk #778). No older line edited | `js/lib/shell-i18n.js` (new), `js/app.js` (inserted lines), `js/lib/i18n.js` (inserted lines) | `check_plans_client.mjs` 7 (red-proved 3 ways); phone walk 12 Dec: 38 screens × 4 roles × EN/AR at 360px, 0 errors, 0 sideways scroll | ✅ |
 | 747 | **The العربية / English button on every page title** — one tap, every signed-in screen, not hidden in a settings page | `js/lib/shell-i18n.js` `paintOutlet()` | `check_plans_client.mjs` 7 | ✅ |
+| 748 | **Try a demo store as its buyer, no password** — `#/try/<store>` opens a store listed as a demo (investor demo `demo-square`) signed in as its one demo buyer; every real store keeps its sign-in | `js/views/try-demo.js`, migration 151 `v2_demo_buyer_session` | walked at 360px 12 Dec (demo opens with prices; `#/try/sq` refused) | ✅ |
 
 
+
+## Reconciliation — 12 December 2026, evening (Desk #778 follow-up: the investor demo store opens as its buyer with no password — `#/try/demo-square`, migration 151; real stores keep their sign-in)
+
+| | |
+|---|---|
+| Features listed | **748** |
+| Enforced and proven (✅) | **695** |
+| Present but unproven (⚠️) | **53** |
+| Not built (❌) | **0** |
+| **Features lost since the last count** | **0** |
 
 ## Reconciliation — 12 December 2026, Chat 10 (Desk #778: plans & prices — three subscriptions and the per-item price for AI photos as ROWS the owner edits; the website and Desk locks in the database; Plans & prices, My plan, upgrade prompts and the price before sending; every older screen in Arabic; the final end-to-end proof)
 
