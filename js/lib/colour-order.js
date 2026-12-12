@@ -134,3 +134,45 @@ export function packsForSelling(mode, colours, sizes, curve = {}) {
   if (mode === "by-size") return ss.map((s) => ({ name: `Size ${s} — every colour`, color: null, cells: cs.map((c) => ({ colour: c, size: s, qty: 1 })) }));
   return [];   // open: no packs; series: the app's own trigger makes the one full-series pack
 }
+
+// ------------------------------------------------- 13 Dec 2026, 00:40, Desk #778 --
+// Hadi, on a video of the MyStories/Moow wholesale app: "the colours aren't really colour blotches — they are
+// transparent images of the actual colours." Each colour can carry a CUT-OUT: the garment alone on a see-through
+// background (extra_attrs.cutoutUrl on its variants). Where a colour has one, the app shows it instead of a dot.
+
+/** The cut-out of one colour, or null. */
+export function cutoutOf(product, colour) {
+  const v = (product?.variants || []).find((x) => key(x.color) === key(colour) && x.cutoutUrl);
+  return v ? v.cutoutUrl : null;
+}
+
+/** What to show for a colour, best first: its cut-out, else its photo, else nothing (the caller draws the dot). */
+export function colourPicture(product, colour) {
+  const cut = cutoutOf(product, colour);
+  if (cut) return { url: cut, kind: "cut" };
+  const ph = photoOfColour(product, colour);
+  if (ph) return { url: ph, kind: "photo" };
+  return { url: null, kind: "dot" };
+}
+
+/** The cut-outs of a pack's colours, in the colour order (one for a one-colour pack). */
+export function packCutouts(product, pack, max = 4) {
+  if (!pack) return [];
+  const colours = pack.color
+    ? [key(pack.color)]
+    : [...new Set((pack.components || []).map((c) => key(c.color)).filter(Boolean))];
+  const ranks = colourRanks(product);
+  colours.sort((a, b) => (ranks.get(a) ?? 1e6) - (ranks.get(b) ?? 1e6));
+  const out = [];
+  for (const c of colours) {
+    const u = cutoutOf(product, c);
+    if (u && !out.includes(u)) out.push(u);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/** Does this product have a cut-out for at least one colour? */
+export function hasCutouts(product) {
+  return (product?.variants || []).some((v) => v.cutoutUrl);
+}
