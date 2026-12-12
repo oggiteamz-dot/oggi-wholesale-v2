@@ -34,6 +34,9 @@ const STORAGE_KEY = "oggi-v2-dev-session"; // unchanged since Batch 0
 // but to the app shell a signed-in person has a role, and for a desk that role
 // IS the desk. So the router, the nav and the topbar need no special case.
 const ROLES = ["owner", "wholesaler", "sales", "buyer", "warehouse", "finance"];
+/** Chat 3 (migration 143): while a salesperson orders FOR a shop, their own
+ *  session waits here and the app runs as that shop's buyer session. */
+const ACTING_KEY = "v2:acting-rep";
 /** The two that are store STAFF rather than owner/wholesaler or buyer/sales.
  *  A separate list rather than a scattered `=== "warehouse" || === "finance"`,
  *  so a third desk is one edit. */
@@ -331,12 +334,55 @@ export const devAuth = {
     return row?.ok ? { ok: true } : { ok: false, error: row?.msg || "Could not submit request" };
   },
 
+  // ---- Chat 3 (143): a salesperson ordering FOR a shop ----------------------
+  //
+  // Hadi, Recording 163: "the salesperson can place an order for a customer."
+  // The rep walks the SAME store the customer walks — same catalogues, same
+  // prices, same pack rules — because the session they carry while doing it is
+  // the shop's buyer session, handed back by v2_sales_act_as after it re-checked
+  // the rep. Their own session waits under ACTING_KEY, and the order goes in
+  // through v2_sales_submit_order (js/data/cart.js), which re-checks the rep
+  // again and stamps "placed by". Nothing here grants anything: it only decides
+  // which session the screens read.
+  startActingFor(shop) {
+    const rep = cachedSession;
+    if (!rep || rep.role !== "sales" || !shop?.account_id) return false;
+    try { localStorage.setItem(ACTING_KEY, JSON.stringify(rep)); } catch { return false; }
+    const session = {
+      role: "buyer", wid: shop.wid, wholesalerName: shop.wholesaler_name,
+      actorId: shop.account_id, actorLabel: shop.actor_label,
+      accountId: shop.account_id, clientId: shop.client_id,
+      shopName: shop.shop_name, discountPct: shop.discount_pct,
+      actingRep: { accountId: rep.accountId, actorLabel: rep.actorLabel },
+    };
+    writeLocalSession(session);
+    cachedSession = session;
+    return true;
+  },
+
+  /** Back to the salesperson's own session. Returns it, or null. */
+  stopActing() {
+    let rep = null;
+    try { rep = JSON.parse(localStorage.getItem(ACTING_KEY) || "null"); } catch { rep = null; }
+    try { localStorage.removeItem(ACTING_KEY); } catch { /* private mode */ }
+    if (!rep || rep.role !== "sales") return null;
+    writeLocalSession(rep);
+    cachedSession = rep;
+    return rep;
+  },
+
+  /** { accountId, actorLabel } of the salesperson ordering for this shop, or null. */
+  actingRep() {
+    return cachedSession?.actingRep || null;
+  },
+
   async logout() {
     // Synchronous parts first, so a fire-and-forget call (topbar.js
     // doesn't await this) still leaves getSession() correct immediately
     // -- the actual network sign-out call trails behind harmlessly.
     const wasOwnerWholesaler = cachedSession?.role === "owner" || cachedSession?.role === "wholesaler";
     clearLocalSession();
+    try { localStorage.removeItem(ACTING_KEY); } catch { /* private mode */ }   // 143
     // Block 7: a desk lives under a different key, so clearing the old one
     // would have left a picker signed in after pressing sign out.
     clearDeskSession();

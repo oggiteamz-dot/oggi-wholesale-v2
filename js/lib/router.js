@@ -30,6 +30,9 @@ function compile(pattern) {
 // generation has been superseded and must not touch the outlet again.
 let generation = 0;
 let listening = false;
+// Chat 3 (migration 143). Decides, before anything renders, whether the
+// signed-in person may open a path at all. null = no guard (public pages).
+let guard = null;
 
 export const router = {
   init(outletEl) {
@@ -56,6 +59,15 @@ export const router = {
     const at = routes.findIndex((r) => r.pattern === pattern);
     const entry = { pattern, render, ...compile(pattern) };
     if (at >= 0) routes[at] = entry; else routes.push(entry);
+    return this;
+  },
+
+  /** Chat 3 (143): `fn(path)` returns null to allow, or the path to send the
+   *  person to instead. The SERVER is still the wall — every price write and
+   *  every read re-checks the account — this only stops a customer typing
+   *  #/wholesaler/inventory and being shown the owner's editing screens. */
+  setGuard(fn) {
+    guard = typeof fn === "function" ? fn : null;
     return this;
   },
 
@@ -113,6 +125,10 @@ export const router = {
    */
   async _resolve() {
     const path = this.currentPath();
+    if (guard) {
+      const elsewhere = guard(path);
+      if (elsewhere && elsewhere !== path) { window.location.hash = elsewhere; return; }
+    }
     const mine = ++generation;
     for (const r of routes) {
       const m = path.match(r.regex);
