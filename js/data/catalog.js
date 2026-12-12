@@ -240,6 +240,8 @@ function shapeProduct(p, vs) {
       // catalog, not the client, decides what is pinned -- see the ORDER BY in
       // migration 080.
       highlighted: !!p.highlighted,
+      // Chat 6 (Desk #778): B4 shop by category. The wholesaler's own wording.
+      category: p.category || "",
     };
   }
 }
@@ -396,6 +398,7 @@ function groupCatalogRows(data) {
           moq_per_colour: r.moq_per_colour,
           catalog_only: r.catalog_only,
           highlighted: r.highlighted,
+          category: r.category,   // Chat 6 (Desk #778): shop by category reads this
         },
         variants: [],
       };
