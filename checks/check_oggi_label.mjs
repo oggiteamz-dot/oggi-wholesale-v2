@@ -78,6 +78,8 @@ const EXEMPT = {
   "wholesaler-admin.js":  "the wholesaler's own settings, on their own console",
   "staff-auth.js":        "the wholesaler hiring their own warehouse and finance staff, on their own Team screen. No buyer ever sees it, and a desk cannot read it at all -- 132 grants anon nothing on v2_staff_accounts.",
   "share-links.js":       "wholesaler admin, plus /c/:token — ONE store, reached by a link that store sent. No comparison, no doubt whose shop it is.",
+  "sales-rights.js":     "143 (Chat 3): a salesperson's OWN rights inside the ONE store that employs them (may they change prices, by how much) — staff of that store, not a buyer choosing between shops. Classified by Chat 6 on 12 Dec: the gate was already red on main for this module.",
+  "storefronts.js":       "146 (Chat 6): ONE wholesaler's storefronts — the wholesaler's own list on their console, or a storefront a buyer opened from that store's link. 'Our other shops' lists only the SAME wholesaler's other storefronts, never another store, so there is no comparison between stores anywhere.",
   "store-access.js":      "142 (Chat 2): a store's OWN sign-up page, its products before approval and its waiting screen — ONE store, reached by the link that store sent — plus that wholesaler's own settings. No comparison between stores anywhere.",
 
   // --- a buyer, but looking at ONE store they arrived at deliberately --------
