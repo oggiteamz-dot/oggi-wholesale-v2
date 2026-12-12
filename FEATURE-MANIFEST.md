@@ -1062,8 +1062,43 @@ broke · ❌ not built
 | 732 | **The integration dispatcher can read its own settings again (found 12 Dec 2026).** Since migration 026 moved everything into `wholesale_v2`, `integration-dispatch` asked PostgREST for `public` tables — so WhatsApp, QuickBooks, Xero, Shopify and WooCommerce dispatches read *no settings* and could not even mark their event. Two profile headers added; nothing else changed | `supabase/functions/integration-dispatch/index.ts` `restCall()` | live 12 Dec: event 16853 marked by the deployed function (before: left as dispatched) | ✅ |
 | 733 | **Every phase-1 send is logged** beside the automatic messages in Integrations › Recent activity (*3 product(s), 9 photo(s) handed to WhatsApp as loose photos · product photos*) | `149` `v2_wa_log_share`, `js/data/whatsapp.js` `logShare()` | `check_whatsapp.sql` 9 | ✅ |
 | 734 | **Arabic for every Chat 9 word** (123 strings), screens drawn right-to-left in their own wrapper so the console is never flipped; message boxes use `unicode-bidi: plaintext` so mixed Arabic/English text reads right | `js/lib/i18n.js` (inserted lines), `css/components.css` (appended) | `check_whatsapp_client.mjs` 9 | ✅ |
+| 735 | **Three plans, in a table not in code (brief I1, I3)** — Desk only $20, Website only $50, Desk + website $100; each with its English and Arabic name, a one-line description and what it unlocks (`desk`, `website`). *"The settings table lets him change them without a build"* | `supabase/migrations/150` `v2_plans`, `v2_plans_list()` | `check_plans.sql` 2, 4 | ✅ |
+| 736 | **The per-item price for AI photos, by number of images (brief I2)** — up to 6 images $4, 7–10 $6, +$1 per image above 10; one row, one arithmetic in the database and the same in the browser | `150` `v2_generation_pricing`, `v2_generation_quote()`; `js/data/plans.js` `quoteFor()` | `check_plans.sql` 3, 12; `check_plans_client.mjs` 1 (the two held together) | ✅ |
+| 737 | **Every store has a plan, and nobody lost anything** — the 14 stores that existed were put on Desk + website; a new store starts on Desk + website too (a cheaper plan is Hadi's choice when he sells one, never a surprise lockout); a negotiated `price_amount` still wins over the list price | `150` `v2_wholesalers.plan_code` | `check_plans.sql` 1, 5, 9c; live 12 Dec: 16/16 storefronts and 16/16 buyer/sales accounts still served | ✅ |
+| 738 | **⭐ The website lock is the DATABASE's, not a hidden button** — a store whose plan has no website: every public storefront read (`v2__storefront_by_slug`, the one chokepoint) and every buyer/salesperson catalogue read (`v2_buyer_catalogs`) answer nothing. Both are the live definitions with lines inserted | `150` `v2_has_module()`, `v2__storefront_by_slug`, `v2_buyer_catalogs` | `check_plans.sql` 6, 7, 8b — red-proved by making `v2_has_module` always true; `check_storefronts.sql` re-run on live after 150: 20/20 | ✅ |
+| 739 | **⭐ The Desk lock: a store whose plan has no Desk cannot send product photos to Estalon** — `v2_photo_request` refuses with `plan_no_desk`, and the screen says it in words | `150` `v2_photo_request` (live definition + inserted lines); `js/views/photo-requests.js` `friendly()` (inserted line) | `check_plans.sql` 8 (red-proved with 738); `check_plans_client.mjs` 5 | ✅ |
+| 740 | **Each item's price is recorded at the moment it is sent** — `v2_generation_charges` (code, images, price, currency, Desk job); the photo request's answer carries the total. A record, not a charge: Hadi still collects by hand | `150` `_record_generation_quote()`, `v2_my_generation_charges()`, `v2_owner_plans_overview()` | `check_plans.sql` 9, 9b, 13 | ✅ |
+| 741 | **The store's plan on every card of the owner's Wholesalers page**, beside price / extend / cancel, with this month's items; a change goes into the money trail (*"Plan: desk_website → website_only"*) | `js/views/plans.js` `planPicker()`; `js/views/owner.js` (inserted lines); `150` `v2_set_wholesaler_plan()`, action `plan_change` | `check_plans.sql` 10, 11, 11b; `check_plans_client.mjs` 5 | ✅ |
+| 742 | **Plans & prices (#/owner/plans)** — every plan's names, monthly price and what it unlocks, edited in place; the per-item tiers with live examples; every store with its plan and this month's items and money. Only the owner may save | `js/views/plans.js` `ownerPlansView()`; `150` `v2_save_plan()`, `v2_save_generation_pricing()` | `check_plans.sql` 10, 12–12e; `check_plans_client.mjs` 4 | ✅ |
+| 743 | **My plan (#/wholesaler/plan)** — their plan, what they pay (their agreed price beside the list price), paid until, what is included and what is not, the three plans side by side, the per-item price, this month's items. Reached from a Dashboard card (no nav entry: the nine-entry cap) | `js/views/plans.js` `myPlanView()`, `myPlanDashboardCard()`; `js/views/wholesaler.js` (inserted lines); `150` `v2_my_plan()` | `check_plans.sql` 9b, 9c; `check_plans_client.mjs` 3 | ✅ |
+| 744 | **Upgrade prompts** — on a screen the plan does not include (Storefronts without the website, Product photos without the Desk), a card under the title says so, names the plan that keeps what they have AND adds it, and one tap opens WhatsApp with the request written. The screen itself is still drawn | `js/views/plans.js` `upgradeCard()`, `planGate()`; `js/views/storefronts.js`, `js/views/photo-requests.js` (inserted lines) | `check_plans_client.mjs` 2 (red-proved) | ✅ |
+| 745 | **The price before sending** — under the photo request's send button: *"Price: $8 · 2 products × $4"*, recomputed as kinds of image are ticked | `js/views/plans.js` `quoteLine()`; `js/views/photo-requests.js` (inserted line) | `check_plans_client.mjs` 1, 5 | ✅ |
+| 746 | **⭐ Every older signed-in screen in Arabic (census §0.4)** — Dashboard, Orders, Clients, Catalogs, Inventory, the product form, Team, Settings, the buyer's catalogue, cart, orders and favourites, the salesperson's screens, the warehouse and finance desks: translated after they draw (exact text only, a shop's name never touched), the screen area right-to-left, the menus in Arabic in their usual place. 907 new Arabic lines (1,362 in all, from 455). The owner console stays English (decided on Desk #778). No older line edited | `js/lib/shell-i18n.js` (new), `js/app.js` (inserted lines), `js/lib/i18n.js` (inserted lines) | `check_plans_client.mjs` 7 (red-proved 3 ways); phone walk 12 Dec: 38 screens × 4 roles × EN/AR at 360px, 0 errors, 0 sideways scroll | ✅ |
+| 747 | **The العربية / English button on every page title** — one tap, every signed-in screen, not hidden in a settings page | `js/lib/shell-i18n.js` `paintOutlet()` | `check_plans_client.mjs` 7 | ✅ |
 
 
+
+## Reconciliation — 12 December 2026, Chat 10 (Desk #778: plans & prices — three subscriptions and the per-item price for AI photos as ROWS the owner edits; the website and Desk locks in the database; Plans & prices, My plan, upgrade prompts and the price before sending; every older screen in Arabic; the final end-to-end proof)
+
+| | |
+|---|---|
+| Features listed | **747** |
+| Enforced and proven (✅) | **694** |
+| Present but unproven (⚠️) | **53** |
+| Not built (❌) | **0** |
+| **Features lost since the last count** | **0** |
+
+> **Zero lines deleted** — `check_no_feature_loss.sh` passes against `main`. `js/app.js`,
+> `js/views/owner.js`, `js/views/wholesaler.js`, `js/views/photo-requests.js`,
+> `js/views/storefronts.js` and `js/lib/i18n.js` were extended by inserted lines only, plus
+> three new files (`js/data/plans.js`, `js/views/plans.js`, `js/lib/shell-i18n.js`). Migration
+> 150 adds three tables, a column, thirteen functions and one word to the money trail, and
+> re-states three live functions with lines inserted (`v2__storefront_by_slug`,
+> `v2_buyer_catalogs`, `v2_photo_request`) — each body checked byte-for-byte (whitespace aside)
+> against the database after applying. `check_plans.sql` (23, run on live, rolled back,
+> red-proved), `check_plans_client.mjs` (43, red-proved seven ways), Chat 6's
+> `check_storefronts.sql` re-run on live after the lock: 20/20. Baseline from Chat 1: 637;
+> now 747 — every chat added, none removed.
 
 ## Reconciliation — 12 December 2026, Chat 9 (Desk #778: WhatsApp — send products with their photos from the wholesaler's own WhatsApp, zip or loose, normal or full; saved messages; Send on WhatsApp after generation; WhatsApp Business set up step by step; broadcasts with the price shown first; automatic order messages to the buyer; Tell the buyer on every order; the dispatcher schema fix)
 
