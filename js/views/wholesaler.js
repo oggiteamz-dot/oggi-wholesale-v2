@@ -77,6 +77,8 @@ import { createProduct, getProductForEdit, getProductDetail, updateProduct } fro
 import { sellingModelBadge } from "../lib/selling-model.js";
 import { openModal, closeModal } from "../lib/modal-stack.js";
 import { openReceiveDialog } from "../components/receive-dialog.js";
+import { mountQuickBar, mountGroupPricingCard } from "./quick-product.js";   // Chat 4 (Desk #778)
+import { getCodeAndMaterial } from "../data/quick-product.js";              // Chat 4 (Desk #778)
 import { ask, confirmAction } from "../components/ask.js";
 import { receiveScanView } from "./mobile-ops.js";
 import { renderOrderSetup } from "../components/order-setup.js";
@@ -1125,6 +1127,15 @@ async function productsPane(outlet) {
   const [prodSuppliers, prodDefaultCatalog] = await Promise.all([
     listSuppliers(wid), getDefaultCatalog(wid),
   ]);
+  // Chat 4: type a code to open it, ⚡ Quick add, 📷 read a label, and the
+  // first-time guide — above the long "+ New product" builder, which stays.
+  mountQuickBar(outlet, {
+    wid, locations: prodLocations,
+    openView: (id) => openProductView(id, () => { outlet.innerHTML = ""; productsPane(outlet); }),
+    openEditor: (id) => openProductEditor(id, () => { outlet.innerHTML = ""; productsPane(outlet); }),
+    openSellingSetup: (pid, model) => openSellingSetup(pid, model),
+    reload: () => { outlet.innerHTML = ""; productsPane(outlet); },
+  });
   mountNewProductBar(outlet, {
     wid,
     locations: prodLocations,
@@ -1578,6 +1589,15 @@ async function stockPane(outlet) {
   // product inside the actual catalogs".
   const defaultCatalog = await getDefaultCatalog(wid);
   doneSkeleton();
+
+  // Chat 4: the same quick bar on Stock, where a delivery is counted in.
+  mountQuickBar(outlet, {
+    wid, locations,
+    openView: (id) => openProductView(id, () => { outlet.innerHTML = ""; stockPane(outlet); }),
+    openEditor: (id) => openProductEditor(id, () => { outlet.innerHTML = ""; stockPane(outlet); }),
+    openSellingSetup: (pid, model) => openSellingSetup(pid, model),
+    reload: () => { outlet.innerHTML = ""; stockPane(outlet); },
+  });
 
   mountNewProductBar(outlet, {
     wid, locations, suppliers, location,
@@ -4746,6 +4766,7 @@ async function openProductEditor(productId, onSaved) {
     getProductForEdit(productId), listSuppliers(wid), getLocations(wid),
   ]);
   if (!loaded.ok) { toast(loaded.error, { type: "danger" }); return; }
+  const codeMat = await getCodeAndMaterial(productId);   // Chat 4 (144)
 
   // Current stock per variant, so the grid opens showing what is actually on
   // hand rather than zeroes -- editing a product should not look like the
@@ -4772,6 +4793,8 @@ async function openProductEditor(productId, onSaved) {
     // "Set ratios" button has anything to attach to yet.
     id: loaded.product.id,
     name: loaded.product.name,
+    code: codeMat.code,            // Chat 4 (144)
+    material: codeMat.material,    // Chat 4 (144)
     description: loaded.product.description,
     category: loaded.product.category,
     moqQty: loaded.product.moq_qty,
@@ -5214,6 +5237,11 @@ async function pricingRulesPane(outlet) {
   const session = devAuth.getSession();
   const wid = session.wid;
   const reload = () => { outlet.innerHTML = ""; pricingRulesPane(outlet); };
+
+  // Chat 4 (144): "everything in this group +10%" — one category or one
+  // catalog. First, because it is the everyday case; the whole-store change
+  // below is unchanged.
+  mountGroupPricingCard(outlet, { wid, reload });
 
   // ---- Bulk price update, rebuilt ----------------------------------------
   // The old version was one number and one button that repriced every variant
