@@ -182,6 +182,8 @@ export function renderProductForm({
     supSells: nid(), supBrands: nid(), supMoq: nid(), supLead: nid(), supTerms: nid(),
     supCurrency: nid(), supSite: nid(), supWhats: nid(), supInsta: nid(), supCatalog: nid(),
     barcode: nid(),
+    // Chat 4 (Desk #778): the product's own code, and what it is made of.
+    code: nid(), material: nid(),
   };
   // Mutable so a supplier created inline can join the list without a reload.
   let supplierList = suppliers.slice();
@@ -195,6 +197,11 @@ export function renderProductForm({
     </header>
     <div class="detail-card-body">
       <div class="pf-grid">
+        <div class="pf-field pf-span-2 pf-code-field">
+          <label class="pf-label" for="${ids.code}">Product code <span class="pf-optional">on the box, label or invoice</span></label>
+          <input class="input" id="${ids.code}" placeholder="e.g. SG3286B" autocomplete="off" autocapitalize="characters" spellcheck="false">
+          <p class="pf-hint">Type this code anywhere in Inventory to open the product again.</p>
+        </div>
         <div class="pf-field pf-span-2">
           <label class="pf-label" for="${ids.name}">Product name</label>
           <input class="input" id="${ids.name}" placeholder="e.g. Merino Crew Knit" autocomplete="off">
@@ -238,6 +245,10 @@ export function renderProductForm({
         <div class="pf-field pf-span-2">
           <label class="pf-label" for="${ids.desc}">Description <span class="pf-optional">optional</span></label>
           <textarea class="input" id="${ids.desc}" rows="2" placeholder="What a buyer should know about it."></textarea>
+        </div>
+        <div class="pf-field pf-span-2">
+          <label class="pf-label" for="${ids.material}">Fabric / made of <span class="pf-optional">optional</span></label>
+          <input class="input" id="${ids.material}" placeholder="e.g. 100% cotton" autocomplete="off">
         </div>
       </div>
 
@@ -289,6 +300,25 @@ export function renderProductForm({
       </div>
     </div>
   `;
+
+  // Chat 4 (Desk #778). Hadi, Recording 162: "Basic form only: code, name,
+  // colours, sizes, wholesale price, category. One 'Details / Advanced
+  // information' button at the end opens the rest." and "Minimum order —
+  // 90% don't have one." The fields are MOVED into a closed section when the
+  // form is drawn, not deleted from the template above: every id, value and
+  // save path stays exactly as it was (Gate 1).
+  {
+    const mainGrid = el.querySelector(".pf-grid");
+    const adv = document.createElement("details");
+    adv.className = "pf-advanced";
+    adv.innerHTML = '<summary class="pf-advanced-sum">Details / Advanced information</summary><div class="pf-grid pf-advanced-grid"></div>';
+    const advGrid = adv.querySelector(".pf-advanced-grid");
+    [ids.cost, ids.retail, ids.moq, ids.material, ids.desc].forEach((fid) => {
+      const field = el.querySelector(`#${fid}`)?.closest(".pf-field");
+      if (field) advGrid.appendChild(field);
+    });
+    if (mainGrid) mainGrid.after(adv);
+  }
 
   const $ = (s) => el.querySelector(s);
   const photosHost = $("#pb-photos");
@@ -1568,6 +1598,8 @@ export function renderProductForm({
     const variants = toVariants();
     const price = v(ids.price), cost = v(ids.cost), retail = v(ids.retail);
     return {
+      code: v(ids.code).trim(),            // Chat 4 (144)
+      material: v(ids.material).trim(),    // Chat 4 (144)
       name: v(ids.name).trim(),
       description: v(ids.desc).trim(),
       category: v(ids.cat).trim(),
@@ -1890,6 +1922,10 @@ export function renderProductForm({
     set("moq", initial.moqQty || 1);
     set("model", initial.sellingModel || "open");
     set("barcode", initial.barcode || "");
+    // Chat 4 (144): the code and fabric, and open "Details / Advanced" when
+    // something inside it already has a value, so nothing looks lost.
+    set("code", initial.code || "");
+    set("material", initial.material || "");
     // Product-level price/cost/retail are shown from the FIRST variant,
     // because that is where the create form puts them -- they are a
     // convenience spread across variants, not a column on the product.
@@ -1897,6 +1933,11 @@ export function renderProductForm({
     set("price", first.price ?? "");
     set("cost", first.cost ?? "");
     set("retail", first.retailPrice ?? "");
+    {
+      const advEl = el.querySelector(".pf-advanced");
+      const has = (fid) => String(el.querySelector(`#${fid}`)?.value ?? "").trim();
+      if (advEl && (has(ids.cost) || has(ids.retail) || has(ids.material) || has(ids.desc) || Number(has(ids.moq)) > 1)) advEl.open = true;
+    }
 
     selectedSupplierId = initial.supplierId || "";
 
