@@ -65,6 +65,11 @@ const CSP = [
   // and are revoked when the form resets -- it widens nothing that can
   // be fetched from the network.
   "img-src 'self' https: data: blob:",
+  // 146 (Chat 6, Desk #778): media-src. Without it, media falls back to
+  // default-src 'self' and every video kept in Supabase storage -- a
+  // storefront hero video, a catalogue billboard clip -- is blocked. Only the
+  // project's own storage is allowed, plus blob: for the upload preview.
+  "media-src 'self' https://olaipgdckbgjediddloj.supabase.co blob:",
   "font-src 'self'",
   // The only network calls this app's frontend makes are to its own
   // Supabase project (REST/RPC/Auth/Storage/Edge Functions all share one
