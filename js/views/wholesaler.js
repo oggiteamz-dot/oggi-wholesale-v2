@@ -96,6 +96,7 @@ import { listSuppliers, createSupplier, updateSupplier, archiveSupplier, restore
 import { listLocations, locationStockTotals, createLocation, renameLocation,
          setDefaultLocation, archiveLocation, transferStock } from "../data/locations.js";
 import { listPortalAccounts, setPortalAccountActive } from "../data/team.js";
+import { renderSalesRightsCard } from "../components/sales-rights-card.js";   // 143
 
 import { renderDateRangeFilter } from "../components/date-range-filter.js";
 import { renderLineChart, renderBarChart } from "../components/chart.js";
@@ -396,6 +397,7 @@ async function ordersView(outlet) {
         <div>
           <div style="font-weight:650;">${esc(order.buyerLabel)}</div>
           <div style="font-size:12px;color:var(--text-tertiary);">${new Date(order.createdAt).toLocaleString()}</div>
+          ${order.placedByLabel ? `<div style="font-size:12px;color:var(--text-secondary);" data-testid="placed-by">Placed by ${esc(order.placedByLabel)} (salesperson)</div>` : ""}
         </div>
         <div style="text-align:right;">
           <span class="badge ${STATUS_BADGE[order.status] || "badge-neutral"}">${order.status}</span>
@@ -510,6 +512,14 @@ async function orderDetailView(outlet, orderId) {
 
   outlet.appendChild(pageHeader(`Order from ${order.buyerLabel}`,
     `Placed ${new Date(order.createdAt).toLocaleString()}`));
+  if (order.placedByLabel) {   // 143
+    const by = document.createElement("div");
+    by.className = "badge badge-neutral";
+    by.setAttribute("data-testid", "placed-by");
+    by.style.marginBottom = "10px";
+    by.textContent = `Placed by ${order.placedByLabel} (salesperson)`;
+    outlet.appendChild(by);
+  }
 
   const back = document.createElement("a");
   back.className = "btn btn-ghost btn-sm no-print";
@@ -3583,6 +3593,7 @@ async function teamView(outlet) {
   // (nav-config.js:31-44) and checks/check_inventory_module.mjs asserts the
   // number. Folding six things into Inventory to get there was not an
   // invitation to add a tenth.
+  await renderSalesRightsCard(outlet);   // 143: what each salesperson may do with prices
   await renderDeskAdmin(outlet, wid);
 }
 
