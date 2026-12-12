@@ -17,6 +17,8 @@ import { priceLine, priceCart, aggregateQtyByProduct } from "../data/line-pricin
 import { esc, money } from "../lib/utils.js";
 import { sortSizes } from "../lib/size-order.js";
 import { packBreakdown } from "../lib/pack-breakdown.js";
+import { t } from "../lib/i18n.js";   // Chat 7 (Desk #778): new words on this card in English + Arabic
+import { openPhotoViewer } from "../lib/photo-viewer.js";   // Chat 7: "tap again and it opens big"
 /** Sum of this product's qty already in the cart, across every colour/
  * size -- the "aggregated across colorways" basis for both tiered pricing
  * and product-level MOQ (Batch 6).
@@ -252,6 +254,17 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
   renderHeader();
   el.appendChild(header);
 
+  // Chat 7 (Desk #778, migration 147) -- "what the fabric is made of"
+  // (voice note 163, 00:50). Chat 4 lets the wholesaler type it; this is the
+  // buyer reading it. Shown only when there is one: an empty "Fabric:" line is
+  // a question the screen asks and cannot answer.
+  if (product.material) {
+    const fabric = document.createElement("div");
+    fabric.className = "pc-fabric";
+    fabric.innerHTML = `<span class="pc-fabric-k">${esc(t("Fabric"))}</span> <span class="pc-fabric-v">${esc(product.material)}</span>`;
+    el.appendChild(fabric);
+  }
+
   const swatchBar = document.createElement("div");
   swatchBar.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;";
   const swatchRow = document.createElement("div");
@@ -283,6 +296,12 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
   });
   swatchBar.appendChild(hologramBtn);
   el.appendChild(swatchBar);
+
+  // Chat 7: one line under the colours naming the picked one, and saying the
+  // second tap opens it big -- a gesture nobody guesses unless told once.
+  const swatchHint = document.createElement("div");
+  swatchHint.className = "pc-swatch-hint";
+  el.appendChild(swatchHint);
 
   // How is this product sold? 'open' means pick any quantity of any size.
   // Anything else means it is sold as a fixed bundle, and the per-size
@@ -433,6 +452,10 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
       const packQtyInput = document.createElement("input");
       packQtyInput.type = "number"; packQtyInput.className = "input"; packQtyInput.min = "0"; packQtyInput.value = "0";
       packQtyInput.style.width = "56px";
+      // Chat 7 (voice note 163, 09:46 -- "Add series" instead of going in and
+      // building it): the box starts at ONE, so a single tap adds one series /
+      // one pack. 0 is still typeable; the check below still refuses it.
+      packQtyInput.value = "1";
       packQtyInput.setAttribute("aria-label", `How many of ${pack.name}`);
       packQtyInput.addEventListener("input", renderPackInfo);
 
@@ -462,6 +485,9 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
       const addPackBtn = document.createElement("button");
       addPackBtn.className = "btn btn-primary btn-sm";
       addPackBtn.textContent = "Add pack";
+      // Chat 7: a series is called a series, in both languages.
+      if (sellingModel === "series") addPackBtn.textContent = t("Add series");
+      else addPackBtn.textContent = t("Add pack");
       addPackBtn.addEventListener("click", async () => {
         const n = parseInt(packQtyInput.value, 10) || 0;
         if (n <= 0) { toast("Enter how many packs", { type: "danger" }); return; }
@@ -477,6 +503,7 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
         const priced = pricePack(n);
         toast(`${n}× ${pack.name} added — ${pack.unitCount * n} pieces, ${money(priced.lineTotal, currency)}`, { type: "success" });
         packQtyInput.value = "0";
+        packQtyInput.value = "1";   // Chat 7: ready for the next one-tap add
         renderPackInfo();
         // The header price can change once a pack pushes the cart over a
         // quantity break, so it is repainted rather than left stale -- and so
@@ -517,8 +544,88 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
         // Rule 1 of the photo block above: the picture follows the swatch.
         renderPhoto();
       });
+      decorateSwatch(sw, c, active);   // Chat 7: the colour as a photo of the item
       swatchRow.appendChild(sw);
     });
+  }
+
+  // ===========================================================================
+  // COLOURS AS PHOTOS                                   Chat 7, Desk #778, 12 Dec
+  // ===========================================================================
+  // Hadi, voice note 163 (04:51-05:10): "a small photo of the item in each
+  // colour -- they pick from those; tap the small photo and it opens big."
+  // References: ASOS, TikTok Shop, Walmart, Uniqlo (Mobbin).
+  //
+  // Added ON TOP of the swatch that renderSwatches() already draws, never
+  // instead of it: the button, its click, its colour and its title are the
+  // same element they always were (checks/check_no_feature_loss.sh). This only
+  //   1. puts the colour's own photo inside it (the dot stays as a corner mark,
+  //      and is the whole swatch again if there is no photo or it fails),
+  //   2. opens the big photo viewer (js/lib/photo-viewer.js) on a SECOND tap of
+  //      the colour already picked -- only when that colour has photos, so it
+  //      never opens an empty viewer; a dead photo link is dropped, not torn,
+  //   3. shows how many pieces of that colour are already in the cart.
+  function piecesOfColour(name) {
+    return linesForProduct().reduce((n, l) => {
+      if (!l.isPack) return n + ((l.color || null) === name ? Number(l.qty) || 0 : 0);
+      return n + (l.components || []).reduce((m, c) =>
+        m + (((c.color || l.packColor || null) === name) ? (Number(c.qtyPerPack) || 0) * (Number(l.packQty) || 0) : 0), 0);
+    }, 0);
+  }
+
+  function paintSwatchCount(sw, name) {
+    const n = piecesOfColour(name);
+    let badge = sw.querySelector(".pc-swatch-count");
+    if (!n) { if (badge) badge.remove(); return; }
+    if (!badge) {
+      badge = document.createElement("span");
+      badge.className = "pc-swatch-count";
+      sw.appendChild(badge);
+    }
+    badge.textContent = String(n);
+    badge.title = t("{n} in your cart", { n });
+  }
+
+  function refreshSwatchCounts() {
+    swatchRow.querySelectorAll("[data-colour]").forEach((sw) => paintSwatchCount(sw, sw.dataset.colour));
+  }
+
+  function decorateSwatch(sw, c, active) {
+    sw.dataset.colour = c.name;
+    sw.setAttribute("aria-pressed", active ? "true" : "false");
+    const pics = photosFor(c.name);
+    if (pics.length) {
+      sw.classList.add("pc-swatch-photo");
+      const img = document.createElement("img");
+      img.className = "pc-swatch-img";
+      img.alt = "";
+      img.setAttribute("loading", "lazy");
+      img.setAttribute("decoding", "async");
+      img.src = pics[0];
+      // A dead photo turns the tile back into the plain colour dot it was.
+      img.addEventListener("error", () => {
+        img.remove();
+        sw.classList.remove("pc-swatch-photo");
+        sw.querySelector(".pc-swatch-dot")?.remove();
+      }, { once: true });
+      sw.appendChild(img);
+      const dot = document.createElement("span");
+      dot.className = "pc-swatch-dot";
+      dot.style.background = c.hex || "#c9d3cd";
+      sw.appendChild(dot);
+    }
+    paintSwatchCount(sw, c.name);
+    if (active) {
+      swatchHint.innerHTML = `<strong>${esc(c.name || "")}</strong>${pics.length ? ` <span>· ${esc(t("tap again to see it big"))}</span>` : ""}`;
+      sw.setAttribute("aria-label", pics.length ? t("{colour} — tap again to see it big", { colour: c.name }) : (c.name || ""));
+      if (pics.length) {
+        sw.addEventListener("click", () => {
+          openPhotoViewer(photosFor(c.name), { label: `${product.name} — ${c.name}` });
+        });
+      }
+    } else {
+      sw.setAttribute("aria-label", c.name || "");
+    }
   }
 
   // ===========================================================================
@@ -685,6 +792,7 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
    *  how the pack row came to display 96.00 on an order the server charged
    *  72.00 for (checks/check_line_pricing.sql, proven on production 21 Aug). */
   function renderTotals() {
+    refreshSwatchCounts();   // Chat 7: the "in your cart" count on each colour follows the cart
     const lines = linesForProduct();
     if (!lines.length) {
       totalLine.className = "os-total os-total-idle";
