@@ -9,7 +9,7 @@ import { devAuth } from "../lib/dev-auth.js";
 import { t, applyDir } from "../lib/i18n.js";
 import { esc } from "../lib/utils.js";
 
-export async function tryDemoView(root, wid) {
+export async function tryDemoView(root, wid, onSignedIn) {
   const box = document.createElement("div");
   box.id = "public-outlet";
   box.style.cssText = "min-height:70vh;display:flex;align-items:center;justify-content:center;padding:24px";
@@ -28,6 +28,12 @@ export async function tryDemoView(root, wid) {
       accountId: row.account_id, clientId: row.client_id,
       shopName: row.shop_name, discountPct: row.discount_pct,
     });
+    // 12 Dec (later): no reload. The app is already loaded; a reload fetched all ~170
+    // modules a second time and doubled the wait. Like the sign-in form, hand the new
+    // session to mountShell, which draws the buyer's store in place.
+    const target = `#/${row.main_slug ? `shop/${row.main_slug}` : "buyer"}`;
+    history.replaceState(null, "", `${window.location.pathname}${target}`);
+    if (typeof onSignedIn === "function") { box.remove(); onSignedIn(devAuth.getSession()); return; }
     window.location.replace(`${window.location.pathname}#/${row.main_slug ? `shop/${row.main_slug}` : "buyer"}`);
     window.location.reload();
     return;
