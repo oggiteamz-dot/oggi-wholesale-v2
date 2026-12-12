@@ -161,6 +161,8 @@ function shapeVariant(v, avail) {
     colorHex: v.extra_attrs?.colorHex || "#999",
     // 13 Dec 2026 (Desk #778): the wholesaler's colour order — colour 1, 2, 3 … (js/lib/colour-order.js).
     colorRank: v.extra_attrs?.colorRank ?? null,
+    // 13 Dec 2026, 00:40 (Desk #778): the colour as a see-through cut-out of the garment, shown instead of a dot.
+    cutoutUrl: v.extra_attrs?.cutoutUrl || null,
     size: v.extra_attrs?.size || null,
     sellMode: v.extra_attrs?.sellMode || "open",
     available: avail ? Number(avail.total_available) : 0,

@@ -23,6 +23,7 @@ import { supabase, sbCall } from "../lib/supabase-client.js";
 import { createProduct } from "./products-admin.js";
 import { createPack } from "./prepacks.js";   // 13 Dec 2026: packs made from Quick add
 import { packsForSelling } from "../lib/colour-order.js";
+import { applyQuickCutouts } from "./cutouts.js";   // 13 Dec 2026, 00:40: each colour's see-through cut-out
 
 export {
   SIZE_PRESETS, COMMON_COLOURS, normaliseCode, makeSku, buildQuickDraft, labelToForm, suggestCode,
@@ -135,6 +136,12 @@ export async function quickCreate(wid, form) {
   // 13 Dec 2026: how it sells, chosen in the sheet — the product's rule and its packs, made now.
   const sold = productId ? await applyQuickSelling(wid, productId, form) : { ok: true, sold: false };
   res.sold = !!sold.sold;
+  // 13 Dec 2026, 00:40 (Desk #778): each colour's cut-out goes up with the product, so buyers see the item, not a dot.
+  if (productId) {
+    const cuts = await applyQuickCutouts(wid, productId, form);
+    res.cutouts = cuts.saved;
+    if (!cuts.ok) { res.variantsFailed = [...(res.variantsFailed || []), "cutouts"]; res.message = res.message || "The product was made, but a colour's cut-out could not be saved."; }
+  }
   if (!sold.ok) { res.sold = false; res.variantsFailed = [...(res.variantsFailed || []), "packs"]; res.message = sold.error; }
   return { ...res, productId, code: built.draft.code };
 }
