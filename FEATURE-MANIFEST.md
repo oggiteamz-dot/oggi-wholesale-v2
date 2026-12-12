@@ -993,7 +993,43 @@ broke · ❌ not built
 | 663 | **"Ordering for <shop> as <rep>" banner with "Back to shops"**, so a rep can never forget whose cart they are filling | `js/app.js`, `js/lib/dev-auth.js` (lines added) | walked live after deploy (Desk #778); no gate yet | ⚠️ |
 | 664 | **⭐ EACH ROLE OPENS ONLY ITS OWN SCREENS (brief F1).** Owner, salesperson and customer each have their own page set; a customer typing `#/wholesaler/inventory` is sent home, not shown an empty owner screen. The server refusals above are the real wall — this stops the confusing screens | `js/lib/role-guard.js`, `js/lib/router.js` (lines added) | walked live after deploy (Desk #778); no gate yet | ⚠️ |
 | 665 | **"Placed by <rep> (salesperson)" on the owner's orders** | `js/data/wholesaler-orders.js` (lines added) | data proven by `check_roles.sql` 10; screen walked live (Desk #778) | ⚠️ |
+| 666 | **⭐ A PRODUCT STARTS WITH ITS CODE (brief D2, Chat 4, 12 Dec 2026).** Hadi, Recording 162: *"Create the product first and give it its ID — the code on the box, the label, the invoice — before any photo is uploaded or generated."* `v2_products.source_ref` is now ONE per store (case and spaces ignored); another store may use the same code. 110 of 129 live products already carried a code and none clashed | `supabase/migrations/144_a_product_starts_with_its_code.sql` (`v2_products_code_per_store_uq`) | `check_fast_products.sql` 1, 1b — run on live in an always-aborted transaction, before and after 144: 11/11 | ✅ |
+| 667 | **Type or scan a code → it opens; an unknown code → "Create <code>" with the code already filled (brief D8).** Looks at the product code, then a variant SKU, then any barcode tier (`v2_resolve_barcode`), this store only. On Inventory → Products AND Inventory → Stock | `js/views/quick-product.js` `mountQuickBar()`, `js/data/quick-product.js` `findProductByCode()`, `js/views/wholesaler.js` (lines added) | walked live at 360px 12 Dec: W-204 opened, TEST-C4-01 offered "Create" | ⚠️ |
+| 668 | **⭐ QUICK ADD (brief D1, D4).** Code, name, category, colours (palette or typed), sizes (presets or typed), wholesale price, optional "in stock, each" — saved AT ONCE through the same `createProduct()` the long builder uses: one variant per colour × size, price on every one, opening stock, filed in the main catalog. Never waits on photos or AI. "Add another" keeps category and sizes | `js/views/quick-product.js` `openQuickAdd()`, `js/lib/quick-draft.js`, `js/data/quick-product.js` `quickCreate()` | `check_quick_product.mjs` Q1–Q7 (24 assertions, 4 red proofs — one was a real first-draft bug: opening stock sent as `qty`, which `allocationsFor()` never reads); walked live: 5 products in 32 s of tapping, each 8 items, 48 pieces | ✅ |
+| 669 | **A code already used is refused in words**, on Quick add, "+ New product" and Edit — never a database error | `js/data/products-admin.js` (lines added), `js/data/quick-product.js` | `check_fast_products.sql` 1; walked live: "Another product already has the code TEST-C4-01" | ✅ |
+| 670 | **"No code? Make one"** — a short suggestion from the name and the store's product count (e.g. LIN-060), editable, still checked by the server | `js/lib/quick-draft.js` `suggestCode()` | `check_quick_product.mjs` Q9 | ✅ |
+| 671 | **📷 Read a label, box or invoice (brief D6)** — fills only what the photo showed, never overwrites what was typed, and says plainly when AI reading is switched off. Today it IS off: the project has no AI key for the reader (the Desk's Google key lives in its secret vault, and using it from here needs Hadi's approval) | `js/views/quick-product.js` `runLabel()`, `js/data/quick-product.js` `readLabel()`, edge function `extract-catalog-from-image` (unchanged) | fill rules: `check_quick_product.mjs` Q8; the reading itself is not live | ⚠️ |
+| 672 | **⭐ THE FULL FORM: "Product code" first, and ONE "Details / Advanced information" section (brief D4, C7, D5).** Cost, retail, minimum order, fabric and description move into it when the form is drawn — not deleted from the template, so every id, value and save path is unchanged. Minimum order defaults to 1 and is never required. The section opens itself on Edit when it holds a value | `js/components/product-form.js` (lines added) | `check_product_creation.mjs`, `check_edit_saves_what_it_shows.mjs` still pass; walked live at 360px | ⚠️ |
+| 673 | **Fabric / made of (brief D11)** — `v2_products.material`, set under Details / Advanced; Chat 7 shows it to buyers | `144`, `js/components/product-form.js`, `js/data/products-admin.js` (lines added) | `check_fast_products.sql` 2 | ✅ |
+| 674 | **First-time guide (brief D7)** — three steps for a store with no products: add your first product → your catalog → how do you sell it. Hidden once the store has products, and can be hidden by hand | `js/views/quick-product.js` `renderGuide()` | walked live: drawn at 360px, and hidden on a store with 59 products (the first walk showed it there — `countProducts()` read a count `sbCall()` drops; fixed) | ⚠️ |
+| 675 | **"How do you sell it?" (brief D7)** — By series / box → the ratio builder (size curve per colour), By size / By colour → the pack builder, Any amount → loose. Asked right after the first product is created | `js/views/quick-product.js` `sellChooser()`, `js/data/quick-product.js` `setSellingModel()` | walked live; the builders it opens are gated by `check_selling_model_setup.mjs` | ⚠️ |
+| 676 | **⭐ PRICING RULE FOR ONE GROUP (brief C6).** Hadi: *"everything in this group +10%, applied in one tap."* One category or one catalog, by a percentage: preview → apply. One predicate for preview and apply, 0% refused, floors at zero, archived left alone, every change logged under one batch so the existing Undo reverses it. The whole-store change is untouched | `144` (`v2_group_price_targets`, `v2_group_price_preview`, `v2_group_price_apply`), `js/views/quick-product.js` `mountGroupPricingCard()` | `check_fast_products.sql` 3–9; walked live: 5 products / 40 items, $8.00–$12.00 → $8.80–$13.20, one logged batch of 40 | ✅ |
+| 677 | **Stock per item and restock (brief D9)** — unchanged and already there: every Stock card shows its stock and carries "Receive delivery" | `js/views/wholesaler.js` (untouched) | walked live 12 Dec | ⚠️ |
+| 678 | **Arabic and right-to-left on every Chat 4 screen** — 80 new lines in the string table, the sheet mirrors, nothing scrolls sideways | `js/lib/i18n.js` (lines added), `css/components.css` (logical properties) | `check_i18n_and_sheet_file.mjs` passes; walked live in Arabic at 360px | ⚠️ |
 
+
+## Reconciliation — 12 December 2026, Chat 4 (Desk #778: fast product creation & inventory — a product starts with its code, Quick add on a phone, type a code to open or create, the full form's Details / Advanced, fabric, first-time guide, "How do you sell it?", and a pricing rule for one category or catalog)
+
+| | |
+|---|---|
+| Features listed | **678** |
+| Enforced and proven (✅) | **629** |
+| Present but unproven (⚠️) | **49** |
+| Not built (❌) | **0** |
+| **Features lost since the last count** | **0** |
+
+> **Zero lines deleted** — `check_no_feature_loss.sh` passes; js/views, js/data,
+> js/components and js/lib were extended by inserted lines and three new files
+> (`js/views/quick-product.js`, `js/data/quick-product.js`, `js/lib/quick-draft.js`).
+> Migration 144 was dry-run against live in an aborted transaction (11/11),
+> applied, and re-run after (11/11). Test products made on the walk
+> (TEST-C4-01…05, demo-meridian) were archived afterwards.
+>
+> **Not done, by decision:** the label reader stays switched off. Teaching it
+> to use the Desk's Google key (Vault `studio_gemini_key`) was refused by the
+> safety check as reaching another system's secret without Hadi's approval.
+> The code for it was written and is NOT deployed; the camera button says so
+> in one plain line and everything else works without it.
 
 ## Reconciliation — 12 December 2026, later (Chat 3 of the Dec 10 walkthrough brief, Desk #778: roles — owner, salesperson and customer each in their own lane; per-salesperson price rights and discount limit, enforced in the database; the salesperson adds a shop and orders for it at the shop's own prices; a signed-out caller can no longer claim to be a client. Built by chat QKVR, finished and put live by chat QVRT after Hadi approved migration 143)
 
