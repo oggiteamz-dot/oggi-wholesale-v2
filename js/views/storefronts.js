@@ -43,6 +43,7 @@ import { listBrands } from "../data/brands.js";
 import { uploadCatalogBillboard } from "../data/uploads.js";
 import { enterStore, marketplaceSession } from "../data/marketplace.js";
 import { openStorefront } from "./buyer.js";
+import { planGate } from "./plans.js";   // 150 (Chat 10)
 
 // ================================================================ #/shop/:slug
 
@@ -232,6 +233,7 @@ async function storefrontsListView(outlet) {
   applyDir(outlet);
   outlet.appendChild(pageHeader(t("Storefronts"),
     t("Several shops for one store — one per brand, or women and men apart. Each has its own link, picture or video, and catalogues.")));
+  planGate(outlet, "website").catch(() => {});   // 150 (Chat 10): a plan without the website says so — the storefronts stay editable, the public cannot see them
 
   const listHost = document.createElement("div");
   listHost.className = "sf-admin-list";

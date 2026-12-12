@@ -23,6 +23,7 @@ import { toast } from "../components/toast.js";
 import { decorateImageCard, deskButton, fromDeskBadge } from "../components/photo-review-extras.js";
 // Chat 9 (Desk #778): "Send on WhatsApp" for the approved images (inserted lines only)
 import { waButtonForImages } from "./whatsapp.js";
+import { planGate, quoteLine } from "./plans.js";   // 150 (Chat 10)
 
 const BUCKET = "v2-product-img";
 const MAX_EDGE = 2400;          // sharper than the catalogue's 1600: the AI reads labels and stitching from these
@@ -161,10 +162,12 @@ function renderNew(box, state, wid, onSent) {
     onSent();
   };
   foot.append(addBtn, send);
+  foot.appendChild(quoteLine(state.items));   // 150 (Chat 10): the price, before sending
   box.appendChild(foot);
 }
 
 function friendly(msg = "") {
+  if (/plan_no_desk/.test(msg)) return "AI product photos are not in your plan. Open My plan to ask OGGI to upgrade.";   // 150 (Chat 10)
   if (/too_many_requests_today/.test(msg)) return "That is the most requests for today. Put more products in one request tomorrow.";
   if (/not_signed_in/.test(msg)) return "Sign in as the wholesaler to send a request.";
   if (/bad_photo_path/.test(msg)) return "A photo did not upload properly. Remove it and add it again.";
@@ -428,6 +431,7 @@ async function photosView(outlet, params = {}) {
   outlet.appendChild(pageHeader("Product photos", "Snap your products, get studio-quality images, approve them, and they fill your store."));
   outlet.appendChild(deskButton());   // 148: one account with the Desk (nothing shows for a store without one)
   if (!wid) { outlet.appendChild(emptyState({ icon: "🔒", title: "Sign in as a wholesaler", body: "Product photos are made for a wholesaler's own store." })); return; }
+  planGate(outlet, "desk").catch(() => {});   // 150 (Chat 10): a plan without the Desk says so, with one tap to ask OGGI
   const tabs = document.createElement("div");
   tabs.className = "pr-tabs";
   tabs.setAttribute("role", "tablist");

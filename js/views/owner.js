@@ -30,6 +30,7 @@ import { registerOwnerRankingRoute } from "./owner-ranking.js";
 // exact same controls instead of growing a second, drifting copy.
 import { renderSubscriptionPanel } from "../components/subscription-panel.js";
 import { getBillingByWholesaler } from "../data/subscriptions.js";
+import { planPicker, ownerPlansLink } from "./plans.js";   // 150 (Chat 10)
 
 import { esc, pageHeader } from "../lib/utils.js";
 // ---------- Dashboard ----------
@@ -151,6 +152,7 @@ async function wholesalersView(outlet) {
   addBtn.style.marginBottom = "16px";
   addBtn.addEventListener("click", () => { window.location.hash = "#/owner/wholesalers/new"; });
   outlet.appendChild(addBtn);
+  outlet.appendChild(ownerPlansLink());   // 150 (Chat 10): the way into Plans & prices
 
   const loading = document.createElement("div");
   loading.className = "card";
@@ -222,6 +224,8 @@ async function wholesalersView(outlet) {
       billing: { ...(billingByWid.get(w.wid) || {}), brand: w.name },
       onChange: () => { outlet.innerHTML = ""; wholesalersView(outlet); },
     }));
+    // 150 (Chat 10): the store's plan — Desk only, Website only, Desk + website.
+    card.appendChild(planPicker(w.wid, () => { outlet.innerHTML = ""; wholesalersView(outlet); }));
 
     // CR-0001 R8/R9/R10: the way into the full profile. Appended rather than
     // folded into the card's template above, so this file only ever gains

@@ -111,6 +111,7 @@ import { getWholesalerSummary, getTopProducts, getTopClients, getSalesSeries } f
 
 import { esc, money, pageHeader } from "../lib/utils.js";
 import { renderStoreAccessCard, decorateClientKinds, mountBulkFileUpload } from "./store-access.js";   // 142, Chat 2
+import { myPlanDashboardCard } from "./plans.js";   // 150 (Chat 10)
 // ---------- Dashboard ----------
 
 // =============================================================================
@@ -165,6 +166,8 @@ async function dashboard(outlet) {
   storefrontsDashboardCard().then((c) => outlet.insertBefore(c, outlet.children[1] || null)).catch(() => {});
   // Chat 9 (Desk #778): the way into WhatsApp — send photos, broadcast (no nav entry: the nine-entry cap).
   outlet.insertBefore(whatsappDashboardCard(), outlet.children[1] || null);
+  // 150 (Chat 10): the way into My plan (no nav entry: the nine-entry cap).
+  myPlanDashboardCard().then((c) => outlet.appendChild(c)).catch(() => {});
 
   // SR-06. A link rather than a nav entry: the wholesaler navigation is at the
   // nine-entry cap and this does not displace anything there. It sits on the
