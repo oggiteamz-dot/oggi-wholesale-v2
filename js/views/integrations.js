@@ -21,6 +21,7 @@ import {
 } from "../data/integrations.js";
 
 import { esc, pageHeader } from "../lib/utils.js";
+import { waIntegrationsLink } from "./whatsapp.js";   // Chat 9 (Desk #778)
 const META = {
   zapier: { label: "Zapier / Webhooks", icon: "⚡", blurb: "Point any Zapier zap, Make.com scenario, or your own listener at a webhook URL you control. We POST a JSON payload on new orders and shipped orders." },
   shopify: { label: "Shopify", icon: "🛍️", blurb: "Inbound: Shopify order webhooks decrement your OGGI stock automatically. Outbound: OGGI stock changes push back to Shopify (needs a saved access token and per-SKU mapping)." },
@@ -297,6 +298,7 @@ export async function integrationsView(outlet) {
   grid.appendChild(await renderChannelCard("shopify", wid, settingsByType.shopify));
   grid.appendChild(await renderChannelCard("woocommerce", wid, settingsByType.woocommerce));
   grid.appendChild(await renderWhatsappCard(wid, settingsByType.whatsapp));
+  grid.appendChild(waIntegrationsLink());   // Chat 9 (Desk #778): the step-by-step setup, order messages, broadcasts
   grid.appendChild(await renderOAuthCard("quickbooks", wid, settingsByType.quickbooks));
   grid.appendChild(await renderOAuthCard("xero", wid, settingsByType.xero));
 

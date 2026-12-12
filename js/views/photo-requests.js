@@ -21,6 +21,8 @@ import { emptyState } from "../components/empty-state.js";
 import { toast } from "../components/toast.js";
 // 148 (Chat 8, Desk #778): the Desk's voice notes, notes thread and "Open my Desk" (inserted lines only)
 import { decorateImageCard, deskButton, fromDeskBadge } from "../components/photo-review-extras.js";
+// Chat 9 (Desk #778): "Send on WhatsApp" for the approved images (inserted lines only)
+import { waButtonForImages } from "./whatsapp.js";
 
 const BUCKET = "v2-product-img";
 const MAX_EDGE = 2400;          // sharper than the catalogue's 1600: the AI reads labels and stitching from these
@@ -342,6 +344,8 @@ async function renderMine(box) {
       for (const im of it.images) out.appendChild(imageCard(im, () => renderMine(box)));
       out.querySelectorAll(":scope > .pr-img").forEach((c, k) => decorateImageCard(c, it.images[k], () => renderMine(box)));
       sec.appendChild(out);
+      { const okImgs = it.images.filter((im) => im.published || im.file_status === "approved").map((im) => im.url);   // Chat 9
+        if (okImgs.length) sec.appendChild(waButtonForImages({ code: it.code || "", name: it.details?.name || "", price: Number(it.details?.price) || null, images: okImgs })); }
       card.appendChild(sec);
     }
     box.appendChild(card);

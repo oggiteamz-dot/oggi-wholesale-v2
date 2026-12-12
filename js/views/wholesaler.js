@@ -4,6 +4,7 @@ import { toast } from "../components/toast.js";
 import { devAuth } from "../lib/dev-auth.js";
 import { photosDashboardCard } from "./photo-requests.js";
 import { storefrontsDashboardCard, storefrontsCatalogsLink } from "./storefronts.js";   // Chat 6 (Desk #778)
+import { whatsappDashboardCard, waProductsLink, orderWhatsappCard } from "./whatsapp.js";   // Chat 9 (Desk #778)
 // (import from "../data/catalog.js" removed — every symbol it brought in was only used by renderRatioSection, deleted in CR-0001)
 import { getWholesalerOrders, getWholesalerOrder, advanceOrderStatus, nextStatus, setFulfilNote } from "../data/wholesaler-orders.js";
 // Block 7, 11 Sep 2026 — the two desks. Hadi: "any order that comes in, the
@@ -162,6 +163,8 @@ async function dashboard(outlet) {
   photosDashboardCard().then((c) => outlet.insertBefore(c, outlet.children[1] || null)).catch(() => {});
   // Chat 6 (Desk #778): the way into Storefronts (no nav entry: the nine-entry cap).
   storefrontsDashboardCard().then((c) => outlet.insertBefore(c, outlet.children[1] || null)).catch(() => {});
+  // Chat 9 (Desk #778): the way into WhatsApp — send photos, broadcast (no nav entry: the nine-entry cap).
+  outlet.insertBefore(whatsappDashboardCard(), outlet.children[1] || null);
 
   // SR-06. A link rather than a nav entry: the wholesaler navigation is at the
   // nine-entry cap and this does not displace anything there. It sits on the
@@ -622,6 +625,8 @@ async function orderDetailView(outlet, orderId) {
 
     outlet.appendChild(share);
   }
+  // Chat 9 (Desk #778): tell the buyer on WhatsApp — one tap, in their language, with this order's link.
+  { const waSlot = document.createElement("div"); outlet.appendChild(waSlot); orderWhatsappCard(order).then((c) => waSlot.replaceWith(c)).catch(() => waSlot.remove()); }
 
   // ---- the header card ----------------------------------------------------
   const head = document.createElement("div");
@@ -1142,6 +1147,7 @@ async function productsPane(outlet) {
     openSellingSetup: (pid, model) => openSellingSetup(pid, model),
     reload: () => { outlet.innerHTML = ""; productsPane(outlet); },
   });
+  outlet.appendChild(waProductsLink());   // Chat 9 (Desk #778): pick products, send their photos on WhatsApp
   mountNewProductBar(outlet, {
     wid,
     locations: prodLocations,
