@@ -1098,8 +1098,27 @@ broke · ❌ not built
 | 768 | **Quick add, colour by colour** — one card per colour with its own photo, *Colour 1 / 2 / 3*, ↑ ↓ to reorder, ✕ to remove, and how many colours have a photo; each photo goes to its own colour only | `js/components/qp-colour-builder.js` `mountColourCards()`; `js/data/quick-product.js` `quickColourPhotos()`; `css/qp-colours.css` | `check_colour_order.mjs` 5a, 6c; walked in English and Arabic | ✅ |
 | 769 | **"How do you sell it?" when the product is made** — Any amount, By series (a number per size; one pack per colour), By colour pack, By size pack, Full series; the packs and the product's rule are made in the same step, and a series with no numbers is refused | `qp-colour-builder.js` `mountSellPick()`; `quick-product.js` `packsForSelling()` use, `checkQuickSelling()`, `applyQuickSelling()` | `check_colour_order.mjs` 5b–5h, 6d; the database accepted ratio / prepack / series on a rolled-back test product | ✅ |
 | 770 | **Arabic for the colour builder** — every new line in Arabic | `js/lib/colour-order-ar.js` | `check_colour_order.mjs` 7 | ✅ |
+| 771 | **Colours as see-through cut-outs on every tile** — home, category pages, search: under the photo, each colour is the item itself on a see-through background (up to 4, "+N"), like the Moow app Hadi filmed; a colour without a cut-out shows its photo small, one with neither keeps its dot | `js/lib/colour-order.js` `colourPicture()`, `hasCutouts()`; `js/views/store-app.js` `tile()` (inserted lines); `.sa-cuts` | `check_cutouts.mjs` 1, 5b; walked at 390px | ✅ |
+| 772 | **Colour picker as cut-outs on the product page** — no boxes, a line under the picked colour; a tap still opens the real photos big | `js/components/product-card.js` `decorateSwatch()` (inserted lines); `.pc-swatch-cut` | `check_cutouts.mjs` 5d | ✅ |
+| 773 | **"Packing unit" list on the product page** — header with ×N and the packing content once; one row per colour: number (×N under it), cut-out, COLOUR, price, − +; rows start at 0 | `js/components/sa-packing-units.js` `mountPackingUnits()`; `store-app.js` (inserted call) | `check_cutouts.mjs` 3a–3i, 3n | ✅ |
+| 774 | **One "Add to order" for the whole list** — "3 series · 18 pieces" as you pick; adds every picked row through the row's OWN Add-pack button (same prices, stock holds and cart path), then sets the rows back to 0 | `sa-packing-units.js`; product-card.js add handler unchanged | `check_cutouts.mjs` 3j–3m; walked: Olive ×2 + Navy ×1 landed in the cart | ✅ |
+| 775 | **Cut-outs in the pack pictures** — the pack row picture and the "How it's sold" table show each colour's cut-out | `colour-order.js` `packCutouts()`; `product-card.js`, `store-app.js` (inserted lines) | `check_cutouts.mjs` 1e–1f, 5c–5d | ✅ |
+| 776 | **Automatic cut-out in Quick add** — a colour photo on a plain background is cut out in the browser the moment it is picked and shown under the colour; a busy background is refused with a plain note, never a bad cut-out | `js/lib/auto-cutout.js` `makeCutout()`, `readBorder()`, `maskFrom()`; `js/components/qp-cutouts.js` `decorateCuts()` | `check_cutouts.mjs` 2 | ✅ |
+| 777 | **His own cut-out per colour, and saving them** — "Add your own cut-out" (PNG/WebP), ✕ to drop one; on Create every finished cut-out is uploaded as it is (never re-encoded) and written to that colour's variants as `cutoutUrl` | `qp-cutouts.js`; `js/data/cutouts.js` `saveColourCutout()`, `applyQuickCutouts()`; `quick-product.js` (inserted lines) | `check_cutouts.mjs` 4, 5e | ✅ |
+| 778 | **Garment cut-outs for a whole store from model photos** — `tools/make_cutouts.py`: clothing segmentation (top / bottom), biggest piece only, holes and hand-notches filled from the fabric, optional colour filters; the demo store's 43 colours made with it (`tools/cutouts-demo-square.json`) | `tools/make_cutouts.py`; `design/previews/square-storefront/img-cut/`; `supabase/seeds/demo_square_cutouts.sql` | `check_cutouts.mjs` 5f–5g | ⚠️ |
+| 779 | **Arabic for the cut-outs and the packing-unit list** | `js/lib/sa-packing-units-ar.js` | `check_cutouts.mjs` 6 | ✅ |
 
 
+
+## Reconciliation — 13 December 2026, 01:30 (Desk #778 follow-up: colours as see-through cut-outs on tiles, colour picker and packs; the product page's packs as one "Packing unit" list with a single Add to order — after Hadi's video of the Moow app)
+
+| | |
+|---|---|
+| Features listed | **779** |
+| Enforced and proven (✅) | **722** |
+| Present but unproven (⚠️) | **57** |
+| Not built (❌) | **0** |
+| **Features lost since the last count** | **0** |
 
 ## Reconciliation — 13 December 2026 (Desk #778 follow-up: each colour its own photo, in the wholesaler's order; Quick add colour by colour with "How do you sell it?")
 
