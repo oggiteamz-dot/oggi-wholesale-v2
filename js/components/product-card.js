@@ -19,6 +19,7 @@ import { sortSizes } from "../lib/size-order.js";
 import { packBreakdown } from "../lib/pack-breakdown.js";
 import { t } from "../lib/i18n.js";   // Chat 7 (Desk #778): new words on this card in English + Arabic
 import { openPhotoViewer } from "../lib/photo-viewer.js";   // Chat 7: "tap again and it opens big"
+import { orderColours, orderPacks, packPhotos } from "../lib/colour-order.js";   // 13 Dec 2026: colour order + a photo per pack
 /** Sum of this product's qty already in the cart, across every colour/
  * size -- the "aggregated across colorways" basis for both tiered pricing
  * and product-level MOQ (Batch 6).
@@ -71,6 +72,10 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
   // time you have scrolled past six of them the header is off screen and the
   // grouping has stopped meaning anything.
   highlighted = false }) {
+  // 13 Dec 2026 (Desk #778, Hadi: "this is the first colour, this is the second colour, this is the third"):
+  // colours and packs follow the wholesaler's own order, not the database's (js/lib/colour-order.js).
+  product = orderColours(product);
+  packs = orderPacks(product, packs);
   const el = document.createElement("div");
   el.className = "card product-card";
   // The billboard's button scrolls to a specific product, so a card has to be
@@ -371,6 +376,27 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
       const info = document.createElement("div");
       info.style.cssText = "flex:1;min-width:0;";
       row.appendChild(info);
+      // 13 Dec 2026 (Desk #778, Hadi: "The colours are written again, they're not shown. I want each colour ... as its
+      // own image."): every pack row carries its colour's photo — or, for a pack of several colours, a small mosaic of
+      // them — beside its name. A pack whose colours have no photo stays as it was.
+      row.classList.add("pc-pack-row");
+      row.dataset.packColour = pack.color || "";
+      const packPics = packPhotos(product, pack);
+      if (packPics.length) {
+        const head = document.createElement("div");
+        head.className = "pc-pack-head";
+        head.style.cssText = "display:flex;gap:10px;align-items:center;flex-basis:100%;min-width:0;";
+        const pic = document.createElement("button");
+        pic.type = "button";
+        pic.className = `pc-pack-pic${packPics.length > 1 ? " is-mosaic" : ""}`;
+        pic.setAttribute("aria-label", pack.color ? t("See {colour} big", { colour: pack.color }) : t("See the colours big"));
+        pic.style.cssText = `flex:none;width:64px;height:80px;border-radius:10px;overflow:hidden;padding:0;border:1px solid var(--border-subtle,#e5e5e5);background:#f4f2ee;display:grid;cursor:zoom-in;${packPics.length > 1 ? "grid-template-columns:1fr 1fr;gap:1px;" : ""}`;
+        pic.innerHTML = packPics.map((u) => `<img src="${esc(u)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;">`).join("");
+        pic.addEventListener("click", () => openPhotoViewer(packPics, { label: pack.color || pack.name || "" }));
+        row.insertBefore(head, info);
+        head.appendChild(pic);
+        head.appendChild(info);
+      }
 
       // ---- THE PACK ROW HAS TO WRAP.                        1 Sep 2026 ----
       // Measured on the live Loom & Ash catalogue, card 308px wide:
