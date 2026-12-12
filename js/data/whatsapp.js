@@ -244,7 +244,13 @@ const STATUS_TEXT = {
   shipped:   ["🚚 طلبك رقم {ref} من {store} في الطريق إليك.", "🚚 Your order {ref} from {store} is on its way."],
   delivered: ["📦 تم تسليم طلبك رقم {ref}. شكراً لتعاملك مع {store}!", "📦 Your order {ref} was delivered. Thank you for ordering from {store}!"],
   cancelled: ["❌ تم إلغاء طلبك رقم {ref} من {store}. للاستفسار راسلنا هنا.", "❌ Your order {ref} from {store} was cancelled. Reply here with any question."],
+  changed:   ["✏️ عدّلت طلبك رقم {ref} من {store}. طلبك الجديد يحلّ محله.", "✏️ You changed your order {ref} from {store}. Your new order replaces it."],
 };
+
+/** Chat 7's "Change this order" cancels the old order with this note — that is a change, not a cancellation. */
+export function buyerChangedOrder(status, fulfilNote) {
+  return status === "cancelled" && /Changed by the buyer on/.test(String(fulfilNote || ""));
+}
 
 /** The same words the automatic message uses (edge function integration-dispatch),
  *  for the one-tap "Tell the buyer on WhatsApp" when no Business number is connected. */
