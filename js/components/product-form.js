@@ -69,6 +69,8 @@ import { toast } from "./toast.js";
 import { openModal, closeModal } from "../lib/modal-stack.js";
 import { renderScanBar } from "./scan-bar.js";
 import { uniqueNameForHex } from "../lib/colour-names.js";
+import { createCutState, seedCuts, sortByColourRank, decorateColourRow, allCutsButton, applyPendingCuts } from "./pf-colour-cuts.js";   // 13 Dec 2026, Desk #823
+import { seedColourPhotos } from "./pf-colour-cuts.js";   // 13 Dec 2026, Desk #823: an edit keeps each colour's photos
 
 /** A small palette for products with no photos yet. The eyedropper is the
  *  real answer; this is the fallback, not the feature. */
@@ -157,6 +159,9 @@ export function renderProductForm({
   // `photoId`, and rewriting four call sites to gain nothing would be a
   // rewrite pretending to be a fix. syncPhotoIds() keeps the two honest.
   const colours = [];           // { id, name, hex, photoId|null, photoIds:[], sizes:[], cells:{size:{qty,sku,barcode}} }
+  // 13 Dec 2026, Desk #823: each colour's order arrows and see-through picture (js/components/pf-colour-cuts.js).
+  const cutState = createCutState();
+  const cutCtx = { colours, photos, state: cutState, productId: () => savedProductId, repaint: () => { paintColours(); paintGrid(); } };
 
   /** photoId is photoIds[0]. Called after any change to either. */
   function syncPhotoIds(c) {
@@ -765,6 +770,7 @@ export function renderProductForm({
       tools.appendChild(del);
 
       row.appendChild(tools);
+      decorateColourRow(row, c, idx, cutCtx);   // 13 Dec 2026, Desk #823: ↑ ↓ and the see-through picture
       coloursHost.appendChild(row);
     });
 
@@ -788,6 +794,7 @@ export function renderProductForm({
     addBtn.textContent = "+ Add colour";
     addBtn.addEventListener("click", () => addColour());
     add.appendChild(addBtn);
+    if (colours.length) add.appendChild(allCutsButton(cutCtx));   // 13 Dec 2026, Desk #823
 
     // The palette stays as a fallback for products with no photos.
     const pal = document.createElement("div");
@@ -1888,6 +1895,8 @@ export function renderProductForm({
     // making them find their way back to a card action to finish the job they
     // are visibly in the middle of.
     if (!savedProductId && result.productId) savedProductId = result.productId;
+    await applyPendingCuts(cutState, colours, savedProductId);   // 13 Dec 2026, Desk #823: cut-outs made before the product existed
+    paintColours();
     const model = el.querySelector(`#${ids.model}`)?.value || "open";
     if (savedProductId && (model === "ratio" || model === "prepack")) {
       paintSellingSetup();
@@ -1948,6 +1957,9 @@ export function renderProductForm({
       photos.push({ file: null, url, id: nid(), existing: true });
     });
 
+    // 13 Dec 2026, Desk #823: in the wholesaler's colour order — saving writes the form's order back as colorRank,
+    // so rebuilding in database order would have reshuffled the colours on every save.
+    initial.variants = sortByColourRank(initial.variants);
     // Rebuild colours and the grid from the variants.
     const byColour = new Map();
     (initial.variants || []).forEach((v) => {
@@ -1977,6 +1989,8 @@ export function renderProductForm({
     });
   }
 
+  seedCuts(cutState, colours, initial?.variants);   // 13 Dec 2026, Desk #823: the cut-outs it already has
+  seedColourPhotos(colours, photos, initial?.variants);   // 13 Dec 2026, Desk #823: each colour opens with its own photos
   paintPhotos();
   paintColours();
   paintSupplier();
