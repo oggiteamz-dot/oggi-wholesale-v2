@@ -170,6 +170,9 @@ self.addEventListener("fetch", (event) => {
   // non-GET) pass through untouched.
   if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
 
+  // The Estalon app (/estalon/) has its own service worker and must never be cached as this app's index.html.
+  if (url.pathname.startsWith("/estalon/")) return;
+
   // Navigations (loading index.html itself): network-first, so a
   // redeploy is picked up immediately on the next load if there's a
   // connection, with the cached shell as the offline fallback only.
