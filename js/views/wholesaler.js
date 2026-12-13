@@ -113,6 +113,7 @@ import { getWholesalerSummary, getTopProducts, getTopClients, getSalesSeries } f
 import { esc, money, pageHeader } from "../lib/utils.js";
 import { renderStoreAccessCard, decorateClientKinds, mountBulkFileUpload } from "./store-access.js";   // 142, Chat 2
 import { tiersCard, decorateClientTiers } from "../components/r164-tiers.js";   // 153 (Recording 164, Desk #826): Bronze → Diamond
+import { seeMyStoreCard } from "../components/r164-switch.js";   // Desk #828: one link — back end and the store as a buyer sees it
 import { myPlanDashboardCard } from "./plans.js";   // 150 (Chat 10)
 // ---------- Dashboard ----------
 
@@ -166,6 +167,7 @@ async function dashboard(outlet) {
   photosDashboardCard().then((c) => outlet.insertBefore(c, outlet.children[1] || null)).catch(() => {});
   // Chat 6 (Desk #778): the way into Storefronts (no nav entry: the nine-entry cap).
   storefrontsDashboardCard().then((c) => outlet.insertBefore(c, outlet.children[1] || null)).catch(() => {});
+  outlet.insertBefore(seeMyStoreCard({ wid }), outlet.children[1] || null);   // Desk #828: see my store as a buyer
   // 13 Dec 2026, Desk #823: the store app checklist — what is missing before the store looks its best.
   renderStoreChecklist({ compact: true }).then((c) => { if (c) outlet.insertBefore(c, outlet.children[1] || null); }).catch(() => {});
   // Chat 9 (Desk #778): the way into WhatsApp — send photos, broadcast (no nav entry: the nine-entry cap).

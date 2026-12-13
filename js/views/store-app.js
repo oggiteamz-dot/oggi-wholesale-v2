@@ -38,6 +38,7 @@ import { ensureR164Styles, arrangeHome, flagTiles, arrangeProductPage, autoCartP
 import { heroOf } from "../data/r164-hero.js";   // Desk #826: the main photo
 import { mountRepItemDiscount } from "../components/r164-tiers.js";   // Desk #826: the salesperson's discount on one item
 import { setClientOverride } from "../data/client-pricing.js";   // Desk #826
+import { mountBackChip } from "../components/r164-switch.js";   // Desk #828: back to the back end
 
 const CLASSIC_KEY = "v2:store-classic";
 
@@ -243,6 +244,7 @@ export async function mountStoreApp(outlet, ctx) {
   outlet.appendChild(root);
 
   // ------------------------------------------------------------ frame --
+  mountBackChip(root);   // Desk #828: a wholesaler looking at his own store gets a way back
   const top = document.createElement("header");
   top.className = "sa-top";
   const main = document.createElement("main");
