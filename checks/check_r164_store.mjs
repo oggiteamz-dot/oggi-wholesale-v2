@@ -196,5 +196,19 @@ console.log("\n7. tiers, seats, the salesperson's item discount (migration 153)"
   ok(/Members-only prices/.test(read("js/views/store-access.js")) && /members-only website/.test(read("js/views/store-access.js")), "7j the visibility switch in Hadi's words");
 }
 
+console.log("\n8. one link, both sides (Desk #828)");
+{
+  const S = await import("../js/components/r164-switch.js");
+  const root = document.createElement("div");
+  S.mountBackChip(root);
+  ok(!root.querySelector(".r164-back"), "8a no 'Back to my back end' chip for an ordinary buyer");
+  sessionStorage.setItem(S.PREVIEW_KEY, "demo-square");
+  S.mountBackChip(root);
+  ok(!!root.querySelector(".r164-back"), "8b the chip shows while the wholesaler looks at his own store");
+  sessionStorage.removeItem(S.PREVIEW_KEY);
+  ok(/sessionStorage\.getItem\("v2:store-preview"\)/.test(read("js/lib/dev-auth.js")) && /if \(l0 && l0\.role === "buyer"\) return l0;/.test(read("js/lib/dev-auth.js")), "8c a reload keeps him in the store until he taps back");
+  ok(/seeMyStoreCard\(\{ wid \}\)/.test(read("js/views/wholesaler.js")) && /mountBackChip\(root\)/.test(sa), "8d Dashboard card + chip are wired");
+}
+
 console.log(`\n${fail ? "✗ FAIL" : "✓ PASS"} — ${pass} assertions${fail ? `, ${fail} failed` : ""}.`);
 process.exit(fail ? 1 : 0);
