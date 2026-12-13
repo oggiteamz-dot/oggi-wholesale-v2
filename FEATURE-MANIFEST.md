@@ -1135,15 +1135,16 @@ broke · ❌ not built
 | 805 | **Seats on the plan** — owner + one salesperson included; extra salesperson $20/mo, extra owner $30/mo, staff seat (accountant / warehouse / stock manager) $15/mo placeholder; prices are rows; OGGI sets counts per store; the store sees its seats and the monthly total — a record, money collected by hand (25:42–26:28) | migration 153 (`v2_seat_prices`, `v2_wholesaler_seats`, `v2_seats`, `v2_set_seats`, `v2_save_seat_price`); `r164-tiers.js` `seatsCard()`, `ownerSeatsEditor()`; `plans.js`, `owner.js` (inserted lines) | `check_r164_store.mjs` 7d, 7g | ⚠️ |
 | 806 | **Salesperson's discount on one item** — ordering for a shop, the product page offers "Discount on this item" (% or amount per piece) within the owner's max; saved as that shop's negotiated price for each piece (`v2_set_client_override` re-checks the cap), so it reaches the invoice (00:56–02:01) | `r164-tiers.js` `mountRepItemDiscount()`; `store-app.js` (inserted line) | `check_r164_store.mjs` 7h–7i | ⚠️ |
 | 807 | **Members-only prices / members-only website** — the visibility switch in Hadi's words (21:45–22:06) | `store-access.js` (inserted lines) | `check_r164_store.mjs` 7j | ✅ |
+| 808 | **One link, both sides** — a wholesaler signs in once (#/login/wholesaler) and lands in his back end; "See my store as a buyer" on the Dashboard opens his store exactly as buyers see it (a demo store as its demo buyer); "← Back to my back end" on the store returns him; a reload stays where he is (this tab only); his own sign-in is never touched (Desk #828) | `js/components/r164-switch.js`; `dev-auth.js`, `wholesaler.js`, `store-app.js` (inserted lines) | `check_r164_store.mjs` 8a–8d | ✅ |
 
 
 
-## Reconciliation — 13 December 2026, evening (Desk #826: Recording 164 — product page order and big price, auto-cart on packs and the size sheet, home order with Best sellers / On sale, colour flags, main photo, 360° add-on; migration 153: customer tiers, seats, the salesperson's item discount)
+## Reconciliation — 13 December 2026, evening (Desk #826: Recording 164 — product page order and big price, auto-cart on packs and the size sheet, home order with Best sellers / On sale, colour flags, main photo, 360° add-on; migration 153: customer tiers, seats, the salesperson's item discount; Desk #828: one link for the back end and the store as a buyer)
 
 | | |
 |---|---|
-| Features listed | **807** |
-| Enforced and proven (✅) | **745** |
+| Features listed | **808** |
+| Enforced and proven (✅) | **746** |
 | Present but unproven (⚠️) | **62** |
 | Not built (❌) | **0** |
 | **Features lost since the last count** | **0** |
