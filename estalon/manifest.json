@@ -1,0 +1,16 @@
+{
+  "name": "Estalon",
+  "short_name": "Estalon",
+  "description": "Product photos in. Studio images out.",
+  "start_url": "/estalon/",
+  "scope": "/estalon/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "/estalon/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/estalon/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/estalon/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

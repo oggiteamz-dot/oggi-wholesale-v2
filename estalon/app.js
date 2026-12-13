@@ -1,0 +1,786 @@
+// Estalon — the wholesaler image app (Desk #832, Dec 2026)
+//
+// One job: Create new batch → add products → images are made automatically.
+// Every product goes into Estalon (Gemini plans it, Nano Banana 3 makes the images) THE MOMENT the
+// wholesaler taps "+" — it never waits for the batch. Photos start uploading the moment they are picked.
+// Everything not yet sent (photos and products) is kept on the phone (IndexedDB) and carries on by itself
+// when the app is opened again, so nothing is ever picked or typed twice.
+//
+// Backend (Supabase, schema wholesale_v2 — migration estalon_app_per_product):
+//   v2_estalon_add_item(batch_key, item, note)  one product → one Estalon item (the first one makes the Desk task)
+//   v2_estalon_close(batch_key)                  "Save & exit" (just a note on the Desk task)
+//   v2_estalon_batches(limit)                    this store's batches, products, made images, monthly cap
+// Photos: storage bucket v2-product-img, <wid>/_requests/<product key>/<photo id>.jpg (same as the wholesale app).
+// Lives inside the Wholesale v2 site, so a wholesaler signed in there is signed in here (same auth storage key).
+
+const SB_URL = "https://olaipgdckbgjediddloj.supabase.co";
+const SB_KEY = "sb_publishable_GnN_sh_xneseBc9dya4Vpg_eziJoPI5";
+const BUCKET = "v2-product-img";
+const MAX_PHOTOS = 14;          // Nano Banana Pro / 3 accepts up to 14 reference images per generation
+const MAX_EDGE = 2048;
+const QUALITY = 0.88;
+const PARALLEL_UPLOADS = 3;
+
+const sb = window.supabase.createClient(SB_URL, SB_KEY, {
+  db: { schema: "wholesale_v2" },
+  auth: { persistSession: true, autoRefreshToken: true, storageKey: "oggi-v2-auth" },
+});
+
+// ------------------------------------------------------------------ tiny helpers
+const $ = (sel, root = document) => root.querySelector(sel);
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k === "html") el.innerHTML = v;
+    else if (k === "style" && typeof v === "object") Object.assign(el.style, v);
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return el;
+}
+const uid = () => crypto.randomUUID();
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+let toastT;
+function toast(msg, ms = 2600) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastT);
+  toastT = setTimeout(() => t.classList.remove("show"), ms);
+}
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+const I = {
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>',
+  out: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>',
+  hero: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.2"/><path d="M8.5 21l1-7-2-1 1.5-5h6l1.5 5-2 1 1 7"/></svg>',
+  colours: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="8" cy="9" r="4.5"/><circle cx="16" cy="9" r="4.5"/><circle cx="12" cy="15.5" r="4.5"/></svg>',
+  closeup: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5M8 10.5h5M10.5 8v5"/></svg>',
+  creative: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3l2.2 5.6L20 9.5l-4.5 3.8L17 19l-5-3.2L7 19l1.5-5.7L4 9.5l5.8-.9z"/></svg>',
+  colour: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3" y="5" width="5" height="14" rx="1.5"/><rect x="9.5" y="5" width="5" height="14" rx="1.5"/><rect x="16" y="5" width="5" height="14" rx="1.5"/></svg>',
+};
+const KINDS = [
+  { id: "hero", name: "Hero", desc: "Full body or mid shot, on a model" },
+  { id: "colours", name: "Multicolour", desc: "Every colour together in one image" },
+  { id: "closeup", name: "Close-ups", desc: "The details: fabric, print, labels" },
+  { id: "creative", name: "Creative", desc: "A bold, eye-catching shot for ads" },
+  { id: "colour", name: "Each colour", desc: "One image for every colour" },
+];
+const KIND_LABEL = { hero: "Hero", colours: "Multicolour", closeup: "Close-up", creative: "Creative", colour: "Colour", main: "Main", worn: "Worn" };
+const DEFAULT_KINDS = ["hero", "colours", "closeup"];
+const SWATCH = {
+  black: "#111", white: "#fff", grey: "#9a9a9a", gray: "#9a9a9a", navy: "#1f2a44", blue: "#2f6fdf", "light blue": "#9ec5ef", "sky blue": "#9ec5ef",
+  beige: "#d9c7a7", cream: "#f2e9d8", brown: "#6b4a2e", camel: "#b88a55", khaki: "#b5a56f", olive: "#6b6b2e", green: "#2e8b57",
+  red: "#cc2b2b", burgundy: "#7a1f2b", maroon: "#6d1a24", pink: "#f2a7c3", purple: "#7a4fb3", yellow: "#f2cf3d", orange: "#f08a24",
+  mint: "#a8e3cf", "off white": "#f4f1ea", charcoal: "#3b3b3f", denim: "#4a6a8f", mustard: "#d4a017", teal: "#1f8a8a",
+};
+const COLOUR_SUGGEST = ["Black", "White", "Navy", "Grey", "Beige", "Brown", "Olive", "Blue", "Red", "Pink"];
+const SIZES_ADULT = ["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "One size"];
+const SIZES_KIDS = ["2Y", "4Y", "6Y", "8Y", "10Y", "12Y", "14Y", "16Y"];
+
+// ------------------------------------------------------------------ IndexedDB: drafts + photos survive closing the app
+const idb = (() => {
+  let dbp;
+  const open = () => dbp ??= new Promise((ok, no) => {
+    const r = indexedDB.open("estalon-app", 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore("kv"); r.result.createObjectStore("blobs"); };
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => no(r.error);
+  });
+  const tx = async (store, mode, fn) => {
+    const db = await open();
+    return new Promise((ok, no) => {
+      const t = db.transaction(store, mode);
+      const req = fn(t.objectStore(store));
+      t.oncomplete = () => ok(req?.result);
+      t.onerror = () => no(t.error);
+    });
+  };
+  return {
+    get: (s, k) => tx(s, "readonly", (o) => o.get(k)),
+    set: (s, k, v) => tx(s, "readwrite", (o) => o.put(v, k)),
+    del: (s, k) => tx(s, "readwrite", (o) => o.delete(k)),
+  };
+})();
+
+// ------------------------------------------------------------------ state
+const S = {
+  user: null, wid: null, store: "", cap: null,
+  batches: [],            // from the server
+  drafts: [],             // local batches with anything not yet sent; drafts[0] may be the open one
+  blobUrls: new Map(),    // photo id -> object URL
+  loaded: false,
+};
+const draftKey = () => `drafts:${S.user?.id}`;
+let saveT;
+function saveDrafts(now = false) {
+  clearTimeout(saveT);
+  const run = () => idb.set("kv", draftKey(), JSON.parse(JSON.stringify(S.drafts))).catch(() => {});
+  if (now) return run();
+  saveT = setTimeout(run, 250);
+}
+const openDraft = () => S.drafts.find((d) => !d.closed) || null;
+const activeProduct = (d) => d?.products.find((p) => p.phase === "editing") || null;
+
+function newProduct(prev) {
+  return {
+    key: uid(), code: "", colours: [], sizes: prev ? [...prev.sizes] : [], gender: prev?.gender || "",
+    note: "", styles: prev ? [...prev.styles] : [...DEFAULT_KINDS], photos: [], phase: "editing", error: "", sent: null,
+  };
+}
+function newDraft() {
+  const d = { key: uid(), startedAt: Date.now(), closed: false, products: [newProduct()] };
+  S.drafts.unshift(d);
+  saveDrafts();
+  return d;
+}
+function imageCount(p) {
+  return p.styles.reduce((n, s) => n + (s === "colour" ? Math.max(p.colours.length, 1) : 1), 0);
+}
+
+// ------------------------------------------------------------------ photos: shrink, keep, upload (with progress)
+async function shrink(file) {
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const k = Math.min(1, MAX_EDGE / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k);
+    c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const b = await new Promise((ok) => c.toBlob(ok, "image/jpeg", QUALITY));
+    return b || file;
+  } catch { return file; }
+}
+function blobUrl(id, blob) {
+  if (S.blobUrls.has(id)) return S.blobUrls.get(id);
+  if (!blob) return null;
+  const u = URL.createObjectURL(blob);
+  S.blobUrls.set(id, u);
+  return u;
+}
+async function addPhotos(p, files) {
+  const room = MAX_PHOTOS - p.photos.length;
+  const list = [...files].filter((f) => /^image\//.test(f.type) || /\.(heic|heif|jpe?g|png|webp)$/i.test(f.name)).slice(0, room);
+  if (files.length > room) toast(`Up to ${MAX_PHOTOS} photos per product — the first ${room} were added.`);
+  for (const f of list) {
+    const ph = { id: uid(), path: null, state: "preparing", progress: 0, err: "" };
+    p.photos.push(ph);
+    renderPhotos();
+    const blob = await shrink(f);
+    ph.mime = blob.type || f.type || "image/jpeg";
+    await idb.set("blobs", ph.id, blob).catch(() => {});
+    blobUrl(ph.id, blob);
+    ph.state = "queued";
+    renderPhotos();
+    saveDrafts();
+    pump();
+  }
+}
+function uploadOne(ph, productKey) {
+  return new Promise(async (ok, no) => {
+    const { data } = await sb.auth.getSession();
+    const token = data?.session?.access_token;
+    if (!token) return no(new Error("signed_out"));
+    const blob = await idb.get("blobs", ph.id);
+    if (!blob) return no(new Error("photo_missing"));
+    const ext = /png/.test(ph.mime) ? "png" : /webp/.test(ph.mime) ? "webp" : /hei[cf]/.test(ph.mime) ? "heic" : "jpg";
+    const path = `${S.wid}/_requests/${productKey}/${ph.id}.${ext}`;
+    const x = new XMLHttpRequest();
+    x.open("POST", `${SB_URL}/storage/v1/object/${BUCKET}/${path}`);
+    x.setRequestHeader("Authorization", `Bearer ${token}`);
+    x.setRequestHeader("apikey", SB_KEY);
+    x.setRequestHeader("x-upsert", "true");
+    x.setRequestHeader("Content-Type", ph.mime || "image/jpeg");
+    x.upload.onprogress = (e) => { if (e.lengthComputable) { ph.progress = e.loaded / e.total; paintRing(ph); } };
+    x.onload = () => (x.status >= 200 && x.status < 300) ? ok(path) : no(new Error(`upload ${x.status}: ${x.responseText.slice(0, 120)}`));
+    x.onerror = () => no(new Error("network"));
+    x.ontimeout = () => no(new Error("timeout"));
+    x.timeout = 120000;
+    x.send(blob);
+  });
+}
+
+// ------------------------------------------------------------------ the engine: uploads, then sends products in order
+let running = 0, sending = false;
+function pump() {
+  if (!S.wid) return;
+  for (const d of S.drafts) for (const p of d.products) {
+    if (p.phase === "sent") continue;
+    for (const ph of p.photos) {
+      if (running >= PARALLEL_UPLOADS) break;
+      if (ph.state !== "queued") continue;
+      ph.state = "uploading"; ph.progress = 0; running++;
+      renderPhotos(); renderDockInfo();
+      uploadOne(ph, p.key).then((path) => {
+        ph.path = path; ph.state = "done"; ph.progress = 1;
+      }).catch((e) => {
+        ph.tries = (ph.tries || 0) + 1;
+        if (String(e.message).includes("photo_missing")) { ph.state = "error"; ph.err = "Photo lost — add it again"; }
+        else if (ph.tries < 6) { ph.state = "queued"; setTimeout(pump, 1500 * ph.tries); }
+        else { ph.state = "error"; ph.err = "Tap to retry"; }
+      }).finally(() => {
+        running--; saveDrafts(); renderPhotos(); renderDockInfo(); renderSent(); pump(); send();
+      });
+    }
+  }
+  send();
+}
+async function send() {
+  if (sending || !S.wid) return;
+  sending = true;
+  try {
+    for (const d of [...S.drafts].reverse()) {           // oldest batch first
+      for (const p of d.products) {
+        if (p.phase !== "queued") continue;
+        const live = p.photos.filter((x) => x.state !== "error");
+        if (!live.length) { p.phase = "error"; p.error = "No photo uploaded — open the batch and add one."; continue; }
+        if (live.some((x) => x.state !== "done")) continue;             // still uploading: comes back here when they land
+        p.phase = "sending"; renderSent();
+        const item = { key: p.key, code: p.code.trim(), colours: p.colours, sizes: p.sizes, gender: p.gender, note: p.note.trim(),
+          styles: p.styles, photos: live.map((x) => x.path) };
+        const { data, error } = await sb.rpc("v2_estalon_add_item", { p_batch_key: d.key, p_item: item, p_note: "" });
+        if (error) {
+          const m = String(error.message || error);
+          if (/fetch|network|Failed|timeout/i.test(m)) { p.phase = "queued"; setTimeout(send, 4000); }
+          else { p.phase = "error"; p.error = friendly(m); }
+        } else {
+          p.phase = "sent"; p.sent = data;
+          if (data?.waiting > 0) toast(`${item.code} is waiting — your monthly limit is reached.`);
+          else toast(`${item.code} sent — Estalon is making the images`);
+          refresh();
+        }
+        saveDrafts(); renderSent(); renderDockInfo();
+      }
+      // a closed batch with nothing left to send: tell the Desk, forget it locally
+      if (d.closed && d.products.every((p) => p.phase === "sent" || p.phase === "error")) {
+        if (d.products.some((p) => p.phase === "sent")) await sb.rpc("v2_estalon_close", { p_batch_key: d.key }).catch(() => {});
+        for (const p of d.products) for (const ph of p.photos) idb.del("blobs", ph.id).catch(() => {});
+        S.drafts = S.drafts.filter((x) => x !== d);
+        saveDrafts();
+      }
+    }
+  } finally { sending = false; }
+}
+function friendly(m) {
+  if (/no_code/.test(m)) return "Add the item code.";
+  if (/no_photos/.test(m)) return "Add at least one photo.";
+  if (/bad_photo_path/.test(m)) return "A photo didn't upload properly — remove it and add it again.";
+  if (/plan_no_desk/.test(m)) return "Your plan doesn't include Estalon images yet — contact OGGI.";
+  if (/too_many_requests_today/.test(m)) return "That's the most batches for today. Add more products to today's batch instead.";
+  if (/not_signed_in/.test(m)) return "Sign in again.";
+  return "Couldn't send — " + m.slice(0, 80);
+}
+
+// ------------------------------------------------------------------ server data
+let pollT;
+async function refresh() {
+  const { data, error } = await sb.rpc("v2_estalon_batches", { p_limit: 40 });
+  if (error) {
+    if (/not_signed_in/.test(error.message)) { S.notWholesaler = true; route(); }
+    return;
+  }
+  S.wid = data.wid; S.store = data.store || ""; S.cap = data.cap; S.batches = data.batches || [];
+  S.loaded = true;
+  if (location.hash.startsWith("#/b/")) renderDetail(); else if (!location.hash.startsWith("#/batch")) renderHome(); else renderSent();
+  pump();
+  clearTimeout(pollT);
+  const busy = S.batches.some((b) => (b.items || []).some((i) => ["queued", "photos", "planning"].includes(i.status) || i.making > 0));
+  pollT = setTimeout(() => { if (!document.hidden) refresh(); else pollT = null; }, busy ? 5000 : 20000);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S.user) refresh(); });
+const serverItem = (key) => {
+  for (const b of S.batches) for (const i of b.items || []) if (i.key === key) return i;
+  return null;
+};
+function itemState(i) {
+  const made = (i.images || []).length, planned = Math.max(i.planned || 0, made);
+  if (i.status === "held") return { cls: "wait", text: "Waiting — monthly limit reached", p: 0 };
+  if (i.status === "failed" && !made) return { cls: "bad", text: "Our team will finish this one", p: 0 };
+  if (["queued", "photos"].includes(i.status)) return { cls: "go", text: "Reading the photos", p: .08 };
+  if (i.status === "planning") return { cls: "go", text: "Planning the shots", p: .18 };
+  if (i.making > 0) return { cls: "go", text: `Making images · ${made} of ${planned}`, p: .2 + .8 * (made / Math.max(planned, 1)) };
+  if (made) return { cls: "ok", text: `${made} image${made === 1 ? "" : "s"} ready`, p: 1 };
+  return { cls: "go", text: "Starting", p: .05 };
+}
+function batchState(b) {
+  const items = b.items || [];
+  if (!items.length) return { cls: "making", text: "Starting" };
+  if (items.some((i) => i.status === "held")) return { cls: "wait", text: "Waiting" };
+  if (items.some((i) => ["queued", "photos", "planning"].includes(i.status) || i.making > 0)) return { cls: "making", text: "Making" };
+  if (items.some((i) => i.status === "failed" && !(i.images || []).length)) return { cls: "bad", text: "Needs a look" };
+  return { cls: "ready", text: "Ready" };
+}
+
+// ------------------------------------------------------------------ views
+function route() {
+  const hash = location.hash || "#/";
+  if (!S.user) return renderSignIn();
+  if (S.notWholesaler) return renderNotWholesaler();
+  if (hash.startsWith("#/batch")) return renderBatch();
+  if (hash.startsWith("#/b/")) return renderDetail();
+  return renderHome();
+}
+window.addEventListener("hashchange", route);
+
+function mount(...nodes) { const app = $("#app"); app.replaceChildren(...nodes); window.scrollTo(0, 0); }
+
+// ---- sign in
+function renderSignIn(msg = "") {
+  const email = h("input", { class: "field", type: "email", placeholder: "Email", autocomplete: "username", required: true, inputmode: "email" });
+  const pass = h("input", { class: "field", type: "password", placeholder: "Password", autocomplete: "current-password", required: true });
+  const err = h("div", { class: "err-line" }, msg);
+  const btn = h("button", { class: "btn primary wide", type: "submit" }, "Sign in");
+  const form = h("form", { onsubmit: async (e) => {
+    e.preventDefault();
+    btn.disabled = true; btn.replaceChildren(h("span", { class: "spin" }));
+    const { error } = await sb.auth.signInWithPassword({ email: email.value.trim(), password: pass.value });
+    btn.disabled = false; btn.textContent = "Sign in";
+    if (error) err.textContent = /invalid/i.test(error.message) ? "Wrong email or password." : error.message;
+  } }, email, pass, err, btn);
+  mount(h("div", { class: "signin" },
+    h("div", { class: "logo" }),
+    h("div", { class: "t-display" }, "Estalon"),
+    h("div", { class: "t-body", style: { color: "var(--muted)", marginTop: "6px" } }, "Product photos in. Studio images out."),
+    form,
+    h("div", { class: "t-small", style: { marginTop: "18px", textAlign: "center" } }, "Use the same account as your OGGI wholesale store."),
+  ));
+}
+function renderNotWholesaler() {
+  mount(h("div", { class: "signin" },
+    h("div", { class: "logo" }),
+    h("div", { class: "t-title" }, "This account can't make images"),
+    h("div", { class: "t-body", style: { color: "var(--muted)", margin: "8px 0 24px" } }, "Estalon is for wholesaler accounts. Sign in with your store's owner account."),
+    h("button", { class: "btn ghost wide", onclick: async () => { await sb.auth.signOut(); S.notWholesaler = false; } }, "Sign out"),
+  ));
+}
+
+// ---- home
+function renderHome() {
+  if (location.hash && location.hash !== "#/" && location.hash !== "#") return;
+  const d = openDraft();
+  const hasWork = d && d.products.some((p) => p.phase !== "editing" || p.photos.length || p.code);
+  const cap = S.cap;
+  const capLine = cap ? (() => {
+    const c = Number(cap.cap || 0), u = Number(cap.used || 0);
+    if (!c) return h("div", { class: "cap-line" }, h("span", { class: "pill wait" }, "Monthly limit not set"),
+      h("span", { class: "t-small" }, "Products wait until OGGI sets your limit."));
+    return h("div", { class: "cap-line" },
+      h("span", { class: "t-small", style: { color: "var(--ink-2)", fontWeight: 600 } }, `${Math.max(c - u, 0)} items left`),
+      h("div", { class: "meter" }, h("b", { style: { width: `${Math.min(100, 100 * u / c)}%` } })),
+      h("span", { class: "t-small" }, `${u} / ${c} · ${cap.month || ""}`));
+  })() : h("div", { style: { height: "22px" } });
+
+  const list = h("div");
+  if (!S.loaded) list.append(h("div", { class: "empty" }, h("span", { class: "spin", style: { margin: "0 auto" } })));
+  else if (!S.batches.length) list.append(h("div", { class: "empty t-body" }, "Your batches will show up here."));
+  S.batches.forEach((b, i) => {
+    const items = b.items || [];
+    const imgs = items.flatMap((x) => (x.images || []).map((m) => m.url)).filter(Boolean);
+    const tiles = (imgs.length ? imgs : items.map((x) => x.photo).filter(Boolean)).slice(0, 4);
+    const st = batchState(b);
+    const nImg = items.reduce((n, x) => n + (x.images || []).length, 0);
+    const when = new Date(b.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+    list.append(h("button", { class: "batch-card", style: { animationDelay: `${Math.min(i, 6) * 40}ms` }, onclick: () => location.hash = `#/b/${b.id}` },
+      h("div", { class: "mosaic" }, [0, 1, 2, 3].map((k) => h("div", { style: tiles[k] ? { backgroundImage: `url("${tiles[k]}")` } : {} }))),
+      h("div", { class: "meta" },
+        h("div", { class: "grow" },
+          h("div", { class: "t-head" }, `${items.length} product${items.length === 1 ? "" : "s"} · ${nImg} image${nImg === 1 ? "" : "s"}`),
+          h("div", { class: "t-small" }, `${when} · ${items.slice(0, 3).map((x) => x.code).join(", ")}${items.length > 3 ? "…" : ""}`)),
+        h("span", { class: `pill ${st.cls}` }, st.text))));
+  });
+
+  const pending = S.drafts.filter((x) => x.closed).flatMap((x) => x.products).filter((p) => p.phase !== "sent" && p.phase !== "error").length;
+  mount(
+    h("div", { class: "bar" },
+      h("div", { class: "wordmark grow" }, h("i"), "Estalon"),
+      h("span", { class: "t-small", style: { maxWidth: "45%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, S.store),
+      h("button", { class: "icon-btn", "aria-label": "Sign out", html: I.out, onclick: signOutSheet })),
+    h("div", { class: "page" },
+      hasWork ? h("button", { class: "resume", onclick: () => location.hash = "#/batch" },
+        h("span", { class: "dot" }),
+        h("div", { class: "grow" }, h("div", { class: "t-head" }, "Continue your batch"),
+          h("div", { class: "t-small" }, `${d.products.filter((p) => p.phase !== "editing").length} product(s) added so far`)),
+        h("span", { html: I.back, style: { transform: "rotate(180deg)", width: "20px", display: "grid" } })) : null,
+      h("button", { class: "hero-create", onclick: createBatch },
+        h("span", { class: "blob b1" }), h("span", { class: "blob b2" }),
+        h("div", { class: "plus", html: I.plus }),
+        h("div", { class: "t-title" }, "Create new batch"),
+        h("div", { class: "sub" }, "Add your products — the images start right away")),
+      capLine,
+      pending ? h("div", { class: "upbar" }, h("span", { class: "spin" }), `Sending ${pending} product${pending === 1 ? "" : "s"} in the background…`) : null,
+      h("div", { class: "section-h" }, h("div", { class: "t-label" }, "Your batches")),
+      list));
+}
+function createBatch() {
+  const d = openDraft();
+  if (d && !d.products.some((p) => p.phase !== "editing" || p.photos.length || p.code)) { location.hash = "#/batch"; return; }
+  if (d) closeDraft(d);
+  newDraft();
+  location.hash = "#/batch";
+}
+function closeDraft(d) {
+  const a = activeProduct(d);
+  if (a && !a.photos.length && !a.code.trim()) d.products = d.products.filter((p) => p !== a);
+  d.closed = true;
+  if (!d.products.length) S.drafts = S.drafts.filter((x) => x !== d);
+  saveDrafts(true);
+  send();
+}
+function signOutSheet() {
+  sheet("Sign out?", "Products that are still sending will continue the next time you sign in.", [
+    ["Sign out", "primary", async () => { await sb.auth.signOut(); }],
+    ["Cancel", "ghost", null],
+  ]);
+}
+function sheet(title, body, buttons) {
+  const scrim = h("div", { class: "scrim", onclick: (e) => { if (e.target === scrim) scrim.remove(); } },
+    h("div", { class: "sheet", role: "dialog" },
+      h("div", { class: "grab" }),
+      h("div", { class: "t-title" }, title),
+      body ? h("div", { class: "t-body", style: { color: "var(--ink-2)", marginTop: "6px" } }, body) : null,
+      h("div", { class: "btns" }, buttons.map(([label, kind, fn]) =>
+        h("button", { class: `btn wide ${kind}`, onclick: () => { scrim.remove(); fn?.(); } }, label)))));
+  document.body.append(scrim);
+}
+
+// ---- the batch (the main screen)
+let formEl = null, formProduct = null;
+function renderBatch() {
+  let d = openDraft();
+  if (!d) d = newDraft();
+  if (!activeProduct(d)) d.products.push(newProduct(d.products[d.products.length - 1]));
+  formProduct = activeProduct(d);
+  const n = d.products.indexOf(formProduct) + 1;
+  mount(
+    h("div", { class: "bar lined" },
+      h("button", { class: "icon-btn", "aria-label": "Save and exit", html: I.back, onclick: exitBatch }),
+      h("div", { class: "grow" }, h("div", { class: "t-head" }, "New batch"),
+        h("div", { class: "t-small", id: "batchSub" }, "")),
+    ),
+    h("div", { class: "page" },
+      h("div", { id: "sentList" }),
+      formEl = buildForm(formProduct, n),
+      h("div", { class: "next-wrap" },
+        h("button", { class: "next-plus", "aria-label": `Add product ${n + 1}`, html: I.plus, onclick: nextProduct }),
+        h("div", { class: "t-small", id: "nextLbl" }, `Send product ${n} and add product ${n + 1}`))),
+    h("div", { class: "dock" }, h("div", { class: "inner" },
+      h("div", { class: "upbar", id: "dockInfo" }),
+      h("button", { class: "btn ghost wide", onclick: exitBatch }, "Save & exit"))),
+  );
+  renderSent(); renderDockInfo();
+}
+function renderDockInfo() {
+  const el = $("#dockInfo");
+  const sub = $("#batchSub");
+  const d = openDraft();
+  const all = S.drafts.flatMap((x) => x.products);
+  const up = all.flatMap((p) => p.photos).filter((x) => ["uploading", "queued", "preparing"].includes(x.state)).length;
+  const waiting = all.filter((p) => p.phase === "queued" || p.phase === "sending").length;
+  if (el) {
+    el.replaceChildren();
+    if (up || waiting) el.append(h("span", { class: "spin" }),
+      up ? `Uploading ${up} photo${up === 1 ? "" : "s"}` : "", up && waiting ? " · " : "",
+      waiting ? `${waiting} product${waiting === 1 ? "" : "s"} waiting to send` : "");
+  }
+  if (sub && d) {
+    const sent = d.products.filter((p) => p.phase === "sent").length;
+    sub.textContent = sent ? `${sent} sent to Estalon` : "Each product starts when you tap +";
+  }
+}
+function renderSent() {
+  const box = $("#sentList");
+  if (!box) return;
+  const d = openDraft();
+  if (!d) return;
+  box.replaceChildren(...d.products.filter((p) => p.phase !== "editing").map((p, i) => {
+    const si = serverItem(p.key);
+    let st;
+    if (p.phase === "error") st = { cls: "bad", text: p.error || "Couldn't send" };
+    else if (p.phase === "queued") {
+      const left = p.photos.filter((x) => x.state !== "done" && x.state !== "error").length;
+      st = { cls: "go", text: left ? `Uploading photos · ${p.photos.length - left} of ${p.photos.length}` : "Sending…", p: .03 };
+    } else if (p.phase === "sending") st = { cls: "go", text: "Sending…", p: .05 };
+    else if (si) st = itemState(si);
+    else st = { cls: "go", text: "Sent — starting", p: .06 };
+    const thumbPh = p.photos.find((x) => S.blobUrls.has(x.id));
+    const th = si?.photo || (thumbPh && S.blobUrls.get(thumbPh.id));
+    const imgs = (si?.images || []).map((m) => m.url).filter(Boolean);
+    return h("div", { class: "sent", onclick: p.phase === "error" ? () => reopen(p) : null },
+      h("div", { class: `th ${st.cls === "go" ? "shine" : ""}`, style: th ? { backgroundImage: `url("${th}")` } : {} }),
+      h("div", { class: "grow" },
+        h("div", { class: "code" }, `${d.products.indexOf(p) + 1}. ${p.code}`),
+        h("div", { class: "st" }, h("span", { class: `dot-s ${st.cls}` }), st.text),
+        st.cls === "go" ? h("div", { class: "bar-p" }, h("b", { style: { width: `${Math.round((st.p || 0) * 100)}%` } })) : null,
+        imgs.length ? h("div", { class: "imgs" }, imgs.map((u, k) => h("img", { src: u, alt: "", loading: "lazy", onclick: (e) => { e.stopPropagation(); viewer(imgs.map((x) => ({ url: x })), k); } }))) : null));
+  }));
+}
+function reopen(p) {
+  sheet(`${p.code || "This product"} wasn't sent`, p.error, [
+    ["Try again", "primary", () => { p.phase = "queued"; p.error = ""; p.photos.forEach((x) => { if (x.state === "error") { x.state = "queued"; x.tries = 0; } }); saveDrafts(); renderSent(); pump(); }],
+    ["Remove it", "ghost", () => { const d = openDraft(); d.products = d.products.filter((x) => x !== p); saveDrafts(); renderSent(); }],
+  ]);
+}
+
+function buildForm(p, n) {
+  const card = h("div", { class: "prod" });
+  const err = h("div", { class: "err-line", id: "formErr" });
+  const code = h("input", { class: "field code-field", placeholder: "e.g. TR-2041", value: p.code, autocapitalize: "characters", autocomplete: "off", spellcheck: "false",
+    oninput: (e) => { p.code = e.target.value; code.classList.remove("bad"); saveDrafts(); } });
+  const note = h("textarea", { class: "field", placeholder: "What is it made of? e.g. 100% cotton, fleece inside, metal zip. Anything else we should know.",
+    oninput: (e) => { p.note = e.target.value; saveDrafts(); } });
+  note.value = p.note;
+  const colourIn = h("input", { class: "field", placeholder: "Type a colour", enterkeyhint: "done",
+    onkeydown: (e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addColour(colourIn.value); colourIn.value = ""; } } });
+  const sizeIn = h("input", { class: "field", placeholder: "Other size (e.g. 38, 40)", enterkeyhint: "done",
+    onkeydown: (e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addSize(sizeIn.value); sizeIn.value = ""; } } });
+  function addColour(v) {
+    v.split(",").map((x) => x.trim()).filter(Boolean).forEach((x) => {
+      const nice = x.replace(/\b\w/g, (c) => c.toUpperCase());
+      if (!p.colours.some((c) => c.toLowerCase() === nice.toLowerCase())) p.colours.push(nice);
+    });
+    saveDrafts(); renderColours(); renderKinds();
+  }
+  function addSize(v) {
+    v.split(",").map((x) => x.trim().toUpperCase()).filter(Boolean).forEach((x) => { if (!p.sizes.includes(x)) p.sizes.push(x); });
+    saveDrafts(); renderSizes();
+  }
+  card.append(
+    h("div", { class: "prod-h" }, h("div", { class: "num" }, h("b", {}, n), h("span", { class: "t-head" }, `Product ${n}`)),
+      h("span", { class: "t-small", id: "imgTotalTop" })),
+    h("div", { class: "block" }, h("div", { class: "t-label" }, "Photos", h("span", { id: "phCount" })), h("div", { class: "photos", id: "phGrid" })),
+    h("div", { class: "block" }, h("div", { class: "t-label" }, "Code"), code),
+    h("div", { class: "block" }, h("div", { class: "t-label" }, "For"), h("div", { class: "seg", id: "seg" })),
+    h("div", { class: "block" }, h("div", { class: "t-label" }, "Colours"), h("div", { class: "chips", id: "colChips" }),
+      h("div", { class: "chip-input" }, colourIn, h("button", { class: "btn ghost", type: "button", onclick: () => { addColour(colourIn.value); colourIn.value = ""; } }, "Add")),
+      h("div", { class: "chips suggest", id: "colSuggest" })),
+    h("div", { class: "block" }, h("div", { class: "t-label" }, "Sizes"), h("div", { class: "chips", id: "sizeChips" }),
+      h("div", { class: "chip-input" }, sizeIn, h("button", { class: "btn ghost", type: "button", onclick: () => { addSize(sizeIn.value); sizeIn.value = ""; } }, "Add"))),
+    h("div", { class: "block" }, h("div", { class: "t-label" }, "Additional info"), note),
+    h("div", { class: "block" }, h("div", { class: "t-label" }, "What should we make?"), h("div", { class: "kinds", id: "kinds" }),
+      h("div", { class: "total", id: "imgTotal" }), err),
+  );
+  // these need the card in the page to find their boxes
+  queueMicrotask(() => { renderPhotos(); renderSeg(); renderColours(); renderSizes(); renderKinds(); });
+  card._code = code;
+  return card;
+}
+function paintRing(ph) {
+  const el = document.querySelector(`[data-ph="${ph.id}"] .fg`);
+  if (el) el.style.strokeDashoffset = String(75.4 * (1 - Math.max(.04, ph.progress || 0)));
+}
+function renderPhotos() {
+  const p = formProduct, grid = $("#phGrid");
+  if (!grid || !p) return;
+  const tiles = p.photos.map((ph, i) => {
+    const url = S.blobUrls.get(ph.id);
+    return h("div", { class: "ph", "data-ph": ph.id },
+      url ? h("img", { src: url, alt: "" }) : null,
+      i === 0 ? h("span", { class: "main" }, "Main") : null,
+      ph.state === "uploading" || ph.state === "queued" || ph.state === "preparing" ? h("div", { class: "veil", html:
+        `<svg class="ring" viewBox="0 0 30 30"><circle class="bg" cx="15" cy="15" r="12"/><circle class="fg" cx="15" cy="15" r="12" stroke-dasharray="75.4" stroke-dashoffset="${75.4 * (1 - Math.max(.04, ph.progress || 0))}"/></svg>` }) : null,
+      ph.state === "error" ? h("button", { class: "veil err", onclick: () => { ph.state = "queued"; ph.tries = 0; ph.err = ""; renderPhotos(); pump(); } }, ph.err || "Retry") : null,
+      ph.state === "done" ? h("span", { class: "done", html: I.check }) : null,
+      h("button", { class: "x", "aria-label": "Remove photo", html: I.x, onclick: () => {
+        p.photos = p.photos.filter((x) => x !== ph);
+        idb.del("blobs", ph.id).catch(() => {});
+        saveDrafts(); renderPhotos();
+      } }));
+  });
+  if (p.photos.length < MAX_PHOTOS) {
+    const inp = h("input", { type: "file", accept: "image/*", multiple: true, "aria-label": "Add photos",
+      onchange: (e) => { addPhotos(p, e.target.files); e.target.value = ""; } });
+    tiles.push(h("label", { class: "ph-add" }, h("div", {}, h("div", { html: I.camera }), p.photos.length ? "Add more" : "Add photos"), inp));
+  }
+  grid.replaceChildren(...tiles);
+  const c = $("#phCount");
+  if (c) c.textContent = `${p.photos.length} / ${MAX_PHOTOS}`;
+}
+function renderSeg() {
+  const p = formProduct, box = $("#seg");
+  if (!box) return;
+  box.replaceChildren(...[["men", "Men"], ["women", "Women"], ["kids", "Kids"]].map(([id, label]) =>
+    h("button", { type: "button", class: p.gender === id ? "on" : "", onclick: () => { p.gender = p.gender === id ? "" : id; saveDrafts(); renderSeg(); renderSizes(); } }, label)));
+}
+function renderColours() {
+  const p = formProduct, box = $("#colChips"), sug = $("#colSuggest");
+  if (!box) return;
+  box.replaceChildren(...p.colours.map((c) => h("button", { type: "button", class: "chip on", onclick: () => { p.colours = p.colours.filter((x) => x !== c); saveDrafts(); renderColours(); renderKinds(); } },
+    h("span", { class: "sw", style: { background: SWATCH[c.toLowerCase()] || "linear-gradient(135deg,#eee,#bbb)" } }), c, h("span", { class: "rm", html: I.x }))));
+  sug.replaceChildren(...COLOUR_SUGGEST.filter((c) => !p.colours.includes(c)).map((c) =>
+    h("button", { type: "button", class: "chip", onclick: () => { p.colours.push(c); saveDrafts(); renderColours(); renderKinds(); } },
+      h("span", { class: "sw", style: { background: SWATCH[c.toLowerCase()] } }), c)));
+}
+function renderSizes() {
+  const p = formProduct, box = $("#sizeChips");
+  if (!box) return;
+  const base = p.gender === "kids" ? SIZES_KIDS : SIZES_ADULT;
+  const all = [...base, ...p.sizes.filter((s) => !base.includes(s))];
+  box.replaceChildren(...all.map((s) => h("button", { type: "button", class: `chip ${p.sizes.includes(s) ? "on" : ""}`, onclick: () => {
+    p.sizes = p.sizes.includes(s) ? p.sizes.filter((x) => x !== s) : [...p.sizes, s];
+    saveDrafts(); renderSizes();
+  } }, s)));
+}
+function renderKinds() {
+  const p = formProduct, box = $("#kinds");
+  if (!box) return;
+  box.replaceChildren(...KINDS.map((k) => {
+    const on = p.styles.includes(k.id);
+    const desc = k.id === "colour" ? (p.colours.length ? `One image for every colour (${p.colours.length} images)` : k.desc) : k.desc;
+    return h("button", { type: "button", class: `kind ${on ? "on" : ""}`, "aria-pressed": on ? "true" : "false", onclick: () => {
+      p.styles = on ? p.styles.filter((x) => x !== k.id) : [...p.styles, k.id];
+      saveDrafts(); renderKinds(); $("#formErr").textContent = "";
+    } },
+      h("span", { class: "ico", html: I[k.id] }),
+      h("span", { class: "grow" }, h("div", { class: "name" }, k.name), h("div", { class: "desc" }, desc)),
+      h("span", { class: "box", html: I.check }));
+  }));
+  const t = imageCount(p);
+  $("#imgTotal").replaceChildren(h("span", {}, "Images for this product"), h("b", {}, `${t}`));
+  const top = $("#imgTotalTop");
+  if (top) top.textContent = t ? `${t} image${t === 1 ? "" : "s"}` : "";
+}
+function validate(p) {
+  const live = p.photos.filter((x) => x.state !== "error");
+  if (!live.length) return ["Add at least one photo of the product.", "#phGrid"];
+  if (!p.code.trim()) { formEl?._code?.classList.add("bad"); return ["Add the item code.", ".code-field"]; }
+  if (!p.styles.length) return ["Tick at least one kind of image.", "#kinds"];
+  return null;
+}
+function nextProduct() {
+  const d = openDraft(), p = activeProduct(d);
+  const bad = validate(p);
+  if (bad) {
+    $("#formErr").textContent = bad[0];
+    toast(bad[0]);
+    document.querySelector(bad[1])?.scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
+  p.photos = p.photos.filter((x) => x.state !== "error");
+  p.phase = "queued";
+  if (d.products.filter((x) => x !== p).some((x) => x.code.trim().toLowerCase() === p.code.trim().toLowerCase()))
+    toast(`Note: ${p.code} is already in this batch`);
+  d.products.push(newProduct(p));
+  saveDrafts(true);
+  renderBatch();
+  requestAnimationFrame(() => formEl.scrollIntoView({ behavior: "smooth", block: "start" }));
+  pump();
+}
+function exitBatch() {
+  const d = openDraft();
+  if (!d) { location.hash = "#/"; return; }
+  const p = activeProduct(d);
+  const started = p && (p.photos.length || p.code.trim());
+  const done = () => { closeDraft(d); location.hash = "#/"; refresh(); };
+  if (!started) return done();
+  if (!validate(p)) {
+    p.photos = p.photos.filter((x) => x.state !== "error");
+    p.phase = "queued";
+    d.products.push(newProduct(p));
+    pump();
+    return done();
+  }
+  sheet(`Product ${d.products.indexOf(p) + 1} isn't finished`, validate(p)[0] + " Everything you already added is sent.", [
+    ["Keep editing", "primary", null],
+    ["Discard it and exit", "ghost", () => {
+      p.photos.forEach((x) => idb.del("blobs", x.id).catch(() => {}));
+      d.products = d.products.filter((x) => x !== p);
+      done();
+    }],
+  ]);
+}
+
+// ---- one batch (from the home list)
+function renderDetail() {
+  const id = Number(location.hash.split("/")[2]);
+  const b = S.batches.find((x) => Number(x.id) === id);
+  const body = h("div", { class: "page" });
+  if (!b) body.append(h("div", { class: "empty" }, S.loaded ? "This batch isn't here anymore." : h("span", { class: "spin", style: { margin: "0 auto" } })));
+  else {
+    for (const it of b.items || []) {
+      const st = itemState(it);
+      const imgs = (it.images || []).filter((m) => m.url);
+      const ghosts = Math.max(0, (it.making > 0 || ["queued", "photos", "planning"].includes(it.status)) ? Math.max((it.planned || 0) - imgs.length, 1) : 0);
+      const list = imgs.map((m) => ({ url: m.url, label: `${it.code} · ${KIND_LABEL[m.slot] || m.slot}` }));
+      body.append(h("div", { class: "detail-item" },
+        h("div", { class: "row" },
+          h("div", { class: "th", style: it.photo ? { backgroundImage: `url("${it.photo}")` } : {} }),
+          h("div", { class: "grow" }, h("div", { class: "t-head" }, `${it.n}. ${it.code}`),
+            h("div", { class: "st t-small", style: { display: "flex", alignItems: "center", gap: "6px" } }, h("span", { class: `dot-s ${st.cls}` }), st.text))),
+        imgs.length || ghosts ? h("div", { class: "grid-imgs" },
+          imgs.map((m, k) => h("button", { onclick: () => viewer(list, k) }, h("img", { src: m.url, alt: "", loading: "lazy" }),
+            h("span", { class: "tag" }, KIND_LABEL[m.slot] || m.slot))),
+          Array.from({ length: ghosts }, () => h("button", { class: "ghost", disabled: true }))) : null));
+    }
+  }
+  const st = b ? batchState(b) : null;
+  mount(
+    h("div", { class: "bar lined" },
+      h("button", { class: "icon-btn", "aria-label": "Back", html: I.back, onclick: () => location.hash = "#/" }),
+      h("div", { class: "grow" }, h("div", { class: "t-head" }, b ? `Batch · ${new Date(b.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : "Batch"),
+        b ? h("div", { class: "t-small" }, `${(b.items || []).length} products`) : null),
+      st ? h("span", { class: `pill ${st.cls}` }, st.text) : null),
+    body);
+}
+
+// ---- full-screen viewer (swipe or tap the sides)
+function viewer(list, start) {
+  let i = start;
+  const img = h("img", { alt: "" });
+  const cap = h("div", { class: "cap" });
+  const count = h("div", { class: "t-small", style: { color: "rgba(255,255,255,.7)" } });
+  const show = () => { img.src = list[i].url; cap.textContent = list[i].label || ""; count.textContent = `${i + 1} / ${list.length}`; };
+  let x0 = null;
+  const stage = h("div", { class: "stage",
+    ontouchstart: (e) => { x0 = e.touches[0].clientX; },
+    ontouchend: (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 40) { i = (i + (dx < 0 ? 1 : -1) + list.length) % list.length; show(); } },
+    onclick: (e) => { const r = stage.getBoundingClientRect(); i = (i + (e.clientX > r.left + r.width / 2 ? 1 : -1) + list.length) % list.length; show(); } }, img);
+  const v = h("div", { class: "viewer" },
+    h("div", { class: "top" }, count, h("button", { class: "icon-btn", "aria-label": "Close", html: I.x, onclick: () => v.remove() })),
+    stage, cap);
+  document.body.append(v);
+  show();
+}
+
+// ------------------------------------------------------------------ boot
+async function deskHandoff() {
+  const m = location.hash.match(/^#\/desk-in\/([0-9a-f]{48})$/);
+  if (!m) return;
+  history.replaceState(null, "", "/estalon/");
+  try {
+    const r = await fetch(`${SB_URL}/functions/v1/wholesale-desk-handoff`, { method: "POST", headers: { "Content-Type": "application/json", apikey: SB_KEY }, body: JSON.stringify({ code: m[1] }) });
+    const j = await r.json();
+    if (j.token_hash) await sb.auth.verifyOtp({ type: "magiclink", token_hash: j.token_hash });
+  } catch { /* falls through to the sign-in page */ }
+}
+async function onUser(user) {
+  if (S.user?.id === user?.id) return;
+  S.user = user; S.notWholesaler = false; S.batches = []; S.loaded = false; S.drafts = [];
+  if (!user) { clearTimeout(pollT); return route(); }
+  S.drafts = (await idb.get("kv", draftKey()).catch(() => null)) || [];
+  // photos that were uploading when the app closed: start them again
+  for (const d of S.drafts) for (const p of d.products) {
+    if (p.phase === "sending") p.phase = "queued";
+    for (const ph of p.photos) {
+      if (ph.state === "uploading" || ph.state === "preparing") ph.state = "queued";
+      if (ph.state !== "done") ph.tries = 0;
+      if (p.phase !== "sent") { const b = await idb.get("blobs", ph.id).catch(() => null); if (b) blobUrl(ph.id, b); }
+    }
+  }
+  route();
+  refresh();
+}
+(async function boot() {
+  await deskHandoff();
+  const { data } = await sb.auth.getSession();
+  await onUser(data?.session?.user || null);
+  sb.auth.onAuthStateChange((_e, session) => onUser(session?.user || null));
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/estalon/sw.js", { scope: "/estalon/" }).catch(() => {});
+  window.addEventListener("online", pump);
+})();
