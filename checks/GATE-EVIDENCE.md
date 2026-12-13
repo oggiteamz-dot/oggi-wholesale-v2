@@ -4150,3 +4150,38 @@ Green: 44 assertions. Red-proved by breaking the code four ways, each restored a
 2. the "Add to order" button left visible in `autoCartPacks` → 5a red (+1).
 3. the accordion allowed only one open colour → 4c red (+1).
 4. HOME_ORDER with categories before New → 2a, 2b red.
+
+## check_r164_fixes.mjs — Desk #829, 13 Dec 2026 (R164 corrections)
+
+Green: 60 assertions. Red-proved six ways, each by breaking the code and running the gate, then restoring:
+
+```
+== 1 no flight on +
+  ✗ A1 one + puts one flying copy on the screen
+  ✗ A2 the copy moves on a keyframe path (transform)
+  ✗ A3 it shrinks to about 20% and fades as it lands
+  ✗ A4 only transform and opacity move (smooth on a cheap phone)
+== 2 floating card back
+  ✗ B1 the 'In your cart: … pieces' card and the size sheet's foot are hidden in the store app
+✗ FAIL — 60 assertions, 1 failed.
+== 3 accordion back on the product page
+  ✗ C1 every colour is open
+  ✗ C2 no colour's sizes are hidden
+  ✗ C3 tapping a colour's name does not close it
+✗ FAIL — 60 assertions, 3 failed.
+== 4 cart cards never close
+  ✗ C8 closed by default
+  ✗ C12 header: an arrow, announced as closed
+  ✗ C20 tap again closes it
+✗ FAIL — 60 assertions, 3 failed.
+== 5 trust strip + banner back
+  ✗ D1 the 'Wholesale only / ways to buy / Confirmed fast' strip is gone
+  ✗ D2 the big offer banner is gone (not switched on)
+✗ FAIL — 60 assertions, 2 failed.
+== 6 no Best sellers fallback
+  ✗ D4 Best sellers shows from the wholesaler's ticks when there is no order history (3)
+  ✗ D6 the ticked tiles carry the amber 'Best seller' flag
+✗ FAIL — 60 assertions, 2 failed.
+```
+
+After restoring: ✓ PASS — 60 assertions.

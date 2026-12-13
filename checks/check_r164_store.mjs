@@ -127,7 +127,9 @@ console.log("\n4. size sheet as colours that open (F4), each + saves");
   document.body.appendChild(card);
   const made = R.accordionSheet(card, p, { wid: "w1", locationId: "L1", pricing: {} });
   ok(made && card.querySelector(".os-sheet").classList.contains("r164-hidden"), "4a the old table is hidden, the accordion drawn");
-  ok(card.querySelectorAll(".r164-col").length === 2 && card.querySelectorAll(".r164-col.is-open").length === 0, "4b one row per colour, all closed");
+  // Desk #829 (Hadi's review of R164): the collapsing moved OFF the product page and onto the cart — every colour is
+  // drawn open here with no arrow. The old "all closed" assertion is replaced by the corrected decision (fix C).
+  ok(card.querySelectorAll(".r164-col").length === 2 && card.querySelectorAll(".r164-col.is-open").length === 2 && card.querySelector(".r164-acc.r829-flat"), "4b one row per colour, every colour open (Desk #829: no accordion on the product page)");
   card.querySelectorAll(".r164-colhead")[0].click();
   card.querySelectorAll(".r164-colhead")[1].click();
   ok(card.querySelectorAll(".r164-col.is-open").length === 2, "4c several colours open at once");
