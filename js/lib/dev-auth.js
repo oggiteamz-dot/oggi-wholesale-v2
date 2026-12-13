@@ -90,6 +90,9 @@ async function resolveSession() {
   const { data } = await supabase.auth.getSession();
   const authUser = data?.session?.user;
   if (authUser) {
+    // Desk #828: a wholesaler looking at his own store as a buyer ("See my store") stays in it, in this tab, until he
+    // taps "Back to my back end" (js/components/r164-switch.js). His own sign-in is untouched underneath.
+    { let pv = null; try { pv = sessionStorage.getItem("v2:store-preview"); } catch { pv = null; } const l0 = pv ? readLocalSession() : null; if (l0 && l0.role === "buyer") return l0; }
     const profile = await loadOwnerWholesalerProfile(authUser);
     if (profile) return profile;
     // Signed in (real Supabase Auth identity exists) but no role yet --
