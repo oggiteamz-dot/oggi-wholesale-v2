@@ -112,6 +112,7 @@ import { getWholesalerSummary, getTopProducts, getTopClients, getSalesSeries } f
 
 import { esc, money, pageHeader } from "../lib/utils.js";
 import { renderStoreAccessCard, decorateClientKinds, mountBulkFileUpload } from "./store-access.js";   // 142, Chat 2
+import { tiersCard, decorateClientTiers } from "../components/r164-tiers.js";   // 153 (Recording 164, Desk #826): Bronze → Diamond
 import { myPlanDashboardCard } from "./plans.js";   // 150 (Chat 10)
 // ---------- Dashboard ----------
 
@@ -3420,6 +3421,7 @@ async function clientsView(outlet) {
   });
   outlet.appendChild(list);
   decorateClientKinds(outlet, list, wid);   // 142 (Chat 2): trader / regular customer + filter
+  list.before(tiersCard()); decorateClientTiers(list).catch(() => {});   // 153 (Desk #826): customer tiers
 }
 
 // ---------- Ban dialog ----------

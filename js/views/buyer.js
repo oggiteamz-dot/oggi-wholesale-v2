@@ -267,6 +267,7 @@ async function dashboard(outlet) {
     return mountStoreApp(outlet, {
       wid, storeName: wholesaler.name || session.wholesalerName || wid, currency: wholesaler.currency || "$",
       storefront, products: shownCatalog, packsByProduct,
+      locationId: location.id,   // Desk #826: the size sheet saves each + / − to the cart straight away
       lowMoqThreshold: wholesaler.low_moq_threshold ?? 12,
       pricing: { tiersByProduct, overridesByVariant, discountPct, customerPct, offersByProduct },
       makeCard: (product) => renderProductCard({

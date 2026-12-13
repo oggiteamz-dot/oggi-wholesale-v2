@@ -33,6 +33,7 @@ import { getBillingByWholesaler } from "../data/subscriptions.js";
 import { planPicker, ownerPlansLink } from "./plans.js";   // 150 (Chat 10)
 
 import { esc, pageHeader } from "../lib/utils.js";
+import { ownerSeatsEditor } from "../components/r164-tiers.js";   // 153 (Desk #826): seats per store
 // ---------- Dashboard ----------
 
 async function dashboard(outlet) {
@@ -226,6 +227,7 @@ async function wholesalersView(outlet) {
     }));
     // 150 (Chat 10): the store's plan — Desk only, Website only, Desk + website.
     card.appendChild(planPicker(w.wid, () => { outlet.innerHTML = ""; wholesalersView(outlet); }));
+    card.appendChild(ownerSeatsEditor(w.wid));   // Desk #826: extra salespeople / owners / staff on this store
 
     // CR-0001 R8/R9/R10: the way into the full profile. Appended rather than
     // folded into the card's template above, so this file only ever gains

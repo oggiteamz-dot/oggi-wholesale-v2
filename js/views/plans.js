@@ -29,6 +29,7 @@ import { devAuth } from "../lib/dev-auth.js";
 import { esc, pageHeader } from "../lib/utils.js";
 import { t, lang, applyDir, langToggle } from "../lib/i18n.js";
 import { toast } from "../components/toast.js";
+import { seatsCard } from "../components/r164-tiers.js";   // 153 (Recording 164, Desk #826): seats on the plan
 import {
   MODULES, getPlans, getGenerationPricing, quoteFor, quoteItems, price, getMyPlan, myPlanOnce, planHas,
   getMyCharges, getOwnerPlansOverview, ownerOverviewOnce, setWholesalerPlan, savePlan, saveGenerationPricing,
@@ -334,6 +335,7 @@ async function myPlanView(outlet) {
   const body = document.createElement("div");
   body.textContent = t("Loading…");
   page.appendChild(body);
+  page.appendChild(seatsCard());   // Desk #826: extra salesperson $20, extra owner $30, staff seats
 
   let mine, plans, pricing, charges;
   try {

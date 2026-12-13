@@ -34,6 +34,7 @@ import {
   previewGroupPrice, applyGroupPrice,
 } from "../data/quick-product.js";
 import { mountColourCards, mountSellPick, ensureQuickState } from "../components/qp-colour-builder.js";   // 13 Dec 2026: colour by colour, with photos and order
+import { mountMainPhoto } from "../components/r164-main-photo.js";   // 13 Dec 2026, Desk #826: "which one is the main photo?" on Create
 
 const GUIDE_KEY = (wid) => `oggi.qp.guide.${wid}`;
 function guideState(wid) {
@@ -459,6 +460,7 @@ export function openQuickAdd(ctx, preset = {}, opts = {}) {
       sheet.querySelector("#qp-code")?.focus();
     });
     if (askHowSold && res.productId) {
+    if (res.productId) { const mp = document.createElement("div"); mp.className = "r164-mainphoto"; sheet.querySelector(".qp-done")?.after(mp); mountMainPhoto(mp, res.productId, { ask: true, upsell360: false }).catch(() => {}); }   // Desk #826
       const host = sheet.querySelector(".qp-sell-host");
       host.innerHTML = `<div class="pf-label">${esc(t("How do you sell it?"))}</div>`;
       host.appendChild(sellChooser(ctx, res.productId, () => { host.innerHTML = `<p class="qp-step-ok">✓ ${esc(t("Saved."))}</p>`; }));

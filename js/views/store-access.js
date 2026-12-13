@@ -513,6 +513,9 @@ export function renderStoreAccessCard({ compact = false } = {}) {
         <span>${s.joinedCount} joined through this link</span>
         ${s.waitingCount ? `<a href="#/wholesaler/requests">${s.waitingCount} waiting for you → Review</a>` : `<span>Nobody waiting</span>`}
       </div>`;
+    // Recording 164 (21:45–22:06, Desk #826): in Hadi's words — the wholesaler decides between a members-only WEBSITE
+    // (nothing shows until approved) and members-only PRICES (everyone sees the goods, prices only for members).
+    { const sw = card.querySelector('[data-a="show"]')?.closest("label"); if (sw) { sw.querySelector("strong").textContent = "Members-only prices"; sw.querySelector("small").textContent = "On: everyone with your link sees your goods and photos, only approved members see prices. Off: members-only website — nothing shows until you approve them."; } }
 
     card.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", async () => {
       const mode = b.getAttribute("data-mode");

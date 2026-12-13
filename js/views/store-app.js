@@ -34,6 +34,10 @@ import "../lib/store-app-ar.js";
 import { layoutHeroSlides, arrangeCategories, arrangeTiles, sectionOff } from "../lib/store-layout.js";   // 13 Dec 2026, Desk #823: the wholesaler's layout
 import { storefrontLayout } from "../data/store-layout.js";   // 13 Dec 2026, Desk #823
 import { categoriesOf as baseCategoriesOf } from "../data/storefronts.js";   // 13 Dec 2026, Desk #823: the layout wraps it in mount
+import { ensureR164Styles, arrangeHome, flagTiles, arrangeProductPage, autoCartPacks, accordionSheet, inCartText } from "../lib/r164-store.js";   // 13 Dec 2026, Desk #826 (Recording 164)
+import { heroOf } from "../data/r164-hero.js";   // Desk #826: the main photo
+import { mountRepItemDiscount } from "../components/r164-tiers.js";   // Desk #826: the salesperson's discount on one item
+import { setClientOverride } from "../data/client-pricing.js";   // Desk #826
 
 const CLASSIC_KEY = "v2:store-classic";
 
@@ -77,6 +81,7 @@ export function photosOf(p) {
 
 /** The first photo, or null. */
 export function coverOf(p) {
+  const hero = heroOf(p); if (hero) return hero;   // Recording 164 (Desk #826): the main photo the wholesaler picked comes first
   return photosOf(p)[0] || null;
 }
 
@@ -208,6 +213,7 @@ function showChrome({ storeName, storeHash, wid }) {
  */
 export async function mountStoreApp(outlet, ctx) {
   ensureStyles();
+  ensureR164Styles();   // Desk #826
   removeChrome();
   outlet.innerHTML = "";
   document.body.classList.add("sa-on");
@@ -393,6 +399,7 @@ export async function mountStoreApp(outlet, ctx) {
     const n = p && !signedOut ? piecesInOrder(ctx.wid, p) : 0;
     el.hidden = !n;
     el.textContent = n ? t("{n} in your order", { n }) : "";
+    el.textContent = inCartText(n);   // Recording 164 (16:36): "in your cart", not "in your order"
   }
 
   function tile(p, { wide = false } = {}) {
@@ -906,6 +913,12 @@ export async function mountStoreApp(outlet, ctx) {
       // 13 Dec 2026, 00:40 (Hadi's Moow video): the packs as one "Packing unit" list — number, cut-out, colour, price,
       // − + — with a single "Add to order" at the bottom. It lays out the card's own rows; buying is unchanged.
       mountPackingUnits(card, orderPacks(p, packsByProduct.get(p.id) || []), { series: p.sellingModel === "ratio" || p.sellingModel === "series" });
+      // Recording 164 (Desk #826): every + / − saves to the cart (no "Add to order"), the size sheet as colours that open,
+      // and the page reads photo → price → model → how it's sold → fabric → colours. js/lib/r164-store.js.
+      autoCartPacks(card, orderPacks(p, packsByProduct.get(p.id) || []), { wid: ctx.wid, series: p.sellingModel === "ratio" || p.sellingModel === "series" });
+      accordionSheet(card, p, { wid: ctx.wid, locationId: ctx.locationId, pricing, currency });
+      arrangeProductPage(card, p, { code, facts });
+      { const rep = devAuth.actingRep?.(); const ses = devAuth.getSession?.() || {}; if (rep && ses.clientId) mountRepItemDiscount(card, p, { rep, clientId: ses.clientId, shopName: ses.shopName || "", setOverride: setClientOverride, currency }).catch(() => {}); }   // Recording 164 (00:56–02:01)
       wrap.appendChild(card);
       frag.appendChild(wrap);
     }
@@ -1001,6 +1014,9 @@ export async function mountStoreApp(outlet, ctx) {
     main.appendChild(page);
     // The order card is an older screen written in English; in Arabic its known lines are swapped in place.
     if (lang() === "ar") { try { translateDom(page); } catch { /* English stays */ } }
+    // Recording 164 (Desk #826): the home shelves in Hadi's order, and the flags in their own colours.
+    if (v === "home") { try { arrangeHome(page, { wid: ctx.wid, products, offerOf, priceOf, signedOut, locked: !!ctx.locked, section, rail, go }); } catch { /* the page as before */ } }
+    try { flagTiles(page); } catch { /* flags as before */ }
     const y = forward ? 0 : Number(state.y) || 0;
     requestAnimationFrame(() => window.scrollTo(0, y));
   }
