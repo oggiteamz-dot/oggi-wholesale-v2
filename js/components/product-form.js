@@ -71,6 +71,7 @@ import { renderScanBar } from "./scan-bar.js";
 import { uniqueNameForHex } from "../lib/colour-names.js";
 import { createCutState, seedCuts, sortByColourRank, decorateColourRow, allCutsButton, applyPendingCuts } from "./pf-colour-cuts.js";   // 13 Dec 2026, Desk #823
 import { seedColourPhotos } from "./pf-colour-cuts.js";   // 13 Dec 2026, Desk #823: an edit keeps each colour's photos
+import { mountMainPhoto, mainPhotoHost } from "./r164-main-photo.js";   // 13 Dec 2026, Desk #826 (Recording 164): the main photo + 360° add-on
 
 /** A small palette for products with no photos yet. The eyedropper is the
  *  real answer; this is the fallback, not the feature. */
@@ -1896,6 +1897,7 @@ export function renderProductForm({
     // are visibly in the middle of.
     if (!savedProductId && result.productId) savedProductId = result.productId;
     await applyPendingCuts(cutState, colours, savedProductId);   // 13 Dec 2026, Desk #823: cut-outs made before the product existed
+    if (savedProductId) mountMainPhoto(mainPhotoHost(el, $("#pb-save")), savedProductId, { ask: !isEdit }).catch(() => {});   // Desk #826
     paintColours();
     const model = el.querySelector(`#${ids.model}`)?.value || "open";
     if (savedProductId && (model === "ratio" || model === "prepack")) {
@@ -1911,6 +1913,7 @@ export function renderProductForm({
   }
 
   $("#pb-save").addEventListener("click", () => { doSave(); });
+  if (isEdit && initial?.id) mountMainPhoto(mainPhotoHost(el, $("#pb-save")), initial.id).catch(() => {});   // Desk #826: pick the main photo
 
   el.querySelector("[data-scan-product]")?.addEventListener("click", () => {
     aimProductScanner();
