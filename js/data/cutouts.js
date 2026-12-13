@@ -43,3 +43,33 @@ export async function applyQuickCutouts(wid, productId, form = {}) {
   }
   return { ok: saved === ready.length, saved, wanted: ready.length };
 }
+
+// ---- 13 Dec 2026, Desk #823: the full product editor (existing products) ---------------------------------------
+
+/** The wholesaler a product belongs to (the cut-out goes under that wholesaler's folder). */
+export async function widOfProduct(productId) {
+  if (!productId) return null;
+  const { data } = await sbCall(supabase.from("v2_products").select("wid").eq("id", productId).maybeSingle());
+  return data?.wid || null;
+}
+
+/** Puts a cut-out address on a colour's variants, or takes it off (url null). Only rows that differ are written. */
+export async function setColourCutoutUrl(productId, colour, url) {
+  if (!productId || !colour) return { ok: false, error: "Missing product or colour." };
+  const { data: vs, error } = await sbCall(
+    supabase.from("v2_product_variants").select("id, extra_attrs").eq("product_id", productId).eq("archived", false)
+  );
+  if (error) return { ok: false, error: error.message };
+  const mine = (vs || []).filter((v) => key(v.extra_attrs?.color) === key(colour));
+  let changed = 0;
+  for (const v of mine) {
+    const now = v.extra_attrs?.cutoutUrl || null;
+    if ((now || null) === (url || null)) continue;
+    const next = { ...(v.extra_attrs || {}) };
+    if (url) next.cutoutUrl = url; else delete next.cutoutUrl;
+    const r = await sbCall(supabase.from("v2_product_variants").update({ extra_attrs: next }).eq("id", v.id));
+    if (r.error) return { ok: false, error: r.error.message };
+    changed++;
+  }
+  return { ok: true, changed };
+}
