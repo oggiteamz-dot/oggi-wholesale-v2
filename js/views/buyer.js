@@ -42,6 +42,7 @@ import { storefrontProductIds, storefrontSiblings, categoriesOf, inCategory } fr
 import { renderStorefrontHero, renderCategoryChips, renderOtherShops } from "../components/storefront-hero.js";
 import { t } from "../lib/i18n.js";
 import { cartPhotoLookup, decorateCartRow, addCartStepper, groupCartLines, changingBanner, waitingOrdersSection, changeOrderButton, openOrderDetails } from "../components/cart-extras.js";   // Chat 7 (Desk #778)
+import { collapseCartGroups } from "../components/r829-cart-groups.js";   // Desk #829: the collapsing lives on the cart
 import { mountStoreApp, storeAppWanted, leaveClassicList } from "./store-app.js";   // 12 Dec: the store as an app (Desk #778 follow-up)
 async function defaultLocation(wid) {
   // 18 Aug 2026 (migration 047): reads the RPC, not the table.
@@ -908,6 +909,7 @@ async function cartView(outlet) {
   }
 
     groupCartLines(list);   // Chat 7: one card per product
+    collapseCartGroups(list, { wid, accountId: session.accountId, current, priced: pricedByIndex, currency, photos: cartPhotos });   // Desk #829 (fix C): each product's card closed, an arrow opens it
 
     if (!current.length) {
       outlet.querySelectorAll(".cart-summary,.card").forEach((n) => n.remove());

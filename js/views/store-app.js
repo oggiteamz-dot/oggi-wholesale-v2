@@ -33,6 +33,9 @@ import { devAuth } from "../lib/dev-auth.js";
 import "../lib/store-app-ar.js";
 import { layoutHeroSlides, arrangeCategories, arrangeTiles, sectionOff } from "../lib/store-layout.js";   // 13 Dec 2026, Desk #823: the wholesaler's layout
 import { storefrontLayout } from "../data/store-layout.js";   // 13 Dec 2026, Desk #823
+import { rawStorefrontLayout } from "../data/r829-best.js";   // Desk #829
+import { refreshBadges } from "../lib/animations/r829-fly.js";   // Desk #829: the badge follows the taps
+import { watchArPatterns } from "../lib/r829-ar.js";   // Desk #829: Arabic for the lines that carry a number
 import { categoriesOf as baseCategoriesOf } from "../data/storefronts.js";   // 13 Dec 2026, Desk #823: the layout wraps it in mount
 import { ensureR164Styles, arrangeHome, flagTiles, arrangeProductPage, autoCartPacks, accordionSheet, inCartText } from "../lib/r164-store.js";   // 13 Dec 2026, Desk #826 (Recording 164)
 import { heroOf } from "../data/r164-hero.js";   // Desk #826: the main photo
@@ -224,6 +227,7 @@ export async function mountStoreApp(outlet, ctx) {
   if (facts && facts.wid !== ctx.wid) facts = null;
   // 13 Dec 2026, Desk #823 — the storefront's layout (banner, category names/covers/order, shelves). Empty = as before.
   if (facts && !facts.layout) facts.layout = await storefrontLayout(facts.slug);
+  if (facts) facts.offerBanner = (await rawStorefrontLayout(facts.slug))?.sections?.offer_banner === true;   // Desk #829: big offer banner only when switched on
   const heroSlides = (list, f) => layoutHeroSlides(list, f, baseHeroSlides, coverOf);
   const categoryTiles = (list) => arrangeTiles(baseCategoryTiles(list), facts?.layout);
   const categoriesOf = (list) => arrangeCategories(baseCategoriesOf(list), facts?.layout);
@@ -330,6 +334,7 @@ export async function mountStoreApp(outlet, ctx) {
     const tb = tabs.querySelector(".sa-badge");
     const n = signedOut ? 0 : piecesInCart(cart.get(ctx.wid));
     [b, tb].forEach((x) => { if (!x) return; x.hidden = !n; x.textContent = n > 99 ? "99+" : String(n); });
+    [b, tb].forEach((x) => { if (x) x.dataset.r829Truth = String(n); }); refreshBadges();   // Desk #829: + taps still on their way
   }
   function openBag() {
     if (signedOut) { window.location.hash = ctx.signUpHref || "#/"; return; }
@@ -1016,7 +1021,9 @@ export async function mountStoreApp(outlet, ctx) {
     main.appendChild(page);
     // The order card is an older screen written in English; in Arabic its known lines are swapped in place.
     if (lang() === "ar") { try { translateDom(page); } catch { /* English stays */ } }
+    if (lang() === "ar") { try { watchArPatterns(page); } catch { /* English stays */ } }   // Desk #829: "$4.28 per piece", "+1 more", "Offer −10%"
     // Recording 164 (Desk #826): the home shelves in Hadi's order, and the flags in their own colours.
+    page.dataset.offerBanner = facts?.offerBanner === true ? "1" : "";   // Desk #829: the big offer banner only when switched on
     if (v === "home") { try { arrangeHome(page, { wid: ctx.wid, products, offerOf, priceOf, signedOut, locked: !!ctx.locked, section, rail, go }); } catch { /* the page as before */ } }
     try { flagTiles(page); } catch { /* flags as before */ }
     const y = forward ? 0 : Number(state.y) || 0;
