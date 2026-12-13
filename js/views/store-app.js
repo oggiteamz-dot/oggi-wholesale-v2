@@ -31,6 +31,9 @@ import { mountPackingUnits } from "../components/sa-packing-units.js";   // 13 D
 import { openPhotoViewer } from "../lib/photo-viewer.js";
 import { devAuth } from "../lib/dev-auth.js";
 import "../lib/store-app-ar.js";
+import { layoutHeroSlides, arrangeCategories, arrangeTiles, sectionOff } from "../lib/store-layout.js";   // 13 Dec 2026, Desk #823: the wholesaler's layout
+import { storefrontLayout } from "../data/store-layout.js";   // 13 Dec 2026, Desk #823
+import { categoriesOf as baseCategoriesOf } from "../data/storefronts.js";   // 13 Dec 2026, Desk #823: the layout wraps it in mount
 
 const CLASSIC_KEY = "v2:store-classic";
 
@@ -108,6 +111,10 @@ export function categoryTiles(products) {
     return { ...c, image: pick ? coverOf(pick) : null };
   });
 }
+
+// 13 Dec 2026, Desk #823: the automatic pickers, kept under their own names — mount wraps them with the layout.
+const baseHeroSlides = heroSlides;
+const baseCategoryTiles = categoryTiles;
 
 /** Pieces of one product already in the order. */
 function piecesInOrder(wid, p) {
@@ -208,6 +215,11 @@ export async function mountStoreApp(outlet, ctx) {
   let facts = ctx.storefront || null;
   if (!facts && ctx.wid) facts = await storefrontFacts(ctx.wid).catch(() => null);
   if (facts && facts.wid !== ctx.wid) facts = null;
+  // 13 Dec 2026, Desk #823 — the storefront's layout (banner, category names/covers/order, shelves). Empty = as before.
+  if (facts && !facts.layout) facts.layout = await storefrontLayout(facts.slug);
+  const heroSlides = (list, f) => layoutHeroSlides(list, f, baseHeroSlides, coverOf);
+  const categoryTiles = (list) => arrangeTiles(baseCategoryTiles(list), facts?.layout);
+  const categoriesOf = (list) => arrangeCategories(baseCategoriesOf(list), facts?.layout);
   const slugKey = facts?.slug || ctx.wid || "store";
   const storeName = facts?.name || ctx.storeName || "";
   const currency = ctx.currency || facts?.currency || "$";
@@ -495,6 +507,15 @@ export async function mountStoreApp(outlet, ctx) {
       hero.innerHTML = `<div class="sa-slide is-plain"><div class="sa-slide-text"><h1>${esc(storeName)}</h1>${facts?.tagline ? `<p>${esc(facts.tagline)}</p>` : ""}</div></div>`;
     }
     frag.appendChild(hero);
+    // 13 Dec 2026, Desk #823: a banner slide can carry the shop's own headline and line under it.
+    slides.forEach((s, i) => {
+      if (s.kind !== "product" || (!s.title && !s.sub)) return;
+      const box = hero.querySelector(`.sa-slide[data-i="${i}"] .sa-slide-text`);
+      const h = box?.querySelector("h1");
+      if (!h) return;
+      if (s.title) h.textContent = s.title;
+      if (s.sub) { const line = document.createElement("p"); line.textContent = s.sub; h.after(line); }
+    });
     const track = hero.querySelector(".sa-hero-track");
     if (track) {
       const dots = [...hero.querySelectorAll("[data-dot]")];
@@ -573,6 +594,7 @@ export async function mountStoreApp(outlet, ctx) {
         <span class="sa-cta">${esc(t("Shop the offer"))}</span></span>`;
       ban.addEventListener("click", () => go("offer"));
       frag.appendChild(ban);
+      if (sectionOff(facts?.layout, "offer")) ban.remove();   // 13 Dec 2026, Desk #823
     }
 
     // 5. new this week
@@ -581,6 +603,7 @@ export async function mountStoreApp(outlet, ctx) {
     if (railList.length && !ctx.locked) {
       const s = section(fresh.length >= 3 ? t("New this week") : t("Picked for you"), t("Just photographed, first come first served"));
       s.appendChild(rail(railList));
+      if (sectionOff(facts?.layout, "fresh")) s.hidden = true;   // 13 Dec 2026, Desk #823
       frag.appendChild(s);
     }
 
@@ -596,6 +619,7 @@ export async function mountStoreApp(outlet, ctx) {
     if (products.length && !ctx.locked) {
       const s = section(t("Full collection"), t("{n} styles", { n: products.length }), t("Filter & sort"), () => openFilters("home", () => render(false)));
       s.dataset.anchor = "collection";
+      if (sectionOff(facts?.layout, "collection")) s.hidden = true;   // 13 Dec 2026, Desk #823
       s.appendChild(grid(applyFilters("home", products)));
       frag.appendChild(s);
     }
@@ -608,6 +632,7 @@ export async function mountStoreApp(outlet, ctx) {
       ol.setAttribute("data-testid", "sa-rules");
       ol.innerHTML = rules.map((r) => `<div class="sa-rulecard"><span class="sa-rule" data-kind="${esc(r.kind)}">${esc(r.short)}</span><p>${esc(r.long)}</p></div>`).join("");
       s.appendChild(ol);
+      if (sectionOff(facts?.layout, "howto")) s.hidden = true;   // 13 Dec 2026, Desk #823
       frag.appendChild(s);
     }
 
@@ -617,6 +642,7 @@ export async function mountStoreApp(outlet, ctx) {
       frag.appendChild(slot);
       storefrontSiblings(facts.slug).then((list) => {
         if (!list?.length || !slot.isConnected) return;
+        if (sectionOff(facts?.layout, "others")) return;   // 13 Dec 2026, Desk #823
         const s = section(t("Our other shops"));
         const r = document.createElement("div");
         r.className = "sa-shops";

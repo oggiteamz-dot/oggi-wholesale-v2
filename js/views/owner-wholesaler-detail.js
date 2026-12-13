@@ -35,6 +35,7 @@ import { toast } from "../components/toast.js";
 import { renderDateRangeFilter } from "../components/date-range-filter.js";
 import { renderLineChart, renderBarChart } from "../components/chart.js";
 import { listBrands } from "../data/brands.js";
+import { renderStoreChecklist } from "../components/store-checklist.js";   // 13 Dec 2026, Desk #823
 import {
   getWholesalerSummary, getTopProducts, getTopClients,
   getSalesSeries, getProductSeries, getClientList,
@@ -100,6 +101,11 @@ export async function wholesalerDetailView(outlet, wholesaler) {
   const brandStrip = document.createElement("div");
   brandStrip.className = "detail-brands";
   outlet.appendChild(brandStrip);
+  // 13 Dec 2026, Desk #823: is this wholesaler's store app ready (photos, categories, cut-outs, packs, banner)?
+  const readiness = document.createElement("div");
+  readiness.className = "detail-readiness";
+  outlet.appendChild(readiness);
+  renderStoreChecklist({ wid, compact: true, owner: true }).then((c) => { if (c) readiness.appendChild(c); }).catch(() => {});
   listBrands(wid).then((brands) => {
     if (!brands.length) {
       brandStrip.innerHTML = `<span class="detail-brands-empty">No brands recorded for this wholesaler yet.</span>`;

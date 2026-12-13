@@ -87,6 +87,7 @@ import { getCodeAndMaterial } from "../data/quick-product.js";              // C
 import { ask, confirmAction } from "../components/ask.js";
 import { receiveScanView } from "./mobile-ops.js";
 import { renderOrderSetup } from "../components/order-setup.js";
+import { renderStoreChecklist } from "../components/store-checklist.js";   // 13 Dec 2026, Desk #823
 import { router } from "../lib/router.js";
 import { renderProductForm } from "../components/product-form.js";
 import { renderProductTile, productGrid } from "../components/admin-product-tile.js";
@@ -164,6 +165,8 @@ async function dashboard(outlet) {
   photosDashboardCard().then((c) => outlet.insertBefore(c, outlet.children[1] || null)).catch(() => {});
   // Chat 6 (Desk #778): the way into Storefronts (no nav entry: the nine-entry cap).
   storefrontsDashboardCard().then((c) => outlet.insertBefore(c, outlet.children[1] || null)).catch(() => {});
+  // 13 Dec 2026, Desk #823: the store app checklist — what is missing before the store looks its best.
+  renderStoreChecklist({ compact: true }).then((c) => { if (c) outlet.insertBefore(c, outlet.children[1] || null); }).catch(() => {});
   // Chat 9 (Desk #778): the way into WhatsApp — send photos, broadcast (no nav entry: the nine-entry cap).
   outlet.insertBefore(whatsappDashboardCard(), outlet.children[1] || null);
   // 150 (Chat 10): the way into My plan (no nav entry: the nine-entry cap).
@@ -5074,6 +5077,12 @@ async function openProductEditor(productId, onSaved) {
         color: v.extra_attrs?.color,
         size: v.extra_attrs?.size,
         colorHex: v.extra_attrs?.colorHex,
+        colorRank: v.extra_attrs?.colorRank ?? null,   // 13 Dec 2026, Desk #823: the editor keeps the colour order
+        cutoutUrl: v.extra_attrs?.cutoutUrl || null,   // 13 Dec 2026, Desk #823: and shows each colour's cut-out
+        // 13 Dec 2026, Desk #823: each colour's own photos, so the editor opens with them on their colour — without
+        // this every colour opened with no photo and Save wrote that back, emptying every colour's pictures.
+        imageUrl: v.image_url || null,
+        images: Array.isArray(v.images) ? v.images : [],
         onHand: onHandByVariant.get(v.id) || 0,
       })),
   };

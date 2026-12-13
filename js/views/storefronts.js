@@ -44,6 +44,7 @@ import { uploadCatalogBillboard } from "../data/uploads.js";
 import { enterStore, marketplaceSession } from "../data/marketplace.js";
 import { openStorefront } from "./buyer.js";
 import { planGate } from "./plans.js";   // 150 (Chat 10)
+import { renderStoreBuilder } from "../components/store-builder.js";   // 13 Dec 2026, Desk #823: the store builder
 import { mountStoreApp, storeAppWanted } from "./store-app.js";   // 12 Dec: the store as an app (Desk #778 follow-up)
 
 // ================================================================ #/shop/:slug
@@ -473,6 +474,8 @@ async function storefrontEditView(outlet, params) {
     </div>
     <p class="sf-help">${esc(t("The main storefront is the one your store code and your own web address open."))}</p>`;
   hero.after(share);
+  // 13 Dec 2026, Desk #823 — Hadi: "make sure the views are able to build this." Banner, categories, home shelves.
+  share.after(renderStoreBuilder({ sf, wid }));
   share.querySelector('[data-a="copy"]').addEventListener("click", () => copyLink(url, sf.name));
   share.querySelector('[data-a="main"]')?.addEventListener("click", async () => {
     const r = await setMainStorefront(sf.id);
