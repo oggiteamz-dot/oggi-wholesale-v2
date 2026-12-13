@@ -75,3 +75,33 @@
 .sa .r164-min.is-met{background:#16a34a;color:#fff}
 .sa .r164-pdp .os-warn{color:#15803d!important;background:#ecfdf3!important;border-color:#bbf7d0!important}
 .sa .r164-acc-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 4px 4px;font-size:14px}
+
+/* ===================================================================== Desk #829 — R164 corrections (13 Dec 2026) */
+/* A. the flying copy of a colour's picture (+ into the cart, − back out). transform/opacity only. */
+.r829-ghost{position:fixed;z-index:2147483000;pointer-events:none;border-radius:12px;overflow:hidden;background:#fff;
+  box-shadow:0 8px 22px rgba(16,24,40,.22);will-change:transform,opacity;transform:translate3d(0,0,0);contain:layout paint}
+.r829-ghost img{width:100%;height:100%;object-fit:contain;display:block}
+.r829-ghost.is-dot{background:var(--sa-ink,#121212);border-radius:50%}
+.r829-bump{animation:r829-bump .4s cubic-bezier(.3,1.6,.5,1)}
+@keyframes r829-bump{0%{transform:scale(1)}35%{transform:scale(1.22)}70%{transform:scale(.94)}100%{transform:scale(1)}}
+.r829-land{animation:r829-land .32s ease-out}
+@keyframes r829-land{0%{transform:scale(.9)}60%{transform:scale(1.06)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.r829-bump{animation:r829-bump-soft .3s ease-out}.r829-land{animation:none}
+  @keyframes r829-bump-soft{0%{opacity:1}50%{opacity:.55}100%{opacity:1}}}
+
+/* B. nothing floats over the colours any more: the "In your cart: … pieces" card and the size sheet's total foot are
+   hidden in the store app (the black "Review order" bar and the cart badge carry the total). Code kept. */
+.sa .sa-units-bar,.sa .r164-auto .sa-units-bar,.sa .r164-acc-foot{display:none!important}
+
+/* C. on the product page every colour is open, with no arrow (the collapsing lives on the cart now). */
+.sa .r164-acc.r829-flat .r164-chev{display:none!important}
+.sa .r164-acc.r829-flat .r164-colhead{cursor:default;pointer-events:none}
+.sa .r164-acc.r829-flat .r164-colhead .r164-cut{pointer-events:none}
+.sa .r164-acc.r829-flat .r164-sizes{display:block!important;animation:none}
+.sa .r164-acc.r829-flat .r164-colhead{grid-template-columns:48px 1fr auto}
+.sa .r164-acc.r829-flat .r164-step,.sa .r164-acc.r829-flat .r164-b{pointer-events:auto}
+.sa .r829-off{display:none!important}
+.sa .sa-ph .sa-flag ~ .sa-flag.r164-best{top:38px}
+body.sa-on.r829-flying .toast-stack .toast-success{display:none!important}
+/* Desk #829 (re-walk, Arabic): "−10%" reads −10% in a right-to-left page too (it showed as "10%−") */
+.sa .r164-drop,.sa .sa-flag.is-offer,.sa .sa-tile .sa-off,.sa [data-testid="r164-drop"]{direction:ltr;unicode-bidi:isolate}
