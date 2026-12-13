@@ -4143,3 +4143,10 @@ Arabic after the sweep: Orders, Catalogs, Inventory, Team, My plan, the buyer's 
 and favourites, all salesperson screens — none; elsewhere only shop names, dates, links and
 sentences built from data (`Atelier Ronde — Dashboard`), which exact-match translation
 deliberately leaves alone.
+
+## check_r164_store.mjs — Recording 164 store app (13 Dec 2026, Desk #826)
+Green: 44 assertions. Red-proved by breaking the code four ways, each restored after:
+1. `dropOf` allowed to return a raised price (guards removed) → 1b red.
+2. the "Add to order" button left visible in `autoCartPacks` → 5a red (+1).
+3. the accordion allowed only one open colour → 4c red (+1).
+4. HOME_ORDER with categories before New → 2a, 2b red.
