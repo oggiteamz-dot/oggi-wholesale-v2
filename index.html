@@ -60,6 +60,8 @@
 <!-- The v3 art direction. AFTER components.css and brand.css, because it
      restyles their classes; BEFORE palettes.css, which must stay last. -->
 <link rel="stylesheet" href="css/v3.css" />
+<!-- Desk #829: the cart cards and the Best seller tick, loaded up front so the cart never flashes unstyled -->
+<link rel="stylesheet" href="css/r829.css" id="r829-css" />
 <!-- LAST, and it must stay last: palettes.css redefines the semantic colour
      set on [data-palette] and paints the drifting-blob ground. Anything
      loaded after it would win the cascade on equal specificity. -->
