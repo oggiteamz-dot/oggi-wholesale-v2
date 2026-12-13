@@ -1,0 +1,22 @@
+/* OGGI Wholesale v2 — Desk #831: the "how it's sold" chip under the code, off the photo; two flag looks for Baba. */
+
+/* the chip, now in the tile's text, right under the code */
+.sa .sa-tmeta .sa-rule.r831-rule{position:static;align-self:flex-start;height:20px;padding:0 8px;font-size:10.5px;letter-spacing:.01em;
+  border-radius:6px;max-width:100%;margin:1px 0 2px;backdrop-filter:none}
+.sa .sa-tmeta .sa-rule.r831-rule[data-kind=series-box],.sa .sa-tmeta .sa-rule.r831-rule[data-kind=full-series]{background:#f1efe9!important;color:#121212!important}
+.sa .sa-tmeta .sa-rule.r831-rule[data-kind=units],.sa .sa-tmeta .sa-rule.r831-rule[data-kind=min-colour],.sa .sa-tmeta .sa-rule.r831-rule[data-kind=min]{background:#f3eefa!important;color:#4c1d95!important}
+
+/* ---- look 1: "corners" — a ribbon across each top corner (first flag left, second flag right) ---- */
+.sa[data-flags="corners"] .sa-ph .sa-flag{top:17px!important;inset-inline-start:-38px;inset-inline-end:auto;width:132px;padding:4px 0;border-radius:0;
+  text-align:center;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;transform:rotate(-45deg);box-shadow:0 2px 6px rgba(0,0,0,.18);line-height:1.2}
+.sa[data-flags="corners"] .sa-ph .sa-flag ~ .sa-flag,.sa[data-flags="corners"] .sa-ph .sa-flag.r164-best.is-second{inset-inline-start:auto;inset-inline-end:-38px;transform:rotate(45deg)}
+.sa[data-flags="corners"][dir="rtl"] .sa-ph .sa-flag{transform:rotate(45deg)}
+.sa[data-flags="corners"][dir="rtl"] .sa-ph .sa-flag ~ .sa-flag{transform:rotate(-45deg)}
+.sa[data-flags="corners"] .sa-ph .sa-flag:not(.is-offer):not(.r164-best):not(.r164-new){background:#2563eb;color:#fff}
+
+/* ---- look 2: "thin" — both flags as thin ribbons on the left edge, one above the other ---- */
+.sa[data-flags="thin"] .sa-ph .sa-flag{top:12px!important;inset-inline-start:0;height:19px;padding:0 9px 0 8px;display:flex;align-items:center;
+  border-radius:0 3px 3px 0;font-size:9.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;box-shadow:0 1px 4px rgba(0,0,0,.16)}
+.sa[data-flags="thin"][dir="rtl"] .sa-ph .sa-flag{border-radius:3px 0 0 3px}
+.sa[data-flags="thin"] .sa-ph .sa-flag ~ .sa-flag,.sa[data-flags="thin"] .sa-ph .sa-flag.r164-best.is-second{top:35px!important}
+.sa[data-flags="thin"] .sa-ph .sa-flag:not(.is-offer):not(.r164-best):not(.r164-new){background:#2563eb;color:#fff}
