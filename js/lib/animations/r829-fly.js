@@ -72,6 +72,10 @@ function quietSuccess(doc) {
   if (!body) return;
   body.classList.add("r829-flying");
   clearTimeout(body._r829q);
+  clearTimeout(body._r829q2);
+  body._r829q2 = setTimeout(() => {   // a success toast that arrived during the quiet window stays quiet until it goes
+    doc.querySelectorAll(".toast-stack .toast-success").forEach((el) => el.classList.add("r829-q"));
+  }, 3400);
   body._r829q = setTimeout(() => body.classList.remove("r829-flying"), 3500);
 }
 
