@@ -1,0 +1,77 @@
+/* OGGI Wholesale v2 — Recording 164 (13 Dec 2026, Desk #826). Added on top of css/store-app.css; scoped to .sa.
+   Plan: "[C] BUILD PLAN — Recording 164 walkthrough (Dec 13 2026).md". */
+
+/* ---------- F7 flags, each kind its own colour (13:13–15:21) ---------- */
+.sa .sa-flag.r164-new{background:#2563eb;color:#fff}
+.sa .sa-flag.is-offer{background:#dc2626;color:#fff;box-shadow:0 2px 8px rgba(220,38,38,.35)}
+.sa .sa-flag.r164-best{background:#f59e0b;color:#1f1300}
+.sa .sa-flag.r164-best.is-second,.sa .sa-ph .sa-flag+.sa-flag.r164-best{top:38px}
+.sa .sa-ph .sa-rule{background:rgba(18,18,18,.86)!important;color:#fff!important;backdrop-filter:blur(6px)}
+
+/* ---------- F6 home shelves ---------- */
+.sa .r164-slot:empty{display:none}
+.sa .r164-again .sa-sh h2::before{content:"↻ ";color:#2563eb}
+.sa .sa-sec[data-r164=sale] .sa-sh h2{color:#dc2626}
+
+/* ---------- F9 colour cut-outs: one box, same size, crisp (04:33–05:51) ---------- */
+.sa .sa-cuts{height:44px;gap:6px;align-items:center}
+.sa .sa-cuts .sa-cut,.sa .sa-tile.is-wide .sa-cuts .sa-cut{width:40px;height:40px;max-width:none;padding:3px;border-radius:10px;background:#f6f5f2;
+  border:1px solid #ecebe6;object-fit:contain;object-position:center;filter:none;image-rendering:auto}
+.sa .sa-cuts .sa-cut.is-photo{object-fit:cover;padding:0}
+.sa .sa-cuts .sa-cut.is-dot{width:22px;height:22px;padding:0;border-radius:99px}
+
+/* ---------- F1/F2 product page: price first, big; model once ---------- */
+.sa .r164-pdp .sa-pdp-code{display:none}
+.sa .r164-pdp .r164-head > h4 + div{display:none!important}
+.sa .r164-no360{display:none!important}
+.sa .r164-price{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px;margin:4px 0 0}
+.sa .r164-price .r164-now{font-size:30px;line-height:1.1;font-weight:800;letter-spacing:-.02em;color:#111}
+.sa .r164-price small{font-size:13px;color:#6b6b6b}
+.sa .r164-price s{font-size:15px;color:#9a9a9a}
+.sa .r164-drop{background:#dc2626;color:#fff;font-weight:800;font-size:13px;border-radius:99px;padding:3px 9px}
+.sa .r164-newchip{background:#2563eb;color:#fff;font-weight:700;font-size:11px;border-radius:99px;padding:3px 9px;margin-inline-start:auto}
+.sa .r164-model{font-size:13px;color:#6b6b6b;letter-spacing:.04em;margin-top:2px}
+.sa .r164-model b{color:#111;font-weight:700;letter-spacing:.06em}
+.sa .r164-pdp .r164-head .badge:not(.pc-offer-badge){display:none}
+
+/* ---------- F3 packs: no "Add to order", every press saves ---------- */
+.sa .r164-auto .sa-units-go,.sa .r164-auto .sa-unit-add{display:none!important}
+.sa .r164-auto .pc-pack-row.is-busy{opacity:.6;pointer-events:none}
+.sa .r164-saved{font-size:12.5px;font-weight:700;color:#15803d;opacity:0;transition:opacity .25s}
+.sa .r164-saved.is-on{opacity:1}
+.sa .r164-auto .sa-units-bar{justify-content:space-between}
+
+/* ---------- F4 size sheet as colours that open ---------- */
+.sa .r164-hidden{display:none!important}
+.sa .r164-acc{display:flex;flex-direction:column;gap:8px;margin:6px 0 0}
+.sa .r164-col{border:1px solid #ecebe6;border-radius:16px;background:#fff;overflow:hidden;transition:box-shadow .2s}
+.sa .r164-col.has-qty{border-color:#bbf7d0;box-shadow:0 0 0 1px #bbf7d0}
+.sa .r164-colhead{width:100%;display:grid;grid-template-columns:48px 1fr auto 20px;align-items:center;gap:10px;padding:8px 12px;min-height:60px;text-align:start}
+.sa .r164-cut{width:44px;height:44px;object-fit:contain;background:#f6f5f2;border-radius:10px;padding:3px}
+.sa .r164-cut.is-photo{object-fit:cover;padding:0}
+.sa .r164-dot{width:28px;height:28px;border-radius:99px;border:1px solid rgba(0,0,0,.12);justify-self:center}
+.sa .r164-cn{display:flex;flex-direction:column;gap:3px}
+.sa .r164-cn b{font-size:14.5px;text-transform:uppercase;letter-spacing:.03em}
+.sa .r164-cq{font-weight:800;font-size:14px}
+.sa .r164-chev{font-size:22px;line-height:1;color:#6b6b6b;transition:transform .2s;justify-self:center}
+.sa .r164-col.is-open .r164-chev{transform:rotate(90deg)}
+.sa[dir=rtl] .r164-chev{transform:scaleX(-1)}
+.sa[dir=rtl] .r164-col.is-open .r164-chev{transform:rotate(90deg)}
+.sa .r164-sizes{border-top:1px solid #f0efea;padding:4px 12px 8px;animation:r164in .18s ease-out}
+@keyframes r164in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.sa .r164-size{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:8px;min-height:52px;border-bottom:1px dashed #f0efea}
+.sa .r164-size:last-child{border-bottom:0}
+.sa .r164-sz{font-weight:800;font-size:15px}
+.sa .r164-av{font-size:12px;color:#8a8a8a}
+.sa .r164-step{display:flex;align-items:center;gap:6px}
+.sa .r164-b{width:44px;height:44px;border-radius:12px;background:#f3f2ee;font-size:22px;font-weight:700;display:grid;place-items:center}
+.sa .r164-b:active{transform:scale(.94)}
+.sa .r164-b:disabled{opacity:.35}
+.sa .r164-q{min-width:30px;text-align:center;font-size:17px}
+.sa .r164-size.has-qty .r164-q{color:#15803d}
+/* F4 the minimum is green, never red (18:19) */
+.sa .r164-min{display:inline-block;font-size:11px;font-weight:700;border-radius:99px;padding:2px 8px;background:#ecfdf3;color:#166534;width:max-content}
+.sa .r164-min.is-short{background:#dcfce7;color:#15803d}
+.sa .r164-min.is-met{background:#16a34a;color:#fff}
+.sa .r164-pdp .os-warn{color:#15803d!important;background:#ecfdf3!important;border-color:#bbf7d0!important}
+.sa .r164-acc-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 4px 4px;font-size:14px}
