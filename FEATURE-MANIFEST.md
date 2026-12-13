@@ -1107,8 +1107,31 @@ broke · ❌ not built
 | 777 | **His own cut-out per colour, and saving them** — "Add your own cut-out" (PNG/WebP), ✕ to drop one; on Create every finished cut-out is uploaded as it is (never re-encoded) and written to that colour's variants as `cutoutUrl` | `qp-cutouts.js`; `js/data/cutouts.js` `saveColourCutout()`, `applyQuickCutouts()`; `quick-product.js` (inserted lines) | `check_cutouts.mjs` 4, 5e | ✅ |
 | 778 | **Garment cut-outs for a whole store from model photos** — `tools/make_cutouts.py`: clothing segmentation (top / bottom), biggest piece only, holes and hand-notches filled from the fabric, optional colour filters; the demo store's 43 colours made with it (`tools/cutouts-demo-square.json`) | `tools/make_cutouts.py`; `design/previews/square-storefront/img-cut/`; `supabase/seeds/demo_square_cutouts.sql` | `check_cutouts.mjs` 5f–5g | ⚠️ |
 | 779 | **Arabic for the cut-outs and the packing-unit list** | `js/lib/sa-packing-units-ar.js` | `check_cutouts.mjs` 6 | ✅ |
+| 780 | **Store builder — the banner** — per storefront the wholesaler picks up to 6 products for the banner, puts them in order (↑ ↓ ✕), gives each its own headline and line under it, and switches his own picture/video slide on or off; nothing chosen = the store picks as before | `js/components/store-builder.js`; `js/lib/store-layout.js` `layoutHeroSlides()` | `check_store_layout.mjs` 1c–1h, 3f | ✅ |
+| 781 | **Store builder — categories** — the name shops see, a cover picture (one of the category's own photos/cut-outs, or an upload), the order (↑ ↓), and whether its tile is shown; a hidden category's items stay in the full collection | `store-builder.js`; `store-layout.js` `arrangeCategories()`, `arrangeTiles()` | `check_store_layout.mjs` 1i–1m | ✅ |
+| 782 | **Store builder — home shelves on/off** — The offer banner, New this week, Full collection, How ordering works, Our other shops | `store-builder.js`; `store-layout.js` `sectionOff()`; `store-app.js` (inserted lines) | `check_store_layout.mjs` 1n–1o, 3d | ✅ |
+| 783 | **The store app follows the wholesaler's layout** — loads it per storefront, wraps the banner and category pickers, shows each slide's own headline, hides switched-off shelves; an empty layout leaves the store exactly as it was | `js/views/store-app.js` (inserted lines); `js/data/store-layout.js` `storefrontLayout()` | `check_store_layout.mjs` 1a–1b, 3a–3c | ✅ |
+| 784 | **Store app checklist for the wholesaler** — on the Dashboard and at the top of the builder: photos, categories, a photo and a see-through picture per colour, colour order, packs for pack/series items, a storefront, the banner, category covers — with a score and a "Fix in…" link per missing line | `js/components/store-checklist.js`; `store-layout.js` `readinessLines()`; `wholesaler.js` (inserted lines) | `check_store_layout.mjs` 1s–1u, 3j | ✅ |
+| 785 | **The owner sees each wholesaler's store readiness** — the same checklist, without fix links, on the owner's page for that wholesaler | `js/views/owner-wholesaler-detail.js` (inserted lines) | `check_store_layout.mjs` 3k | ✅ |
+| 786 | **Colour order in the full product editor** — ↑ ↓ on every colour row of an existing (or new) product; the order is saved with the product and is the order buyers see | `js/components/pf-colour-cuts.js` `moveItem()`, `decorateColourRow()`; `product-form.js` (inserted lines) | `check_store_layout.mjs` 2c, 3h | ✅ |
+| 787 | **Editing a product no longer reshuffles its colours** — the editor rebuilt the colours in database order and saving wrote that back as the colour order; the variants are now sorted by their colour rank first | `pf-colour-cuts.js` `sortByColourRank()`; `product-form.js`, `wholesaler.js` (inserted lines) | `check_store_layout.mjs` 2a–2b, 3g, 3i | ✅ |
+| 788 | **See-through picture per colour in the full product editor** — tile + Make see-through (from the colour's photo) / Upload my own / Remove; saved at once on an existing product, right after Create on a new one; a renamed colour keeps its cut-out | `pf-colour-cuts.js`; `js/data/cutouts.js` `setColourCutoutUrl()`, `widOfProduct()` (appended) | `check_store_layout.mjs` 2d, 3h | ⚠️ |
+| 789 | **"Make see-through pictures for every colour"** — one button in the editor; skips colours that already have one; tells how many need his own picture | `pf-colour-cuts.js` `allCutsButton()` | `check_store_layout.mjs` 3h | ⚠️ |
+| 790 | **Migration 152** — `v2_storefronts.layout`; `v2_storefront_layout` (public read), `v2_set_storefront_layout` (only the storefront's own wholesaler; banner products must be his; covers https only; text trimmed), `v2_store_readiness` (his own store, or any store for the owner) | `supabase/migrations/152_the_wholesaler_builds_the_store_app.sql` | `check_store_layout.mjs` 3l–3m | ✅ |
+| 791 | **Arabic for the store builder, the checklist and the editor's colour tools** | `js/lib/store-builder-ar.js` | `check_store_layout.mjs` 4a | ✅ |
+| 792 | **Editing a product keeps each colour's photos** — the editor opened every colour with no photo ticked and Save wrote that back, emptying every colour's pictures; each colour now opens with the photos its variants carry (matched by address) | `pf-colour-cuts.js` `seedColourPhotos()`; `product-form.js`, `wholesaler.js` (inserted lines) | `check_store_layout.mjs` 2e, 3n | ✅ |
 
 
+
+## Reconciliation — 13 December 2026, afternoon (Desk #823: the wholesaler builds the store app — banner, categories, home shelves per storefront; colour order and see-through pictures in the full product editor; the store checklist for the wholesaler and the owner)
+
+| | |
+|---|---|
+| Features listed | **792** |
+| Enforced and proven (✅) | **733** |
+| Present but unproven (⚠️) | **59** |
+| Not built (❌) | **0** |
+| **Features lost since the last count** | **0** |
 
 ## Reconciliation — 13 December 2026, 01:30 (Desk #778 follow-up: colours as see-through cut-outs on tiles, colour picker and packs; the product page's packs as one "Packing unit" list with a single Add to order — after Hadi's video of the Moow app)
 
