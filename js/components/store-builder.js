@@ -18,6 +18,8 @@ import { storefrontLayout, saveStorefrontLayout, builderProducts } from "../data
 import { uploadCatalogBillboard } from "../data/uploads.js";
 import { renderStoreChecklist } from "./store-checklist.js";
 import "../lib/store-builder-ar.js";
+import { bestSellersPart } from "./r829-best-tick.js";   // Desk #829 (fix D): tick the best sellers
+import { rawStorefrontLayout } from "../data/r829-best.js";   // Desk #829: the offer_banner switch
 
 const key = (s) => String(s ?? "").trim().toLowerCase();
 
@@ -228,6 +230,16 @@ export function renderStoreBuilder({ sf, wid }) {
 
     // ---- shelves
     body.querySelectorAll("[data-sec]").forEach((cb) => cb.addEventListener("change", () => { state.sections[cb.dataset.sec] = cb.checked; touch(); }));
+    // Desk #829 (fix D): the big offer banner is OFF unless the wholesaler switches it on (sections.offer_banner, 154).
+    // Its switch here now means exactly that; offers still show in the store's On sale shelf either way.
+    { const cb = body.querySelector('[data-sec="offer"]');
+      if (cb) {
+        cb.checked = state.sections.offer_banner === true;
+        rawStorefrontLayout(sf.slug).then((raw) => { state.sections.offer_banner = raw?.sections?.offer_banner === true; cb.checked = state.sections.offer_banner; }).catch(() => {});
+        cb.closest("label")?.querySelector("small")?.replaceChildren(document.createTextNode(t("Off unless you switch it on. Offers always show in the On sale shelf.")));
+        cb.addEventListener("change", (ev) => { ev.stopImmediatePropagation(); state.sections.offer = true; state.sections.offer_banner = cb.checked; touch(); }, true);
+      } }
+    body.querySelector(".sb-foot")?.before(bestSellersPart(products));   // Desk #829: 4 · Best sellers
 
     // ---- save
     saveBtn.addEventListener("click", async () => {
