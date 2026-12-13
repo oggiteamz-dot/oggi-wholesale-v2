@@ -30,6 +30,8 @@ import { sortSizes } from "./size-order.js";
 import { listPopularNow } from "../data/popular.js";
 import { listBuyItAgain } from "../data/reorder.js";
 import { toast } from "../components/toast.js";
+import { flyIn, flyOut, trackPending } from "./animations/r829-fly.js";   // Desk #829 (fix A): + flies into the cart, − flies back
+import { listBestSellerTicks } from "../data/r829-best.js";   // Desk #829 (fix D): the wholesaler's "Best seller" tick
 
 Object.assign(AR, {
   "{n} in your cart": "{n} في سلتك",
@@ -148,6 +150,11 @@ export function arrangeHome(page, api) {
   };
   const extra = find((el) => el.classList?.contains("sa-extra"));
   const foot = find((el) => el.tagName === "FOOTER");
+  // Desk #829 (fix D, screenshot 7): Hadi crossed out the trust strip and the big offer banner. The strip is gone from
+  // the store app; the banner shows only where the wholesaler switched it on in the store builder (offer_banner) —
+  // offers live in the On sale shelf, with red flags and struck-through prices on the tiles.
+  if (map.facts) { map.facts.hidden = true; map.facts.classList.add("r829-off"); }
+  if (map.offer && page.dataset.offerBanner !== "1") { map.offer.hidden = true; map.offer.classList.add("r829-off"); }
 
   // On sale (F6): every product with a live offer or a price below its list price.
   if (!api.signedOut && !api.locked) {
@@ -186,6 +193,7 @@ export function arrangeHome(page, api) {
   loadPopular(api.wid, inStore).then((list) => {
     if (!map.best.isConnected) return;
     flagTiles(page);
+    if (list.length < 2) { r829BestFallback(page, api, inStore, list, map, extra); return; }   // Desk #829: the ticks fill it
     if (list.length < 2) return;
     const s = api.section(t("Best sellers"), t("What shops order most"));
     s.dataset.r164 = "best";
@@ -195,6 +203,26 @@ export function arrangeHome(page, api) {
     extra?.querySelector('[data-rail="popular"]')?.setAttribute("hidden", "");
   }).catch(() => {});
   flagTiles(page);
+}
+
+/**
+ * Desk #829 (fix D): Best sellers must show. When the order history names fewer than two products, the shelf is
+ * filled with the products the wholesaler ticked as "Best seller" (migration 154), after any the history did name.
+ */
+export async function r829BestFallback(page, api, inStore, fromOrders, map, extra) {
+  const ids = await listBestSellerTicks().catch(() => []);
+  const list = [...(fromOrders || [])];
+  for (const id of ids) { const p = inStore.get(id); if (p && !list.includes(p)) list.push(p); }
+  ids.forEach((id) => popularCache.ids.add(id));   // the amber "Best seller" flag on every ticked tile
+  if (!list.length || !map?.best?.isConnected) { flagTiles(page); return list; }
+  const s = api.section(t("Best sellers"), t("What shops order most"));
+  s.dataset.r164 = "best";
+  s.classList.add("r829-best");
+  s.appendChild(api.rail(list.slice(0, 12)));
+  map.best.replaceWith(s);
+  flagTiles(page);
+  extra?.querySelector('[data-rail="popular"]')?.setAttribute("hidden", "");
+  return list;
 }
 
 async function loadPopular(wid, inStore) {
@@ -300,6 +328,13 @@ export function autoCartPacks(card, packs, { wid, series = false } = {}) {
 
   const busy = new Set();
   const lines = () => cart.get(wid);
+  const want = new Map();   // Desk #829: what the buyer has tapped to, row by row, while the cart catches up
+  trackPending(() => {   // Desk #829: the badge counts the taps still on their way to the cart
+    if (!section.isConnected) return 0;
+    let n = 0;
+    want.forEach((w, i) => { n += (w - packsInCart(lines(), packs[i].id)) * (packs[i].components || []).reduce((s, c) => s + (Number(c.qtyPerPack) || 0), 0); });
+    return n;
+  });
 
   function paint() {
     let packsN = 0, pieces = 0;
@@ -307,6 +342,7 @@ export function autoCartPacks(card, packs, { wid, series = false } = {}) {
       const n = packsInCart(lines(), packs[i].id);
       const input = row.querySelector("input");
       if (input && document.activeElement !== input) input.value = String(n);
+      if (input && want.has(i)) input.value = String(want.get(i));   // Desk #829: the number follows every tap
       row.classList.toggle("is-picked", n > 0);
       packsN += n;
       pieces += n * (packs[i].components || []).reduce((s, c) => s + (Number(c.qtyPerPack) || 0), 0);
@@ -360,7 +396,34 @@ export function autoCartPacks(card, packs, { wid, series = false } = {}) {
       row.classList.remove("is-busy");
       paint();
       changed();
+      r829Settle(i, target);   // Desk #829: a refusal flies back; taps made meanwhile are saved next
     }
+  }
+
+  // Desk #829 (fix A). Each tap counts and flies on its own: + sends the colour's picture to the cart icon, − brings
+  // one back. The cart is changed by setPacks (the same calls as before); taps made while it saves are saved next.
+  function r829Tap(i, delta) {
+    const base = want.has(i) ? want.get(i) : packsInCart(lines(), packs[i].id);
+    const next = Math.max(0, base + delta);
+    if (next === base) return true;   // − at zero: nothing to take out, nothing flies
+    want.set(i, next);
+    if (next > base) flyIn(rows[i]); else flyOut(rows[i]);
+    paint();
+    if (!busy.has(i)) setPacks(i, next);
+    return true;
+  }
+  function r829Settle(i, asked) {
+    if (!want.has(i)) return;
+    const have = packsInCart(lines(), packs[i].id);
+    if (have !== Math.max(0, asked)) {   // the server did not take it: show what is really in the cart
+      want.delete(i);
+      if (have < asked) flyOut(rows[i]); else flyIn(rows[i]);
+      paint();
+      return;
+    }
+    if (want.get(i) !== have) { setTimeout(() => setPacks(i, want.get(i)), 0); return; }
+    want.delete(i);
+    paint();
   }
 
   rows.forEach((row, i) => {
@@ -368,12 +431,14 @@ export function autoCartPacks(card, packs, { wid, series = false } = {}) {
     const input = row.querySelector("input");
     const grab = (delta) => (e) => {
       e.preventDefault(); e.stopImmediatePropagation();
+      if (r829Tap(i, delta)) return;   // Desk #829
       setPacks(i, packsInCart(lines(), packs[i].id) + delta);
     };
     minus?.addEventListener("click", grab(-1), true);
     plus?.addEventListener("click", grab(1), true);
     input?.addEventListener("change", (e) => {
       e.stopImmediatePropagation();
+      { const typed = Math.max(0, parseInt(input.value, 10) || 0), had = packsInCart(lines(), packs[i].id); if (typed > had) flyIn(rows[i]); else if (typed < had) flyOut(rows[i]); }   // Desk #829
       setPacks(i, Math.max(0, parseInt(input.value, 10) || 0));
     }, true);
   });
@@ -399,10 +464,18 @@ export function accordionSheet(card, p, { wid, locationId, pricing = {}, currenc
   const vAt = (c, s) => (p.variants || []).find((v) => v.color === c && (v.size || null) === (s || null));
   const open = new Set();
   const busy = new Set();
+  const want = new Map();   // Desk #829: pieces tapped to, size by size, while the cart catches up
+  trackPending(() => {   // Desk #829: the badge counts the taps still on their way to the cart
+    if (!acc.isConnected) return 0;
+    let n = 0;
+    want.forEach((w, id) => { n += w - variantQty(lines(), id); });
+    return n;
+  });
 
   const acc = document.createElement("div");
   acc.className = "r164-acc";
   acc.setAttribute("data-testid", "r164-acc");
+  acc.classList.add("r829-flat");   // Desk #829 (fix C): on the product page every colour is open, no arrows
   const foot = document.createElement("div");
   foot.className = "r164-acc-foot";
   const note = document.createElement("span");
@@ -426,6 +499,7 @@ export function accordionSheet(card, p, { wid, locationId, pricing = {}, currenc
   }
 
   function paint() {
+    colours.forEach((c) => open.add(c));   // Desk #829 (fix C): every colour always open on the product page
     acc.innerHTML = colours.map((c) => {
       const n = colourQty(c);
       const pic = colourPicture(prod, c);
@@ -460,6 +534,7 @@ export function accordionSheet(card, p, { wid, locationId, pricing = {}, currenc
     for (const l of lines()) if (!l.isPack && l.productId === p.id) value += (Number(l.price) || 0) * (Number(l.qty) || 0);
     foot.innerHTML = `<span>${esc(t("Total"))} <b>${total}</b> ${esc(t("pieces"))}${total ? ` · <b>${esc(money(Math.round(value * 100) / 100, currency))}</b>` : ""}</span>`;
     foot.appendChild(note);
+    r829Show();   // Desk #829
   }
 
   async function setQty(v, qty) {
@@ -484,7 +559,51 @@ export function accordionSheet(card, p, { wid, locationId, pricing = {}, currenc
       busy.delete(v.id);
       paint();
       changed();
+      r829Settle(v, qty);   // Desk #829: a refusal flies back; taps made meanwhile are saved next
     }
+  }
+
+  // Desk #829 (fix A + C). The colour rows are not buttons any more (nothing to open), every + flies the colour's
+  // picture into the cart and every − flies it back; the number on screen follows each tap.
+  function r829Pic(v) {
+    const col = [...acc.querySelectorAll(".r164-col")].find((el) => el.dataset.c === v.color);
+    return col?.querySelector(".r164-cut") || col?.querySelector(".r164-colhead") || acc;
+  }
+  function r829Show() {
+    acc.querySelectorAll(".r164-colhead").forEach((h) => { h.tabIndex = -1; h.removeAttribute("aria-label"); h.removeAttribute("aria-expanded"); });
+    want.forEach((n, id) => {
+      const row = [...acc.querySelectorAll(".r164-size")].find((el) => el.dataset.v === id);
+      if (!row) return;
+      const q = row.querySelector(".r164-q");
+      if (q) q.textContent = String(n);
+      const v = (p.variants || []).find((x) => x.id === id);
+      const [minus, plus] = row.querySelectorAll(".r164-b");
+      if (minus) minus.disabled = n <= 0;
+      if (plus && v) plus.disabled = n + step > (Number(v.available) || 0);
+      row.classList.toggle("has-qty", n > 0);
+    });
+  }
+  function r829Tap(v, b) {
+    const base = want.has(v.id) ? want.get(v.id) : variantQty(lines(), v.id);
+    const next = Math.max(0, Math.min(base + Number(b.dataset.d) * step, Number(v.available) || 0));
+    if (next === base) return true;
+    want.set(v.id, next);
+    if (next > base) flyIn(r829Pic(v)); else flyOut(r829Pic(v));
+    r829Show();
+    if (!busy.has(v.id)) setQty(v, next);
+    return true;
+  }
+  function r829Settle(v, asked) {
+    if (!want.has(v.id)) return;
+    const have = variantQty(lines(), v.id);
+    if (have !== asked) {   // refused (stock, a rule): the screen shows only what is really in the cart
+      want.delete(v.id);
+      if (have < asked) flyOut(r829Pic(v)); else flyIn(r829Pic(v));
+      paint();
+      return;
+    }
+    if (want.get(v.id) !== have) { setTimeout(() => setQty(v, want.get(v.id)), 0); return; }
+    want.delete(v.id);
   }
 
   acc.addEventListener("click", (e) => {
@@ -502,6 +621,7 @@ export function accordionSheet(card, p, { wid, locationId, pricing = {}, currenc
     if (!v) return;
     const now = variantQty(lines(), v.id);
     const next = Math.max(0, Math.min(now + Number(b.dataset.d) * step, Number(v.available) || 0));
+    if (r829Tap(v, b)) return;   // Desk #829
     if (next !== now) setQty(v, next);
   });
   // open the colours that already have pieces, so a returning buyer sees what is in the cart

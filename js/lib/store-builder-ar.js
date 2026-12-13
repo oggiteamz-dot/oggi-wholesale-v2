@@ -96,4 +96,9 @@ add({
   "Make see-through pictures for every colour": "فرّغ صور كل الألوان",
   "{made} made, {missed} need your own picture.": "تم تفريغ {made}، و{missed} تحتاج صورتك.",
   "{made} made.": "تم تفريغ {made}.",
+  // Desk #829 (fix D)
+  "Off unless you switch it on. Offers always show in the On sale shelf.": "مطفأ إلا إذا شغّلته. العروض تظهر دائماً في رف التخفيضات.",
+  "4 · Best sellers": "4 · الأكثر مبيعاً",
+  "Tick the styles that sell best. They open your store's home page. Real orders are added on top as they come in.": "اختر الموديلات الأكثر مبيعاً. تظهر أول صفحة متجرك. تُضاف الطلبات الحقيقية فوقها عندما تأتي.",
+  "{n} ticked": "{n} محددة",
 });
