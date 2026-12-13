@@ -4185,3 +4185,18 @@ Green: 60 assertions. Red-proved six ways, each by breaking the code and running
 ```
 
 After restoring: ✓ PASS — 60 assertions.
+
+## check_r831_tiles.mjs — Desk #831, 13 Dec 2026 (the chip off the tile photo)
+
+Green: 10 assertions. Red-proved two ways, then restored:
+
+```
+== 1 flagTiles no longer tidies
+  ✗ 3 flagTiles() moves the chip by itself (every page, every late shelf)
+✗ FAIL — 10 assertions, 1 failed.
+== 2 chip left on the photo
+  ✗ 1a no chip left on any photo
+  ✗ 1b the chip sits right after the code — the same element, moved
+```
+
+After restoring: ✓ PASS — 10 assertions.
