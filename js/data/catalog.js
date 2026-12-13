@@ -163,6 +163,10 @@ function shapeVariant(v, avail) {
     colorRank: v.extra_attrs?.colorRank ?? null,
     // 13 Dec 2026, 00:40 (Desk #778): the colour as a see-through cut-out of the garment, shown instead of a dot.
     cutoutUrl: v.extra_attrs?.cutoutUrl || null,
+    // 13 Dec 2026 (Desk #826, Recording 164): the product's main photo, picked by the wholesaler.
+    heroImage: v.extra_attrs?.heroImage || null,
+    // 13 Dec 2026 (Desk #826): a 360° model, only where the store bought the add-on.
+    model360Url: v.extra_attrs?.model360Url || null,
     size: v.extra_attrs?.size || null,
     sellMode: v.extra_attrs?.sellMode || "open",
     available: avail ? Number(avail.total_available) : 0,
