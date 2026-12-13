@@ -1145,8 +1145,20 @@ broke · ❌ not built
 | 815 | **Home: no trust strip, no big offer banner** — "Wholesale only / N ways to buy / Confirmed fast" is gone from the store app; the big offer banner shows only when the wholesaler switches it on (`sections.offer_banner`, off by default for every store); offers live in the On sale shelf (screenshot 7) | `r164-store.js`, `store-app.js`, `store-builder.js` (inserted lines); migration 154 | `check_r164_fixes.mjs` D1–D3, D7–D8 | ✅ |
 | 816 | **The wholesaler's "Best seller" tick** — a switch in the product editor and "4 · Best sellers" in the store builder; the store app's Best sellers shelf uses order history first and fills from the ticks, and every ticked tile carries the amber flag; read only for the buyer's own store, set only by the product's own wholesaler | migration 154 (`best_seller`, `v2_best_seller_ids`, `v2_my_best_seller_ids`, `v2_set_best_seller`); `js/data/r829-best.js`, `js/components/r829-best-tick.js` | `check_r164_fixes.mjs` D4–D6, D9–D11 | ✅ |
 | 817 | **demo-square shows Best sellers today** — 8 products ticked across shirts, trousers, chinos and tees | migration 154 (data) | walked live at 390 px (Desk #829) | ⚠️ |
+| 818 | **Fewer banners on the tile photo** — the "how it's sold" chip (Series 1-2-1-1-1, By colour · 5 pcs, Min 6 per colour) leaves the photo and sits in the tile's text right under the model code; only the flags stay on the photo (Hadi, 13 Dec 22:51) | `js/lib/r831-tiles.js`, `css/r831.css`; `r164-store.js` flagTiles (inserted line) | `check_r831_tiles.mjs` 1a–3, 4d | ✅ |
+| 819 | **Two flag looks for Baba to pick** — corner ribbons (first flag top-left, second top-right) or two thin ribbons on the left; switched by `.sa[data-flags]`, neither on until chosen | `css/r831.css`, `r831-tiles.js` `setFlagLook()` | `check_r831_tiles.mjs` 4a–4b | ✅ |
 
 
+
+## Reconciliation — 13 December 2026, late night (Desk #831: the "how it's sold" chip off the tile photo, under the code; two flag looks for Baba)
+
+| | |
+|---|---|
+| Features listed | **819** |
+| Enforced and proven (✅) | **756** |
+| Present but unproven (⚠️) | **63** |
+| Not built (❌) | **0** |
+| **Features lost since the last count** | **0** |
 
 ## Reconciliation — 13 December 2026, night (Desk #829: R164 corrections — fly-to-cart on every + / −, the floating "In your cart" card gone, the collapsing moved from the product page to the cart, home without the trust strip and the big offer banner, Best sellers from the wholesaler's ticks; migration 154)
 
