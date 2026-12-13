@@ -105,3 +105,4 @@
 body.sa-on.r829-flying .toast-stack .toast-success{display:none!important}
 /* Desk #829 (re-walk, Arabic): "−10%" reads −10% in a right-to-left page too (it showed as "10%−") */
 .sa .r164-drop,.sa .sa-flag.is-offer,.sa .sa-tile .sa-off,.sa [data-testid="r164-drop"]{direction:ltr;unicode-bidi:isolate}
+body.sa-on .toast-stack .toast-success.r829-q{display:none!important}
