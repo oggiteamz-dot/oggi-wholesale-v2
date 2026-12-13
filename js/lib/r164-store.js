@@ -32,6 +32,7 @@ import { listBuyItAgain } from "../data/reorder.js";
 import { toast } from "../components/toast.js";
 import { flyIn, flyOut, trackPending } from "./animations/r829-fly.js";   // Desk #829 (fix A): + flies into the cart, − flies back
 import { listBestSellerTicks } from "../data/r829-best.js";   // Desk #829 (fix D): the wholesaler's "Best seller" tick
+import { tidyTiles } from "./r831-tiles.js";   // Desk #831: fewer banners on the tile photo
 
 Object.assign(AR, {
   "{n} in your cart": "{n} في سلتك",
@@ -249,6 +250,7 @@ export function flagTiles(root) {
     if (offer) f.classList.add("is-second");
     ph.appendChild(f);
   });
+  tidyTiles(root);   // Desk #831: the "how it's sold" chip off the photo, under the code
 }
 
 // ------------------------------------------------------------------ PRODUCT PAGE (F1, F2, F10) --
