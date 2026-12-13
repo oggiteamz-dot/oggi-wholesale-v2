@@ -333,23 +333,26 @@ function mount(...nodes) { const app = $("#app"); app.replaceChildren(...nodes);
 
 // ---- sign in
 function renderSignIn(msg = "") {
-  const email = h("input", { class: "field", type: "email", placeholder: "Email", autocomplete: "username", required: true, inputmode: "email" });
+  const email = h("input", { class: "field", type: "text", placeholder: "Store login (e.g. square)", autocomplete: "username", required: true,
+    autocapitalize: "none", autocorrect: "off", spellcheck: "false" });
   const pass = h("input", { class: "field", type: "password", placeholder: "Password", autocomplete: "current-password", required: true });
   const err = h("div", { class: "err-line" }, msg);
   const btn = h("button", { class: "btn primary wide", type: "submit" }, "Sign in");
   const form = h("form", { onsubmit: async (e) => {
     e.preventDefault();
     btn.disabled = true; btn.replaceChildren(h("span", { class: "spin" }));
-    const { error } = await sb.auth.signInWithPassword({ email: email.value.trim(), password: pass.value });
+    let login = email.value.trim().toLowerCase();
+    if (login && !login.includes("@")) login += "@oggiwholesale.app";     // store logins are short names (square → square@oggiwholesale.app)
+    const { error } = await sb.auth.signInWithPassword({ email: login, password: pass.value });
     btn.disabled = false; btn.textContent = "Sign in";
-    if (error) err.textContent = /invalid/i.test(error.message) ? "Wrong email or password." : error.message;
+    if (error) err.textContent = /invalid/i.test(error.message) ? "Wrong login or password." : error.message;
   } }, email, pass, err, btn);
   mount(h("div", { class: "signin" },
     h("div", { class: "logo" }),
     h("div", { class: "t-display" }, "Estalon"),
     h("div", { class: "t-body", style: { color: "var(--muted)", marginTop: "6px" } }, "Product photos in. Studio images out."),
     form,
-    h("div", { class: "t-small", style: { marginTop: "18px", textAlign: "center" } }, "Use the same account as your OGGI wholesale store."),
+    h("div", { class: "t-small", style: { marginTop: "18px", textAlign: "center" } }, "Use the same login as your OGGI wholesale store."),
   ));
 }
 function renderNotWholesaler() {
