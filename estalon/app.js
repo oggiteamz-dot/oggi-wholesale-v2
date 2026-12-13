@@ -759,27 +759,31 @@ async function deskHandoff() {
     if (j.token_hash) await sb.auth.verifyOtp({ type: "magiclink", token_hash: j.token_hash });
   } catch { /* falls through to the sign-in page */ }
 }
+let booted = false;
 async function onUser(user) {
-  if (S.user?.id === user?.id) return;
+  if (booted && (S.user?.id ?? null) === (user?.id ?? null)) return;
+  booted = true;
   S.user = user; S.notWholesaler = false; S.batches = []; S.loaded = false; S.drafts = [];
   if (!user) { clearTimeout(pollT); return route(); }
-  S.drafts = (await idb.get("kv", draftKey()).catch(() => null)) || [];
+  const withTimeout = (pr, ms) => Promise.race([pr, sleep(ms).then(() => null)]);
+  S.drafts = (await withTimeout(idb.get("kv", draftKey()).catch(() => null), 2500)) || [];
   // photos that were uploading when the app closed: start them again
   for (const d of S.drafts) for (const p of d.products) {
     if (p.phase === "sending") p.phase = "queued";
     for (const ph of p.photos) {
       if (ph.state === "uploading" || ph.state === "preparing") ph.state = "queued";
       if (ph.state !== "done") ph.tries = 0;
-      if (p.phase !== "sent") { const b = await idb.get("blobs", ph.id).catch(() => null); if (b) blobUrl(ph.id, b); }
+      if (p.phase !== "sent") { const b = await withTimeout(idb.get("blobs", ph.id).catch(() => null), 2500); if (b) blobUrl(ph.id, b); }
     }
   }
   route();
   refresh();
 }
 (async function boot() {
-  await deskHandoff();
-  const { data } = await sb.auth.getSession();
-  await onUser(data?.session?.user || null);
+  await deskHandoff().catch(() => {});
+  let user = null;
+  try { const { data } = await sb.auth.getSession(); user = data?.session?.user || null; } catch { /* show sign-in */ }
+  await onUser(user);
   sb.auth.onAuthStateChange((_e, session) => onUser(session?.user || null));
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/estalon/sw.js", { scope: "/estalon/" }).catch(() => {});
   window.addEventListener("online", pump);
