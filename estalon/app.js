@@ -17,6 +17,8 @@ import { initStyle, tile as styleTile, renderStyle, resetStyle } from "/estalon/
 
 // Dec 14 2026: Style Guide tab (the Desk's own style guide, style.js), "Add to my store" on finished batches
 // (v2_estalon_approve -> the images go into this store's catalogue), and an optional wholesale price per product.
+// Dec 14 2026 (later): every batch picks where it goes — My store / Social media / WhatsApp / Google Drive (DEST) — and
+// the finished batch is delivered there; the Colours section is gone (Gemini reads the colours from the photos).
 
 const SB_URL = "https://olaipgdckbgjediddloj.supabase.co";
 const SB_KEY = "sb_publishable_GnN_sh_xneseBc9dya4Vpg_eziJoPI5";
@@ -76,10 +78,21 @@ const KINDS = [
   { id: "colours", name: "Multicolour", desc: "Every colour together in one image" },
   { id: "closeup", name: "Close-ups", desc: "The details: fabric, print, labels" },
   { id: "creative", name: "Creative", desc: "A bold, eye-catching shot for ads" },
-  { id: "colour", name: "Each colour", desc: "One image for every colour" },
+  { id: "colour", name: "Each colour", desc: "One image for each colour in your photos" },
 ];
 const KIND_LABEL = { hero: "Hero", colours: "Multicolour", closeup: "Close-up", creative: "Creative", colour: "Colour", main: "Main", worn: "Worn" };
 const DEFAULT_KINDS = ["hero", "colours", "closeup"];
+const DEST = {
+  store: { name: "My store", desc: "Onto the products in your online wholesale store", btn: "Add to my store", done: "In store", going: "Going in…",
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6"/></svg>' },
+  social: { name: "Social media", desc: "Made for posting — saved to Google Drive to download", btn: "Save to Drive", done: "In Drive", going: "Saving…",
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="1" fill="currentColor"/></svg>' },
+  whatsapp: { name: "WhatsApp", desc: "Sent straight to your WhatsApp", btn: "Send to my WhatsApp", done: "Sent", going: "Sending…",
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19l-4 1z"/><path d="M9 9.5c.3 1.8 2.7 4.2 4.5 4.5l1-1.2 2 .8c-.2 1.4-1.3 2-2.5 1.8-3-.6-5.6-3.2-6.2-6.2-.2-1.2.4-2.3 1.8-2.5l.8 2z" stroke-width="1.4"/></svg>' },
+  drive: { name: "Google Drive", desc: "Saved to a Drive folder you can open and download", btn: "Save to Drive", done: "In Drive", going: "Saving…",
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M8.5 4h7l5.5 9.5-3.5 6h-11L3 13.5z"/><path d="M8.5 4l5.5 9.5H21M3 13.5h11L10.5 19.5"/></svg>' },
+};
+const destOf = (b) => DEST[b?.channel] ? b.channel : "store";
 const SWATCH = {
   black: "#111", white: "#fff", grey: "#9a9a9a", gray: "#9a9a9a", navy: "#1f2a44", blue: "#2f6fdf", "light blue": "#9ec5ef", "sky blue": "#9ec5ef",
   beige: "#d9c7a7", cream: "#f2e9d8", brown: "#6b4a2e", camel: "#b88a55", khaki: "#b5a56f", olive: "#6b6b2e", green: "#2e8b57",
@@ -141,13 +154,13 @@ function newProduct(prev) {
   };
 }
 function newDraft() {
-  const d = { key: uid(), startedAt: Date.now(), closed: false, products: [newProduct()] };
+  const d = { key: uid(), startedAt: Date.now(), closed: false, dest: null, wa: "", products: [newProduct()] };
   S.drafts.unshift(d);
   saveDrafts();
   return d;
 }
 function imageCount(p) {
-  return p.styles.reduce((n, s) => n + (s === "colour" ? Math.max(p.colours.length, 1) : 1), 0);
+  return p.styles.reduce((n, s) => n + (s === "colour" ? Math.max(p.colours.length, 1) : 1), 0);   // "Each colour" counts 1 here; the real number is one per colour in the photos
 }
 
 // ------------------------------------------------------------------ photos: shrink, keep, upload (with progress)
@@ -249,7 +262,7 @@ async function send() {
         if (live.some((x) => x.state !== "done")) continue;             // still uploading: comes back here when they land
         p.phase = "sending"; renderSent();
         const item = { key: p.key, code: p.code.trim(), price: String(p.price || "").trim(), colours: p.colours, sizes: p.sizes, gender: p.gender, note: p.note.trim(),
-          styles: p.styles, photos: live.map((x) => x.path) };
+          styles: p.styles, photos: live.map((x) => x.path), dest: d.dest || "store", wa: d.wa || "" };
         const { data, error } = await sb.rpc("v2_estalon_add_item", { p_batch_key: d.key, p_item: item, p_note: "" });
         if (error) {
           const m = String(error.message || error);
@@ -275,6 +288,7 @@ async function send() {
 }
 function friendly(m) {
   if (/no_code/.test(m)) return "Add the item code.";
+  if (/no_whatsapp_number/.test(m)) return "Add your WhatsApp number first.";
   if (/no_photos/.test(m)) return "Add at least one photo.";
   if (/bad_photo_path/.test(m)) return "A photo didn't upload properly — remove it and add it again.";
   if (/plan_no_desk/.test(m)) return "Your plan doesn't include Estalon images yet — contact OGGI.";
@@ -292,6 +306,7 @@ async function refresh() {
     return;
   }
   S.wid = data.wid; S.store = data.store || ""; S.cap = data.cap; S.batches = data.batches || [];
+  if (!S.destInfo) sb.rpc("v2_estalon_dest_info").then(({ data: di }) => { if (di) S.destInfo = di; }).catch(() => {});
   S.loaded = true;
   if (location.hash.startsWith("#/b/")) renderDetail(); else if (!location.hash.startsWith("#/batch")) renderHome(); else renderSent();
   pump();
@@ -401,7 +416,7 @@ function renderHome() {
       h("div", { class: "meta" },
         h("div", { class: "grow" },
           h("div", { class: "t-head" }, `${items.length} product${items.length === 1 ? "" : "s"} · ${nImg} image${nImg === 1 ? "" : "s"}`),
-          h("div", { class: "t-small" }, `${when} · ${items.slice(0, 3).map((x) => x.code).join(", ")}${items.length > 3 ? "…" : ""}`)),
+          h("div", { class: "t-small" }, `${when} · ${DEST[destOf(b)].name} · ${items.slice(0, 3).map((x) => x.code).join(", ")}${items.length > 3 ? "…" : ""}`)),
         h("span", { class: `pill ${st.cls}` }, st.text))));
   });
 
@@ -465,6 +480,7 @@ let formEl = null, formProduct = null;
 function renderBatch() {
   let d = openDraft();
   if (!d) d = newDraft();
+  if (!d.dest) return renderDest(d);
   if (!activeProduct(d)) d.products.push(newProduct(d.products[d.products.length - 1]));
   formProduct = activeProduct(d);
   const n = d.products.indexOf(formProduct) + 1;
@@ -473,6 +489,10 @@ function renderBatch() {
       h("button", { class: "icon-btn", "aria-label": "Save and exit", html: I.back, onclick: exitBatch }),
       h("div", { class: "grow" }, h("div", { class: "t-head" }, "New batch"),
         h("div", { class: "t-small", id: "batchSub" }, "")),
+      h("button", { class: "dest-chip", "aria-label": "Where this batch goes", onclick: () => {
+        if (d.products.some((p) => p.phase !== "editing")) return toast(`This batch goes to ${DEST[d.dest].name} — start a new batch for somewhere else.`);
+        d.dest = null; saveDrafts(); renderBatch();
+      } }, h("span", { html: DEST[d.dest].icon }), DEST[d.dest].name),
     ),
     h("div", { class: "page" },
       h("div", { id: "sentList" }),
@@ -486,6 +506,45 @@ function renderBatch() {
   );
   renderSent(); renderDockInfo();
 }
+// ---- "Where is this batch going?" (asked once per batch, before the first product)
+function renderDest(d) {
+  const info = S.destInfo || {};
+  let pick = d.dest || (DEST[info.last] ? info.last : "store");
+  const wa = h("input", { class: "field", type: "tel", inputmode: "tel", placeholder: "Your WhatsApp number, e.g. 961 70 123 456", value: d.wa || info.wa || "" });
+  const list = h("div", { class: "kinds dest-list" });
+  const waBox = h("div", { class: "dest-wa" });
+  const paint = () => {
+    list.replaceChildren(...Object.entries(DEST).map(([id, x]) => h("button", { type: "button", class: `kind ${pick === id ? "on" : ""}`, "aria-pressed": pick === id ? "true" : "false",
+      onclick: () => { pick = id; paint(); } },
+      h("span", { class: "ico", html: x.icon }),
+      h("span", { class: "grow" }, h("div", { class: "name" }, x.name), h("div", { class: "desc" }, x.desc)),
+      h("span", { class: "box", html: I.check }))));
+    waBox.replaceChildren();
+    if (pick === "whatsapp") {
+      if (info.wa_target) waBox.append(h("div", { class: "t-small" }, `They'll be sent to your "${info.wa_target}" chat.`));
+      else waBox.append(h("div", { class: "t-label", style: { margin: "4px 0 8px" } }, "Send them to"), wa);
+    }
+  };
+  paint();
+  const go = () => {
+    if (pick === "whatsapp" && !info.wa_target) {
+      const digits = wa.value.replace(/[^0-9]/g, "").replace(/^00/, "");
+      if (digits.length < 10) { toast("Add your WhatsApp number with the country code (e.g. 961…)"); wa.focus(); return; }
+      d.wa = digits;
+    }
+    d.dest = pick; saveDrafts(); renderBatch();
+  };
+  mount(
+    h("div", { class: "bar lined" },
+      h("button", { class: "icon-btn", "aria-label": "Back", html: I.back, onclick: () => { closeDraft(d); location.hash = "#/"; } }),
+      h("div", { class: "grow" }, h("div", { class: "t-head" }, "New batch"), h("div", { class: "t-small" }, "Step 1 of 2"))),
+    h("div", { class: "page" },
+      h("div", { class: "t-title", style: { margin: "10px 2px 4px" } }, "Where is this batch going?"),
+      h("div", { class: "t-small", style: { margin: "0 2px 16px" } }, "Estalon makes the images in the look you chose for that place, then sends them there."),
+      list, waBox),
+    h("div", { class: "dock" }, h("div", { class: "inner" }, h("button", { class: "btn primary wide", onclick: go }, "Continue"))));
+}
+
 function renderDockInfo() {
   const el = $("#dockInfo");
   const sub = $("#batchSub");
@@ -572,9 +631,6 @@ function buildForm(p, n) {
           oninput: (e) => { p.price = e.target.value.replace(/[^0-9.]/g, ""); saveDrafts(); } })),
       h("div", { class: "t-small", style: { marginTop: "6px" } }, "With a price, the product shows in your store as soon as you add its images. Without one it is saved hidden until you add a price.")),
     h("div", { class: "block" }, h("div", { class: "t-label" }, "For"), h("div", { class: "seg", id: "seg" })),
-    h("div", { class: "block" }, h("div", { class: "t-label" }, "Colours"), h("div", { class: "chips", id: "colChips" }),
-      h("div", { class: "chip-input" }, colourIn, h("button", { class: "btn ghost", type: "button", onclick: () => { addColour(colourIn.value); colourIn.value = ""; } }, "Add")),
-      h("div", { class: "chips suggest", id: "colSuggest" })),
     h("div", { class: "block" }, h("div", { class: "t-label" }, "Sizes"), h("div", { class: "chips", id: "sizeChips" }),
       h("div", { class: "chip-input" }, sizeIn, h("button", { class: "btn ghost", type: "button", onclick: () => { addSize(sizeIn.value); sizeIn.value = ""; } }, "Add"))),
     h("div", { class: "block" }, h("div", { class: "t-label" }, "Additional info"), note),
@@ -647,7 +703,7 @@ function renderKinds() {
   if (!box) return;
   box.replaceChildren(...KINDS.map((k) => {
     const on = p.styles.includes(k.id);
-    const desc = k.id === "colour" ? (p.colours.length ? `One image for every colour (${p.colours.length} images)` : k.desc) : k.desc;
+    const desc = k.desc;
     return h("button", { type: "button", class: `kind ${on ? "on" : ""}`, "aria-pressed": on ? "true" : "false", onclick: () => {
       p.styles = on ? p.styles.filter((x) => x !== k.id) : [...p.styles, k.id];
       saveDrafts(); renderKinds(); $("#formErr").textContent = "";
@@ -656,10 +712,11 @@ function renderKinds() {
       h("span", { class: "grow" }, h("div", { class: "name" }, k.name), h("div", { class: "desc" }, desc)),
       h("span", { class: "box", html: I.check }));
   }));
-  const t = imageCount(p);
-  $("#imgTotal").replaceChildren(h("span", {}, "Images for this product"), h("b", {}, `${t}`));
+  const t = imageCount(p), each = p.styles.includes("colour"), fixed = each ? t - 1 : t;
+  const label = each ? (fixed ? `${fixed} + 1 per colour` : "1 per colour") : `${t}`;
+  $("#imgTotal").replaceChildren(h("span", {}, "Images for this product"), h("b", {}, label));
   const top = $("#imgTotalTop");
-  if (top) top.textContent = t ? `${t} image${t === 1 ? "" : "s"}` : "";
+  if (top) top.textContent = t ? `${label} image${!each && t === 1 ? "" : "s"}` : "";
 }
 function validate(p) {
   const live = p.photos.filter((x) => x.state !== "error");
@@ -731,12 +788,12 @@ function renderDetail() {
             h("div", { class: "st t-small", style: { display: "flex", alignItems: "center", gap: "6px" } }, h("span", { class: `dot-s ${st.cls}` }), st.text))),
         imgs.length || ghosts ? h("div", { class: "grid-imgs" },
           imgs.map((m, k) => {
-            const tag = m.status === "approved" ? (m.store === "done" ? ["instore", "In store"] : ["going", "Going in…"]) : ["", KIND_LABEL[m.slot] || m.slot];
+            const tag = m.status === "approved" ? (delivered(b, m) ? ["instore", DEST[destOf(b)].done] : ["going", DEST[destOf(b)].going]) : ["", KIND_LABEL[m.slot] || m.slot];
             return h("button", { onclick: () => viewer(list, k) }, h("img", { src: m.url, alt: "", loading: "lazy" }),
               h("span", { class: `tag ${tag[0]}` }, tag[1]));
           }),
           Array.from({ length: ghosts }, () => h("button", { class: "ghost", disabled: true }))) : null,
-        itemStoreRow(it)));
+        itemStoreRow(it, b)));
     }
   }
   const st = b ? batchState(b) : null;
@@ -744,7 +801,7 @@ function renderDetail() {
     h("div", { class: "bar lined" },
       h("button", { class: "icon-btn", "aria-label": "Back", html: I.back, onclick: () => location.hash = "#/" }),
       h("div", { class: "grow" }, h("div", { class: "t-head" }, b ? `Batch · ${new Date(b.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : "Batch"),
-        b ? h("div", { class: "t-small" }, `${(b.items || []).length} products`) : null),
+        b ? h("div", { class: "t-small" }, `${(b.items || []).length} product${(b.items || []).length === 1 ? "" : "s"} · ${DEST[destOf(b)].name}`) : null),
       st ? h("span", { class: `pill ${st.cls}` }, st.text) : null),
     body);
 }
@@ -756,38 +813,75 @@ async function addToStore(runs, btn) {
   if (!runs.length) return;
   if (btn) { btn.disabled = true; btn.replaceChildren(h("span", { class: "spin" })); }
   const { data, error } = await sb.rpc("v2_estalon_approve", { p_runs: runs });
-  if (error) { toast("Couldn't add them — " + String(error.message).slice(0, 80)); if (btn) { btn.disabled = false; btn.textContent = "Try again"; } return; }
-  toast(`${data?.approved || runs.length} image${(data?.approved || runs.length) === 1 ? "" : "s"} going into your store`);
+  if (error) { toast(/no_whatsapp_number/.test(error.message) ? "No WhatsApp number on this batch" : "Couldn't do it — " + String(error.message).slice(0, 80)); if (btn) { btn.disabled = false; btn.textContent = "Try again"; } return; }
+  const n = data?.approved || runs.length, ch = destOf(S.batches.find((b) => (b.items || []).some((it) => (it.images || []).some((m) => runs.includes(m.run)))));
+  toast(`${n} image${n === 1 ? "" : "s"} ${{ store: "going into your store", whatsapp: "sending to your WhatsApp", drive: "saved to Google Drive", social: "saved to Google Drive" }[ch]}`);
   await refresh();
   setTimeout(refresh, 6000);
 }
+function delivered(b, m) {
+  const d = destOf(b);
+  if (d === "store") return m.store === "done";
+  if (d === "whatsapp") return m.sent === "sent";
+  return true;                                           // Drive: the images are already in the folder
+}
+const driveUrl = (id) => `https://drive.google.com/drive/folders/${id}`;
 function storeBox(b) {
-  const items = b.items || [];
+  const items = b.items || [], d = destOf(b), x = DEST[d];
   const waiting = items.flatMap((it) => (busyItem(it) ? [] : notInStore(it)));
   const all = items.flatMap((it) => (it.images || []).filter((m) => m.url));
   if (!all.length) return null;
+  const extras = d === "drive" || d === "social"
+    ? h("div", { class: "dest-actions" }, h("button", { class: "btn ghost", onclick: (e) => downloadAll(b, e.currentTarget) }, "Download all"))
+    : null;
   if (!waiting.length) {
-    const going = all.some((m) => m.status === "approved" && m.store !== "done");
-    return h("div", { class: "store-all done" },
-      h("div", { class: "t-head" }, going ? "Going into your store…" : "In your store"),
-      h("div", { class: "t-small" }, going ? "The approved images are being added to your catalogue now." :
-        "Approved images are on these products in your wholesale store."));
+    const going = all.some((m) => m.status === "approved" && !delivered(b, m));
+    const head = { store: going ? "Going into your store…" : "In your store", whatsapp: going ? "Sending to your WhatsApp…" : "Sent to your WhatsApp",
+      drive: "Saved to Google Drive", social: "Saved for social media" }[d];
+    const body = { store: going ? "The approved images are being added to your catalogue now." : "Approved images are on these products in your wholesale store.",
+      whatsapp: going ? "They'll arrive one by one in a few minutes." : `Sent to ${b.wa ? "+" + b.wa : "your WhatsApp"}.`,
+      drive: "Open each product's folder below, or download everything at once.", social: "Open each product's folder below, or download everything at once." }[d];
+    return h("div", { class: "store-all done" }, h("div", { class: "t-head" }, head), h("div", { class: "t-small" }, body), extras);
   }
   const btn = h("button", { class: "btn primary wide", onclick: () => addToStore(waiting.map((m) => m.run), btn) },
-    `Add all ${waiting.length} image${waiting.length === 1 ? "" : "s"} to my store`);
+    { store: `Add all ${waiting.length} image${waiting.length === 1 ? "" : "s"} to my store`,
+      whatsapp: `Send all ${waiting.length} to my WhatsApp`, drive: `Save all ${waiting.length} to Drive`, social: `Save all ${waiting.length} to Drive` }[d]);
+  const body = { store: "One tap puts these images on the products in your wholesale store. A product that isn't in your store yet is created from its code and sizes.",
+    whatsapp: `One tap sends them to ${b.wa ? "+" + b.wa : "your WhatsApp"}.`,
+    drive: "One tap saves them to Google Drive, with a folder for each product.",
+    social: "One tap saves them to Google Drive for your posts, with a folder for each product." }[d];
   return h("div", { class: "store-all" },
-    h("div", { class: "t-head" }, "Happy with them?"),
-    h("div", { class: "t-small" }, "One tap puts these images on the products in your wholesale store. A product that isn't in your store yet is created from its code, colours and sizes."),
-    btn);
+    h("div", { class: "dest-line" }, h("span", { html: x.icon }), `Going to ${x.name}`),
+    h("div", { class: "t-head" }, "Happy with them?"), h("div", { class: "t-small" }, body), btn, extras);
 }
-function itemStoreRow(it) {
+function itemStoreRow(it, b) {
+  const d = destOf(b);
   const waiting = busyItem(it) ? [] : notInStore(it);
-  const noPrice = !String(it.details?.price ?? "").trim();
-  if (!waiting.length && !(noPrice && (it.images || []).length)) return null;
-  const btn = waiting.length ? h("button", { class: "btn ghost sm", onclick: () => addToStore(waiting.map((m) => m.run), btn) }, "Add to store") : null;
-  return h("div", { class: "store-row" },
-    h("span", { class: "t-small" }, noPrice ? "No price — saved hidden in your store until you add one" : `${waiting.length} not in your store yet`),
-    btn);
+  const noPrice = d === "store" && !String(it.details?.price ?? "").trim();
+  const folder = (d === "drive" || d === "social") && it.folder && (it.images || []).some((m) => m.status === "approved");
+  if (!waiting.length && !(noPrice && (it.images || []).length) && !folder) return null;
+  const btn = waiting.length ? h("button", { class: "btn ghost sm", onclick: () => addToStore(waiting.map((m) => m.run), btn) }, DEST[d].btn) : null;
+  const left = folder ? h("a", { class: "t-small dest-link", href: driveUrl(it.folder), target: "_blank", rel: "noopener" }, "Open in Google Drive ↗")
+    : h("span", { class: "t-small" }, noPrice && !waiting.length ? "No price — saved hidden in your store until you add one"
+      : `${waiting.length} not ${d === "store" ? "in your store" : d === "whatsapp" ? "sent" : "saved"} yet`);
+  return h("div", { class: "store-row" }, left, btn);
+}
+// every image of a batch in one zip (JSZip from cdnjs, loaded only when asked)
+let zipLib;
+async function downloadAll(b, btn) {
+  const list = (b.items || []).flatMap((it) => (it.images || []).filter((m) => m.url).map((m, k) => ({ url: m.url, name: `${it.code} · ${KIND_LABEL[m.slot] || m.slot} ${k + 1}.jpg` })));
+  if (!list.length) return;
+  const label = btn.textContent;
+  btn.disabled = true; btn.replaceChildren(h("span", { class: "spin" }), " Preparing…");
+  try {
+    zipLib ??= new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"; sc.onload = () => ok(window.JSZip); sc.onerror = no; document.head.append(sc); });
+    const JSZip = await zipLib, zip = new JSZip();
+    for (const f of list) zip.file(f.name.replace(/[\\/:*?"<>|]+/g, "-"), await (await fetch(f.url)).blob());
+    const blob = await zip.generateAsync({ type: "blob" });
+    const a = h("a", { href: URL.createObjectURL(blob), download: `Estalon batch ${new Date(b.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}.zip` });
+    document.body.append(a); a.click(); a.remove();
+  } catch { toast("Couldn't download — try again"); }
+  finally { btn.disabled = false; btn.textContent = label; }
 }
 
 // ---- full-screen viewer (swipe or tap the sides)
@@ -824,7 +918,7 @@ let booted = false;
 async function onUser(user) {
   if (booted && (S.user?.id ?? null) === (user?.id ?? null)) return;
   booted = true;
-  S.user = user; S.notWholesaler = false; S.batches = []; S.loaded = false; S.drafts = [];
+  S.user = user; S.notWholesaler = false; S.batches = []; S.loaded = false; S.drafts = []; S.destInfo = null;
   resetStyle();
   if (!user) { clearTimeout(pollT); return route(); }
   const withTimeout = (pr, ms) => Promise.race([pr, sleep(ms).then(() => null)]);

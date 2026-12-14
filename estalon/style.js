@@ -26,6 +26,10 @@ const SVG = {
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
 };
 
+// Visual directions have a "used for" tag; one direction can be on for each place (Dec 14 2026)
+const PLACES = [["all", "Everything"], ["store", "My store"], ["social", "Social media"], ["whatsapp", "WhatsApp"], ["drive", "Google Drive"]];
+const placeName = (c) => (PLACES.find((p) => p[0] === c) || PLACES[0])[1];
+
 let X = null;                     // helpers handed over by app.js
 const G = { home: null, loading: null };
 let deck = null;
@@ -118,6 +122,7 @@ async function styleHome() {
     const act = dirs.find((x) => x.active) || dirs[0];
     body.replaceChildren(
       h("p", { class: "sg-intro" }, "Swipe right on what you like and left on what you don't. Estalon follows your picks for every new product."),
+      h("p", { class: "t-small", style: { margin: "0 2px" } }, "Give a direction a place (like Social media) and batches going there follow it. Everything else follows the look that's on for Everything."),
       h("div", { class: "t-label sg-h" }, "Your look"),
       h("div", { class: "sg-dirs" }, dirs.map(dirRow)),
       h("div", { class: "sg-dir-actions" },
@@ -134,17 +139,17 @@ function dirRow(dir) {
   return h("div", { class: `sg-dir ${dir.active ? "on" : ""}` },
     h("button", { class: "sg-radio", "aria-label": dir.active ? "This look is on" : "Switch this look on", onclick: () => toggleDir(dir, !dir.active) }, h("span")),
     h("button", { class: "grow sg-dir-main", onclick: () => (location.hash = `#/style/dir/${dir.id}`) },
-      h("div", { class: "name" }, dirName(dir)),
+      h("div", { class: "name" }, dirName(dir), h("span", { class: `place-tag ${dir.channel === "all" ? "all" : ""}` }, placeName(dir.channel))),
       h("div", { class: "t-small" }, dir.is_default ? "The style OGGI uses for you today" :
         (dir.note || `${dir.notes || 0} reference${dir.notes === 1 ? "" : "s"}`))),
-    dir.active ? h("span", { class: "pill ready" }, "On") : null);
+    dir.active ? h("span", { class: "pill ready" }, dir.channel === "all" ? "On" : "On here") : null);
 }
 async function toggleDir(dir, on) {
   if (dir.is_default && !on) return X.toast("The main look is used whenever nothing else is on.");
   try {
     const r = await rpc("sg_direction_toggle", { p_id: dir.id, p_on: on });
     if (G.home) G.home.directions = r.directions;
-    X.toast(on ? `${dirName(dir)} is on — new products follow it` : "Back to the main look");
+    X.toast(on ? `${dirName(dir)} is on${dir.channel === "all" ? "" : " for " + placeName(dir.channel)} — new batches follow it` : "Switched off");
     if (/^#\/style\/?$/.test(location.hash)) styleHome(); else direction(dir.id);
   } catch (e) { X.toast(friendly(e)); }
 }
@@ -479,11 +484,11 @@ async function direction(id) {
   };
   body.replaceChildren(
     h("div", { class: "sg-dir " + (dir.active ? "on" : ""), style: { marginTop: "6px" } },
-      h("div", { class: "grow" }, h("div", { class: "name" }, dirName(dir)),
+      h("div", { class: "grow" }, h("div", { class: "name" }, dirName(dir), h("span", { class: `place-tag ${dir.channel === "all" ? "all" : ""}` }, placeName(dir.channel))),
         h("div", { class: "t-small", style: { whiteSpace: "normal" } }, dir.is_default ? "The style OGGI uses for you today. Anything you add here sharpens it." : (dir.note || "Your own direction."))),
       dir.active ? h("span", { class: "pill ready" }, "On") : h("button", { class: "btn primary sm", onclick: () => toggleDir(dir, true) }, "Switch on")),
     !dir.is_default ? h("div", { class: "sg-dir-actions" },
-      h("button", { class: "btn ghost", onclick: () => editDirection(dir) }, "Rename"),
+      h("button", { class: "btn ghost", onclick: () => editDirection(dir) }, "Edit"),
       dir.active ? h("button", { class: "btn ghost", onclick: () => toggleDir(dir, false) }, "Switch off") : null) : null,
     h("div", { class: "t-label sg-h" }, "Add to this mood board"),
     composer({ direction: id, photos: true, onSaved: load }),
@@ -493,18 +498,27 @@ async function direction(id) {
     notes);
   load();
 }
+function placePicker(cur) {
+  const st = { v: cur || "all" };
+  const box = h("div", { class: "chips", style: { margin: "6px 0 4px" } });
+  const paint = () => box.replaceChildren(...PLACES.map(([id, nm]) => h("button", { type: "button", class: `chip ${st.v === id ? "on" : ""}`, onclick: () => { st.v = id; paint(); } }, nm)));
+  paint();
+  st.el = h("div", {}, h("div", { class: "t-label", style: { margin: "14px 0 4px" } }, "Used for"), box);
+  return st;
+}
 function newDirection() {
   const name = h("input", { class: "field", placeholder: "Name it, e.g. Summer 2027 — beach and linen" });
   const note = h("textarea", { class: "field", placeholder: "What should it look like? (optional)" });
+  const place = placePicker("all");
   openSheet((c) => [
     h("div", { class: "t-title" }, "New visual direction"),
-    h("div", { class: "t-small", style: { margin: "4px 0 14px" } }, "A whole new look of your own. It switches on straight away and every new product follows it until you switch it off."),
-    name, note,
+    h("div", { class: "t-small", style: { margin: "4px 0 14px" } }, "A whole new look of your own. It switches on straight away for the place you pick, until you switch it off."),
+    name, note, place.el,
     h("div", { class: "btns" },
       h("button", { class: "btn primary wide", onclick: async () => {
         if (!name.value.trim()) return X.toast(friendly("need_name"));
         try {
-          const r = await rpc("sg_direction_new", { p_name: name.value.trim(), p_note: note.value.trim(), p_activate: true });
+          const r = await rpc("sg_direction_new", { p_name: name.value.trim(), p_note: note.value.trim(), p_activate: true, p_channel: place.v });
           if (G.home) G.home.directions = r.directions;
           c(); location.hash = `#/style/dir/${r.id}`;
           X.toast("Made and switched on — now add photos to its mood board");
@@ -517,13 +531,14 @@ function editDirection(dir) {
   const name = h("input", { class: "field", value: dir.name });
   const note = h("textarea", { class: "field" });
   note.value = dir.note || "";
+  const place = placePicker(dir.channel);
   openSheet((c) => [
-    h("div", { class: "t-title", style: { marginBottom: "12px" } }, "Rename this direction"),
-    name, note,
+    h("div", { class: "t-title", style: { marginBottom: "12px" } }, "Edit this direction"),
+    name, note, place.el,
     h("div", { class: "btns" },
       h("button", { class: "btn primary wide", onclick: async () => {
         try {
-          const r = await rpc("sg_direction_edit", { p_id: dir.id, p_name: name.value.trim(), p_note: note.value.trim() });
+          const r = await rpc("sg_direction_edit", { p_id: dir.id, p_name: name.value.trim(), p_note: note.value.trim(), p_channel: place.v });
           if (G.home) G.home.directions = r.directions;
           c(); direction(dir.id);
         } catch (e) { X.toast(friendly(e)); }
