@@ -1,0 +1,28 @@
+-- 157 — Estalon: every batch picks where it goes + visual directions get a "used for" tag (Dec 14 2026)
+-- Applied live as migrations "estalon_destinations_and_channel_directions", "sg_one_active_per_channel",
+-- "estalon_approve_fix_and_style_guide_for". Summary of what changed (full live text: pg_get_functiondef on each function):
+--
+-- desk.sg_directions
+--   + channel text not null default 'all' check in ('all','store','social','whatsapp','drive')   -- "used for"
+--   index sg_one_active is now unique (company, channel) where active   -- one direction on per client per place
+-- desk._sg_ensure_default        main look is channel 'all'; one 'all' direction is always on
+-- desk._sg_directions_json       + 'channel'
+-- public.sg_direction_toggle     switching on replaces only the direction on for the same place
+-- public.sg_direction_new        + p_channel text default 'all'  (old 5-arg version dropped; Desk calls still work)
+-- public.sg_direction_edit       + p_channel text default null   (old 5-arg version dropped; Desk calls still work)
+-- desk.style_guide_for           with several directions on, the 'all' one is reported (Desk worker unchanged)
+-- aistudio.live_style_text(wid, channel)  the direction on for the batch's place, else the 'all' one
+-- aistudio._t_plan_style         passes the batch's place + tells the brain where the images go (store / social / WhatsApp)
+--
+-- aistudio.auto_jobs  + channel text  (store | social | whatsapp | drive; null = old batches = store)
+--                     + dest jsonb    ({"wa": "<digits>"} for WhatsApp batches)
+-- wholesale_v2.v2_estalon_add_item   the first product of a batch sets channel/dest from p_item->>'dest' / 'wa';
+--                                     Desk task title "Estalon batch · <store> → <place> · <date>"; WhatsApp number saved on the store if empty
+-- aistudio._t_file                    an approved image goes into the store ONLY for store batches
+-- wholesale_v2.v2_estalon_approve     (#variable_conflict use_variable — fixes the clash with desk.job_files.w)
+--                                     store: as before (trigger publishes) · whatsapp: desk.send_requests to the client's Desk
+--                                     send target (Square -> "Square Produced") or the batch's number; company added to
+--                                     desk.wa_settings.companies; desk.wa_tick() starts the existing sender ·
+--                                     drive/social: each product folder shared by link via the desk-drive lane
+-- wholesale_v2.v2_estalon_dest_info() saved WhatsApp number, the client's WhatsApp target label, last place used
+-- wholesale_v2.v2_estalon_batches     + batch 'channel', 'wa'; item 'folder'; image 'sent' (desk.wa_sends status)
