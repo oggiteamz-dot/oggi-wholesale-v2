@@ -13,6 +13,11 @@
 // Photos: storage bucket v2-product-img, <wid>/_requests/<product key>/<photo id>.jpg (same as the wholesale app).
 // Lives inside the Wholesale v2 site, so a wholesaler signed in there is signed in here (same auth storage key).
 
+import { initStyle, tile as styleTile, renderStyle, resetStyle } from "/estalon/style.js";
+
+// Dec 14 2026: Style Guide tab (the Desk's own style guide, style.js), "Add to my store" on finished batches
+// (v2_estalon_approve -> the images go into this store's catalogue), and an optional wholesale price per product.
+
 const SB_URL = "https://olaipgdckbgjediddloj.supabase.co";
 const SB_KEY = "sb_publishable_GnN_sh_xneseBc9dya4Vpg_eziJoPI5";
 const BUCKET = "v2-product-img";
@@ -131,7 +136,7 @@ const activeProduct = (d) => d?.products.find((p) => p.phase === "editing") || n
 
 function newProduct(prev) {
   return {
-    key: uid(), code: "", colours: [], sizes: prev ? [...prev.sizes] : [], gender: prev?.gender || "",
+    key: uid(), code: "", price: "", colours: [], sizes: prev ? [...prev.sizes] : [], gender: prev?.gender || "",
     note: "", styles: prev ? [...prev.styles] : [...DEFAULT_KINDS], photos: [], phase: "editing", error: "", sent: null,
   };
 }
@@ -243,7 +248,7 @@ async function send() {
         if (!live.length) { p.phase = "error"; p.error = "No photo uploaded — open the batch and add one."; continue; }
         if (live.some((x) => x.state !== "done")) continue;             // still uploading: comes back here when they land
         p.phase = "sending"; renderSent();
-        const item = { key: p.key, code: p.code.trim(), colours: p.colours, sizes: p.sizes, gender: p.gender, note: p.note.trim(),
+        const item = { key: p.key, code: p.code.trim(), price: String(p.price || "").trim(), colours: p.colours, sizes: p.sizes, gender: p.gender, note: p.note.trim(),
           styles: p.styles, photos: live.map((x) => x.path) };
         const { data, error } = await sb.rpc("v2_estalon_add_item", { p_batch_key: d.key, p_item: item, p_note: "" });
         if (error) {
@@ -323,6 +328,7 @@ function route() {
   const hash = location.hash || "#/";
   if (!S.user) return renderSignIn();
   if (S.notWholesaler) return renderNotWholesaler();
+  if (hash.startsWith("#/style")) return renderStyle(hash);
   if (hash.startsWith("#/batch")) return renderBatch();
   if (hash.startsWith("#/b/")) return renderDetail();
   return renderHome();
@@ -411,6 +417,7 @@ function renderHome() {
         h("div", { class: "grow" }, h("div", { class: "t-head" }, "Continue your batch"),
           h("div", { class: "t-small" }, `${d.products.filter((p) => p.phase !== "editing").length} product(s) added so far`)),
         h("span", { html: I.back, style: { transform: "rotate(180deg)", width: "20px", display: "grid" } })) : null,
+      h("div", { class: "tabs-row", role: "navigation", "aria-label": "Tabs" }, styleTile()),
       h("button", { class: "hero-create", onclick: createBatch },
         h("span", { class: "blob b1" }), h("span", { class: "blob b2" }),
         h("div", { class: "plus", html: I.plus }),
@@ -559,6 +566,11 @@ function buildForm(p, n) {
       h("span", { class: "t-small", id: "imgTotalTop" })),
     h("div", { class: "block" }, h("div", { class: "t-label" }, "Photos", h("span", { id: "phCount" })), h("div", { class: "photos", id: "phGrid" })),
     h("div", { class: "block" }, h("div", { class: "t-label" }, "Code"), code),
+    h("div", { class: "block" }, h("div", { class: "t-label" }, "Wholesale price", h("span", {}, "optional")),
+      h("div", { class: "price-row" }, h("span", { class: "cur" }, "$"),
+        h("input", { class: "field", type: "text", inputmode: "decimal", placeholder: "e.g. 12.50 per piece", value: p.price || "",
+          oninput: (e) => { p.price = e.target.value.replace(/[^0-9.]/g, ""); saveDrafts(); } })),
+      h("div", { class: "t-small", style: { marginTop: "6px" } }, "With a price, the product shows in your store as soon as you add its images. Without one it is saved hidden until you add a price.")),
     h("div", { class: "block" }, h("div", { class: "t-label" }, "For"), h("div", { class: "seg", id: "seg" })),
     h("div", { class: "block" }, h("div", { class: "t-label" }, "Colours"), h("div", { class: "chips", id: "colChips" }),
       h("div", { class: "chip-input" }, colourIn, h("button", { class: "btn ghost", type: "button", onclick: () => { addColour(colourIn.value); colourIn.value = ""; } }, "Add")),
@@ -706,6 +718,7 @@ function renderDetail() {
   const body = h("div", { class: "page" });
   if (!b) body.append(h("div", { class: "empty" }, S.loaded ? "This batch isn't here anymore." : h("span", { class: "spin", style: { margin: "0 auto" } })));
   else {
+    body.append(storeBox(b));
     for (const it of b.items || []) {
       const st = itemState(it);
       const imgs = (it.images || []).filter((m) => m.url);
@@ -717,9 +730,13 @@ function renderDetail() {
           h("div", { class: "grow" }, h("div", { class: "t-head" }, `${it.n}. ${it.code}`),
             h("div", { class: "st t-small", style: { display: "flex", alignItems: "center", gap: "6px" } }, h("span", { class: `dot-s ${st.cls}` }), st.text))),
         imgs.length || ghosts ? h("div", { class: "grid-imgs" },
-          imgs.map((m, k) => h("button", { onclick: () => viewer(list, k) }, h("img", { src: m.url, alt: "", loading: "lazy" }),
-            h("span", { class: "tag" }, KIND_LABEL[m.slot] || m.slot))),
-          Array.from({ length: ghosts }, () => h("button", { class: "ghost", disabled: true }))) : null));
+          imgs.map((m, k) => {
+            const tag = m.status === "approved" ? (m.store === "done" ? ["instore", "In store"] : ["going", "Going in…"]) : ["", KIND_LABEL[m.slot] || m.slot];
+            return h("button", { onclick: () => viewer(list, k) }, h("img", { src: m.url, alt: "", loading: "lazy" }),
+              h("span", { class: `tag ${tag[0]}` }, tag[1]));
+          }),
+          Array.from({ length: ghosts }, () => h("button", { class: "ghost", disabled: true }))) : null,
+        itemStoreRow(it)));
     }
   }
   const st = b ? batchState(b) : null;
@@ -730,6 +747,47 @@ function renderDetail() {
         b ? h("div", { class: "t-small" }, `${(b.items || []).length} products`) : null),
       st ? h("span", { class: `pill ${st.cls}` }, st.text) : null),
     body);
+}
+
+// ---- the connection to the wholesale store: approve -> the images go into this store's catalogue
+const notInStore = (it) => (it.images || []).filter((m) => m.url && (m.status === "review" || m.status === "changes"));
+const busyItem = (it) => it.making > 0 || ["queued", "photos", "planning", "held"].includes(it.status);
+async function addToStore(runs, btn) {
+  if (!runs.length) return;
+  if (btn) { btn.disabled = true; btn.replaceChildren(h("span", { class: "spin" })); }
+  const { data, error } = await sb.rpc("v2_estalon_approve", { p_runs: runs });
+  if (error) { toast("Couldn't add them — " + String(error.message).slice(0, 80)); if (btn) { btn.disabled = false; btn.textContent = "Try again"; } return; }
+  toast(`${data?.approved || runs.length} image${(data?.approved || runs.length) === 1 ? "" : "s"} going into your store`);
+  await refresh();
+  setTimeout(refresh, 6000);
+}
+function storeBox(b) {
+  const items = b.items || [];
+  const waiting = items.flatMap((it) => (busyItem(it) ? [] : notInStore(it)));
+  const all = items.flatMap((it) => (it.images || []).filter((m) => m.url));
+  if (!all.length) return null;
+  if (!waiting.length) {
+    const going = all.some((m) => m.status === "approved" && m.store !== "done");
+    return h("div", { class: "store-all done" },
+      h("div", { class: "t-head" }, going ? "Going into your store…" : "In your store"),
+      h("div", { class: "t-small" }, going ? "The approved images are being added to your catalogue now." :
+        "Approved images are on these products in your wholesale store."));
+  }
+  const btn = h("button", { class: "btn primary wide", onclick: () => addToStore(waiting.map((m) => m.run), btn) },
+    `Add all ${waiting.length} image${waiting.length === 1 ? "" : "s"} to my store`);
+  return h("div", { class: "store-all" },
+    h("div", { class: "t-head" }, "Happy with them?"),
+    h("div", { class: "t-small" }, "One tap puts these images on the products in your wholesale store. A product that isn't in your store yet is created from its code, colours and sizes."),
+    btn);
+}
+function itemStoreRow(it) {
+  const waiting = busyItem(it) ? [] : notInStore(it);
+  const noPrice = !String(it.details?.price ?? "").trim();
+  if (!waiting.length && !(noPrice && (it.images || []).length)) return null;
+  const btn = waiting.length ? h("button", { class: "btn ghost sm", onclick: () => addToStore(waiting.map((m) => m.run), btn) }, "Add to store") : null;
+  return h("div", { class: "store-row" },
+    h("span", { class: "t-small" }, noPrice ? "No price — saved hidden in your store until you add one" : `${waiting.length} not in your store yet`),
+    btn);
 }
 
 // ---- full-screen viewer (swipe or tap the sides)
@@ -767,6 +825,7 @@ async function onUser(user) {
   if (booted && (S.user?.id ?? null) === (user?.id ?? null)) return;
   booted = true;
   S.user = user; S.notWholesaler = false; S.batches = []; S.loaded = false; S.drafts = [];
+  resetStyle();
   if (!user) { clearTimeout(pollT); return route(); }
   const withTimeout = (pr, ms) => Promise.race([pr, sleep(ms).then(() => null)]);
   S.drafts = (await withTimeout(idb.get("kv", draftKey()).catch(() => null), 2500)) || [];
@@ -782,6 +841,7 @@ async function onUser(user) {
   route();
   refresh();
 }
+initStyle({ h, sb, SB_URL, SB_KEY, BUCKET, I, toast, mount, sheet, viewer, shrink, uid, wid: () => S.wid, store: () => S.store });
 (async function boot() {
   await deskHandoff().catch(() => {});
   let user = null;

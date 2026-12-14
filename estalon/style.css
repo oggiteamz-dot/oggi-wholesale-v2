@@ -1,0 +1,109 @@
+/* Estalon — Style Guide tab + store connection (Dec 14 2026). Uses the tokens from app.css. */
+
+/* ---------- tabs row (above "Create new batch") ---------- */
+.tabs-row { display: flex; gap: 10px; overflow-x: auto; margin: 6px -20px 0; padding: 4px 20px 6px; scrollbar-width: none; }
+.tabs-row::-webkit-scrollbar { display: none; }
+.tab-tile {
+  flex: 1 0 260px; display: flex; align-items: center; gap: 14px; padding: 12px 14px 12px 12px; border-radius: 20px;
+  border: 1px solid var(--line); background: #fff; box-shadow: var(--shadow); text-align: left; transition: transform .18s var(--ease);
+  animation: rise .4s var(--ease) both;
+}
+.tab-tile:active { transform: scale(.98); }
+.tt-art { position: relative; width: 66px; height: 64px; flex: none; }
+.tt-art span { position: absolute; top: 4px; width: 42px; height: 56px; border-radius: 10px; background: var(--soft) center / cover no-repeat; border: 2px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.14); }
+.tt-art span:nth-child(1) { left: 0; transform: rotate(-9deg); }
+.tt-art span:nth-child(2) { left: 12px; top: 2px; z-index: 1; }
+.tt-art span:nth-child(3) { left: 24px; transform: rotate(9deg); z-index: 2; }
+.tt-text { flex: 1; min-width: 0; }
+.tt-name { font-weight: 700; font-size: 17px; letter-spacing: -.01em; }
+.tt-sub { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tt-go { width: 20px; height: 20px; color: var(--muted); flex: none; display: grid; }
+.tt-go svg { width: 20px; height: 20px; }
+
+/* ---------- style guide home ---------- */
+.sg-intro { color: var(--ink-2); font-size: 15px; margin: 6px 2px 4px; }
+.sg-h { margin: 22px 2px 10px; }
+.sg-dirs { display: grid; gap: 8px; }
+.sg-dir { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: var(--r-md); background: #fff; transition: border-color .15s; }
+.sg-dir.on { border-color: var(--ink); }
+.sg-radio { width: 26px; height: 26px; border-radius: 99px; border: 2px solid #c9c9d0; display: grid; place-items: center; flex: none; }
+.sg-radio span { width: 12px; height: 12px; border-radius: 99px; background: transparent; transition: background .15s, transform .2s var(--ease); transform: scale(.4); }
+.sg-dir.on .sg-radio { border-color: var(--ink); }
+.sg-dir.on .sg-radio span { background: var(--ink); transform: none; }
+.sg-dir-main { text-align: left; min-width: 0; }
+.sg-dir .name { font-weight: 600; font-size: 15px; }
+.sg-dir .t-small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sg-dir-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.sg-dir-actions .btn { height: 42px; font-size: 14px; padding: 0 16px; gap: 8px; }
+.btn span[data-i] svg { width: 18px; height: 18px; display: block; }
+.btn.sm { height: 38px; padding: 0 14px; font-size: 14px; }
+
+.sg-sec { display: flex; gap: 14px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: #fff; box-shadow: var(--shadow); margin-bottom: 12px; animation: rise .4s var(--ease) both; }
+.sg-sec-art { width: 96px; flex: none; aspect-ratio: 3 / 4; border-radius: 14px; background: var(--soft) center / cover no-repeat; }
+.sg-sec-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.sg-meter { height: 5px; border-radius: 99px; background: var(--soft); overflow: hidden; margin-top: 8px; }
+.sg-meter b { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width .5s var(--ease); }
+.sg-sec-btns { display: flex; gap: 8px; margin-top: auto; padding-top: 10px; flex-wrap: wrap; }
+
+/* ---------- swipe deck ---------- */
+.sg-swipe { padding: 6px 20px calc(var(--safe-b) + 28px); display: flex; flex-direction: column; align-items: center; }
+.sg-hint { text-align: center; margin: 2px 0 4px; }
+.sg-stage { position: relative; width: 100%; max-width: 400px; aspect-ratio: 3 / 4; margin: 10px 0 22px; }
+.sg-card {
+  position: absolute; inset: 0; border-radius: 24px; overflow: hidden; background: var(--soft); box-shadow: 0 12px 32px rgba(0,0,0,.16);
+  touch-action: none; user-select: none; -webkit-user-select: none; transition: transform .28s var(--ease), opacity .28s; cursor: grab;
+}
+.sg-card.b1 { transform: translateY(14px) scale(.95); box-shadow: 0 6px 18px rgba(0,0,0,.08); }
+.sg-card.b2 { transform: translateY(28px) scale(.9); box-shadow: none; }
+.sg-card img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; -webkit-user-drag: none; }
+.sg-cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 48px 18px 16px; background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.6)); color: #fff; }
+.sg-cap b { display: block; font-weight: 600; font-size: 16px; }
+.sg-cap span { font-size: 13px; opacity: .8; }
+.sg-stamp { position: absolute; top: 20px; padding: 6px 12px; border: 3px solid; border-radius: 12px; font-weight: 800; font-size: 20px; letter-spacing: .04em; opacity: 0; background: rgba(255,255,255,.9); }
+.sg-stamp.lk { left: 18px; color: var(--accent); border-color: var(--accent); transform: rotate(-12deg); }
+.sg-stamp.nx { right: 18px; color: var(--red); border-color: var(--red); transform: rotate(12deg); }
+.sg-btns { display: flex; gap: 16px; align-items: center; justify-content: center; }
+.sg-b { width: 66px; height: 66px; border-radius: 99px; display: grid; place-items: center; background: #fff; box-shadow: var(--shadow); border: 1px solid var(--line); transition: transform .15s var(--ease); }
+.sg-b:active { transform: scale(.88); }
+.sg-b svg { width: 28px; height: 28px; }
+.sg-b.small { width: 48px; height: 48px; color: var(--ink-2); }
+.sg-b.small svg { width: 20px; height: 20px; }
+.sg-b.no { color: var(--red); }
+.sg-b.yes { color: #fff; background: var(--ink); border-color: var(--ink); }
+.sg-count { margin-top: 16px; text-align: center; }
+.sg-empty { position: absolute; inset: 0; border-radius: 24px; border: 1.5px dashed #d6d6dc; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 24px; }
+
+/* ---------- picks + notes ---------- */
+.sg-seg { grid-template-columns: 1fr 1fr; margin-top: 4px; }
+.sg-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 14px; }
+.sg-tile { aspect-ratio: 3 / 4; border-radius: 10px; overflow: hidden; background: var(--soft); position: relative; }
+.sg-tile img { width: 100%; height: 100%; object-fit: cover; }
+.sg-nb { position: absolute; right: 5px; top: 5px; width: 22px; height: 22px; border-radius: 99px; background: rgba(255,255,255,.92); display: grid; place-items: center; }
+.sg-nb svg { width: 13px; height: 13px; }
+.sg-foot { display: grid; gap: 10px; margin-top: 22px; }
+.sg-notes { display: grid; gap: 8px; margin: 12px 0; }
+.sg-note { padding: 10px 12px; border-radius: 12px; background: var(--soft); font-size: 14px; }
+.sg-note .by { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 2px; }
+.sg-note a { color: var(--ink); word-break: break-all; }
+.sg-note .play { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 99px; background: #fff; font-size: 13px; font-weight: 600; margin-top: 6px; }
+.sg-note .play svg, .sg-note .rm svg { width: 14px; height: 14px; }
+.sg-note .rm { color: var(--muted); display: grid; place-items: center; width: 26px; height: 26px; }
+.sg-comp { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r-lg); background: #fff; box-shadow: var(--shadow); }
+.sg-comp-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.sg-comp-row .btn { height: 40px; padding: 0 14px; font-size: 14px; gap: 6px; }
+.sg-comp-row .btn.rec { background: var(--red-soft); color: var(--red); }
+.sg-comp-row label.btn { position: relative; overflow: hidden; }
+.sg-comp-row label.btn input { position: absolute; inset: 0; opacity: 0; }
+.sg-sheet-img { width: 100%; max-height: 44dvh; object-fit: contain; border-radius: 14px; background: var(--soft); margin-bottom: 12px; }
+.sheet.tall { max-height: 92dvh; overflow-y: auto; }
+.sheet .field + .field { margin-top: 10px; }
+
+/* ---------- store connection (batch detail) ---------- */
+.store-all { padding: 16px; border-radius: var(--r-lg); background: var(--accent-soft); margin: 4px 0 22px; display: grid; gap: 10px; }
+.store-all.done { background: var(--soft); }
+.store-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.grid-imgs .tag.instore { background: var(--accent); color: #fff; }
+.grid-imgs .tag.going { background: var(--amber-soft); color: var(--amber); }
+.price-row { display: flex; align-items: center; gap: 8px; }
+.price-row .cur { font-weight: 600; color: var(--ink-2); font-size: 18px; }
+.store-row .btn { white-space: nowrap; flex: none; }
