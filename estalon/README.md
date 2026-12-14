@@ -16,3 +16,18 @@ One job: **Create new batch → add products → images are made automatically.*
 
 Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: `RULEBOOK_v3_nb3_app`
 (v3 + `creative` and `colour` = each colour on its own). Square (`wh:sq`) uses Square's style guide.
+
+## Per-image review (Desk #844, Dec 14 2026) — `review.js`, `review.css`, migration `158_estalon_review.sql`
+- Batch screen = an Instagram-profile grid; every image shows its state: To review · Approved · Sending · Delivered · Change asked · Redoing.
+- Tap an image → full-screen reviewer (light): swipe, **Approve**, **Ask for a change** (written note and/or voice note, max 2 min),
+  **Originals** toggle (the store's own photos beside the made image; remembered on the phone).
+- **Select** mode approves many at once; **Approve all N** approves every image waiting for review (with a confirm sheet).
+- Approving is optimistic: the tile turns green at once, the server is told right after (put back if it refuses).
+- Store batches: an approved image goes into the store at once (trigger `aistudio._t_file`). WhatsApp / Drive / Social batches: approving only
+  marks; **Send N approved to WhatsApp** / **Save N approved to Drive** delivers only approved, never-delivered images.
+- RPCs: `v2_estalon_review(runs)`, `v2_estalon_change(run, text, voice_b64, mime)` (→ `desk._file_act` as the store's Desk user, side client →
+  `aistudio._t_note` → aistudio-lab `auto_redo` → `desk.file_new_version`), `v2_estalon_deliver(batch, runs)` (ledger
+  `v2_estalon_deliveries` + checks of `desk.send_requests` / `desk.wa_sends` = never twice). `v2_estalon_batches` returns each image's
+  `state`, `v`, `note`, `changes_left`, `drive`, and each item's `photos`.
+- Rules: no approve while a change is open · no change after delivery (store: after approval) · max 5 changes per image · Drive/Social deliver per
+  image (its own Drive link), never the whole product folder.

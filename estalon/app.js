@@ -14,11 +14,14 @@
 // Lives inside the Wholesale v2 site, so a wholesaler signed in there is signed in here (same auth storage key).
 
 import { initStyle, tile as styleTile, renderStyle, resetStyle } from "/estalon/style.js";
+import { initReview, renderReview, counts as reviewCounts, reviewBusy } from "/estalon/review.js";
 
 // Dec 14 2026: Style Guide tab (the Desk's own style guide, style.js), "Add to my store" on finished batches
 // (v2_estalon_approve -> the images go into this store's catalogue), and an optional wholesale price per product.
 // Dec 14 2026 (later): every batch picks where it goes — My store / Social media / WhatsApp / Google Drive (DEST) — and
 // the finished batch is delivered there; the Colours section is gone (Gemini reads the colours from the photos).
+// Dec 14 2026 (Desk #844): per-image review (review.js) — every image approved or sent back for a change on its own;
+// only approved images are delivered (store: at once; WhatsApp / Drive / Social: one "Send N approved" button, never twice).
 
 const SB_URL = "https://olaipgdckbgjediddloj.supabase.co";
 const SB_KEY = "sb_publishable_GnN_sh_xneseBc9dya4Vpg_eziJoPI5";
@@ -311,7 +314,7 @@ async function refresh() {
   if (location.hash.startsWith("#/b/")) renderDetail(); else if (!location.hash.startsWith("#/batch")) renderHome(); else renderSent();
   pump();
   clearTimeout(pollT);
-  const busy = S.batches.some((b) => (b.items || []).some((i) => ["queued", "photos", "planning"].includes(i.status) || i.making > 0));
+  const busy = S.batches.some((b) => (b.items || []).some((i) => ["queued", "photos", "planning"].includes(i.status) || i.making > 0) || reviewBusy(b));
   pollT = setTimeout(() => { if (!document.hidden) refresh(); else pollT = null; }, busy ? 5000 : 20000);
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.user) refresh(); });
@@ -335,7 +338,13 @@ function batchState(b) {
   if (items.some((i) => i.status === "held")) return { cls: "wait", text: "Waiting" };
   if (items.some((i) => ["queued", "photos", "planning"].includes(i.status) || i.making > 0)) return { cls: "making", text: "Making" };
   if (items.some((i) => i.status === "failed" && !(i.images || []).length)) return { cls: "bad", text: "Needs a look" };
-  return { cls: "ready", text: "Ready" };
+  const c = reviewCounts(b);
+  if (c.review) return { cls: "ready", text: `${c.review} to review` };
+  if (c.sending && destOf(b) !== "store") return { cls: "making", text: "Sending" };
+  if (c.redoing) return { cls: "making", text: "Redoing" };
+  if (c.approved) return { cls: "wait", text: `${c.approved} not sent` };
+  if (c.changes) return { cls: "wait", text: "Change asked" };
+  return { cls: "ready", text: c.all ? "Done" : "Ready" };
 }
 
 // ------------------------------------------------------------------ views
@@ -351,6 +360,7 @@ function route() {
 window.addEventListener("hashchange", route);
 
 function mount(...nodes) { const app = $("#app"); app.replaceChildren(...nodes); window.scrollTo(0, 0); }
+function remount(...nodes) { const y = window.scrollY; $("#app").replaceChildren(...nodes); window.scrollTo(0, y); }   // same screen again: keep the place
 
 // ---- sign in
 function renderSignIn(msg = "") {
@@ -768,36 +778,19 @@ function exitBatch() {
   ]);
 }
 
-// ---- one batch (from the home list)
+// ---- one batch (from the home list): per-image review (review.js)
+let detailId = null;
 function renderDetail() {
   const id = Number(location.hash.split("/")[2]);
   const b = S.batches.find((x) => Number(x.id) === id);
   const body = h("div", { class: "page" });
   if (!b) body.append(h("div", { class: "empty" }, S.loaded ? "This batch isn't here anymore." : h("span", { class: "spin", style: { margin: "0 auto" } })));
-  else {
-    body.append(storeBox(b));
-    for (const it of b.items || []) {
-      const st = itemState(it);
-      const imgs = (it.images || []).filter((m) => m.url);
-      const ghosts = Math.max(0, (it.making > 0 || ["queued", "photos", "planning"].includes(it.status)) ? Math.max((it.planned || 0) - imgs.length, 1) : 0);
-      const list = imgs.map((m) => ({ url: m.url, label: `${it.code} · ${KIND_LABEL[m.slot] || m.slot}` }));
-      body.append(h("div", { class: "detail-item" },
-        h("div", { class: "row" },
-          h("div", { class: "th", style: it.photo ? { backgroundImage: `url("${it.photo}")` } : {} }),
-          h("div", { class: "grow" }, h("div", { class: "t-head" }, `${it.n}. ${it.code}`),
-            h("div", { class: "st t-small", style: { display: "flex", alignItems: "center", gap: "6px" } }, h("span", { class: `dot-s ${st.cls}` }), st.text))),
-        imgs.length || ghosts ? h("div", { class: "grid-imgs" },
-          imgs.map((m, k) => {
-            const tag = m.status === "approved" ? (delivered(b, m) ? ["instore", DEST[destOf(b)].done] : ["going", DEST[destOf(b)].going]) : ["", KIND_LABEL[m.slot] || m.slot];
-            return h("button", { onclick: () => viewer(list, k) }, h("img", { src: m.url, alt: "", loading: "lazy" }),
-              h("span", { class: `tag ${tag[0]}` }, tag[1]));
-          }),
-          Array.from({ length: ghosts }, () => h("button", { class: "ghost", disabled: true }))) : null,
-        itemStoreRow(it, b)));
-    }
-  }
+  else body.append(...renderReview(b));
   const st = b ? batchState(b) : null;
-  mount(
+  const same = detailId === id && $("#app .rv-page");
+  detailId = id;
+  body.classList.add("rv-page");
+  (same ? remount : mount)(
     h("div", { class: "bar lined" },
       h("button", { class: "icon-btn", "aria-label": "Back", html: I.back, onclick: () => location.hash = "#/" }),
       h("div", { class: "grow" }, h("div", { class: "t-head" }, b ? `Batch · ${new Date(b.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : "Batch"),
@@ -805,71 +798,14 @@ function renderDetail() {
       st ? h("span", { class: `pill ${st.cls}` }, st.text) : null),
     body);
 }
+window.addEventListener("hashchange", () => { if (!location.hash.startsWith("#/b/")) detailId = null; });
+function rerender() { if (location.hash.startsWith("#/b/")) renderDetail(); else if (!location.hash || location.hash === "#/") renderHome(); }
 
-// ---- the connection to the wholesale store: approve -> the images go into this store's catalogue
-const notInStore = (it) => (it.images || []).filter((m) => m.url && (m.status === "review" || m.status === "changes"));
-const busyItem = (it) => it.making > 0 || ["queued", "photos", "planning", "held"].includes(it.status);
-async function addToStore(runs, btn) {
-  if (!runs.length) return;
-  if (btn) { btn.disabled = true; btn.replaceChildren(h("span", { class: "spin" })); }
-  const { data, error } = await sb.rpc("v2_estalon_approve", { p_runs: runs });
-  if (error) { toast(/no_whatsapp_number/.test(error.message) ? "No WhatsApp number on this batch" : "Couldn't do it — " + String(error.message).slice(0, 80)); if (btn) { btn.disabled = false; btn.textContent = "Try again"; } return; }
-  const n = data?.approved || runs.length, ch = destOf(S.batches.find((b) => (b.items || []).some((it) => (it.images || []).some((m) => runs.includes(m.run)))));
-  toast(`${n} image${n === 1 ? "" : "s"} ${{ store: "going into your store", whatsapp: "sending to your WhatsApp", drive: "saved to Google Drive", social: "saved to Google Drive" }[ch]}`);
-  await refresh();
-  setTimeout(refresh, 6000);
-}
-function delivered(b, m) {
-  const d = destOf(b);
-  if (d === "store") return m.store === "done";
-  if (d === "whatsapp") return m.sent === "sent";
-  return true;                                           // Drive: the images are already in the folder
-}
-const driveUrl = (id) => `https://drive.google.com/drive/folders/${id}`;
-function storeBox(b) {
-  const items = b.items || [], d = destOf(b), x = DEST[d];
-  const waiting = items.flatMap((it) => (busyItem(it) ? [] : notInStore(it)));
-  const all = items.flatMap((it) => (it.images || []).filter((m) => m.url));
-  if (!all.length) return null;
-  const extras = d === "drive" || d === "social"
-    ? h("div", { class: "dest-actions" }, h("button", { class: "btn ghost", onclick: (e) => downloadAll(b, e.currentTarget) }, "Download all"))
-    : null;
-  if (!waiting.length) {
-    const going = all.some((m) => m.status === "approved" && !delivered(b, m));
-    const head = { store: going ? "Going into your store…" : "In your store", whatsapp: going ? "Sending to your WhatsApp…" : "Sent to your WhatsApp",
-      drive: "Saved to Google Drive", social: "Saved for social media" }[d];
-    const body = { store: going ? "The approved images are being added to your catalogue now." : "Approved images are on these products in your wholesale store.",
-      whatsapp: going ? "They'll arrive one by one in a few minutes." : `Sent to ${b.wa ? "+" + b.wa : "your WhatsApp"}.`,
-      drive: "Open each product's folder below, or download everything at once.", social: "Open each product's folder below, or download everything at once." }[d];
-    return h("div", { class: "store-all done" }, h("div", { class: "t-head" }, head), h("div", { class: "t-small" }, body), extras);
-  }
-  const btn = h("button", { class: "btn primary wide", onclick: () => addToStore(waiting.map((m) => m.run), btn) },
-    { store: `Add all ${waiting.length} image${waiting.length === 1 ? "" : "s"} to my store`,
-      whatsapp: `Send all ${waiting.length} to my WhatsApp`, drive: `Save all ${waiting.length} to Drive`, social: `Save all ${waiting.length} to Drive` }[d]);
-  const body = { store: "One tap puts these images on the products in your wholesale store. A product that isn't in your store yet is created from its code and sizes.",
-    whatsapp: `One tap sends them to ${b.wa ? "+" + b.wa : "your WhatsApp"}.`,
-    drive: "One tap saves them to Google Drive, with a folder for each product.",
-    social: "One tap saves them to Google Drive for your posts, with a folder for each product." }[d];
-  return h("div", { class: "store-all" },
-    h("div", { class: "dest-line" }, h("span", { html: x.icon }), `Going to ${x.name}`),
-    h("div", { class: "t-head" }, "Happy with them?"), h("div", { class: "t-small" }, body), btn, extras);
-}
-function itemStoreRow(it, b) {
-  const d = destOf(b);
-  const waiting = busyItem(it) ? [] : notInStore(it);
-  const noPrice = d === "store" && !String(it.details?.price ?? "").trim();
-  const folder = (d === "drive" || d === "social") && it.folder && (it.images || []).some((m) => m.status === "approved");
-  if (!waiting.length && !(noPrice && (it.images || []).length) && !folder) return null;
-  const btn = waiting.length ? h("button", { class: "btn ghost sm", onclick: () => addToStore(waiting.map((m) => m.run), btn) }, DEST[d].btn) : null;
-  const left = folder ? h("a", { class: "t-small dest-link", href: driveUrl(it.folder), target: "_blank", rel: "noopener" }, "Open in Google Drive ↗")
-    : h("span", { class: "t-small" }, noPrice && !waiting.length ? "No price — saved hidden in your store until you add one"
-      : `${waiting.length} not ${d === "store" ? "in your store" : d === "whatsapp" ? "sent" : "saved"} yet`);
-  return h("div", { class: "store-row" }, left, btn);
-}
 // every image of a batch in one zip (JSZip from cdnjs, loaded only when asked)
 let zipLib;
-async function downloadAll(b, btn) {
-  const list = (b.items || []).flatMap((it) => (it.images || []).filter((m) => m.url).map((m, k) => ({ url: m.url, name: `${it.code} · ${KIND_LABEL[m.slot] || m.slot} ${k + 1}.jpg` })));
+async function downloadAll(b, btn, only) {
+  const list = (only || (b.items || []).flatMap((it) => (it.images || []).filter((m) => m.url).map((m) => ({ ...m, it }))))
+    .map((m, k) => ({ url: m.url, name: `${m.it.code} · ${KIND_LABEL[m.slot] || m.slot} ${k + 1}.jpg` }));
   if (!list.length) return;
   const label = btn.textContent;
   btn.disabled = true; btn.replaceChildren(h("span", { class: "spin" }), " Preparing…");
@@ -936,6 +872,7 @@ async function onUser(user) {
   refresh();
 }
 initStyle({ h, sb, SB_URL, SB_KEY, BUCKET, I, toast, mount, sheet, viewer, shrink, uid, wid: () => S.wid, store: () => S.store });
+initReview({ h, sb, I, toast, sheet, refresh: () => refresh(), rerender, itemState, destOf, DEST, KIND_LABEL, downloadAll });
 (async function boot() {
   await deskHandoff().catch(() => {});
   let user = null;

@@ -1,0 +1,436 @@
+// Estalon — per-image review (Desk #844, Dec 14 2026)
+//
+// The batch screen: every made image as a tile (Instagram-profile grid), each with its state:
+//   review (To review) · approved (not delivered yet) · sending · delivered · changes (Change asked) · redoing
+// Tap a tile -> full-screen viewer: swipe, Approve, Ask for a change (written note and/or voice note), Originals toggle
+// (the store's own product photos beside the made image). Select mode approves many at once; "Approve all remaining".
+// Store batches: an approved image goes into the store at once (database trigger). WhatsApp / Drive / Social: approving only
+// marks it; one button delivers the approved images that were never delivered.
+//
+// Backend (migration 158_estalon_review.sql):
+//   v2_estalon_review(p_runs)                       approve
+//   v2_estalon_change(p_run, p_text, p_voice, p_mime) ask for a change -> Desk file note -> Estalon redoes that one image
+//   v2_estalon_deliver(p_batch)                     send / save the approved, never-delivered images
+// Approving is optimistic: the tile turns green at once; the server is told right after (put back if it says no).
+
+let X = null;                       // app context (h, sb, I, toast, sheet, refresh, batches, ...)
+const pending = new Map();          // run -> { state, at }   optimistic states until the server agrees
+let selecting = null;               // batch id while Select mode is on
+const picked = new Set();           // runs picked in Select mode
+let openViewer = null;              // the open viewer (re-synced after each refresh)
+
+export function initReview(ctx) { X = ctx; }
+
+const LABEL = { review: "To review", approved: "Approved", sending: "Sending…", delivered: "Delivered", changes: "Change asked", redoing: "Redoing…" };
+const ICON = {
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21"/></svg>',
+  stop: '<svg viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></svg>',
+  photos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3" y="6" width="13" height="14" rx="2.5"/><path d="M8 3.5h10.5A2.5 2.5 0 0121 6v11"/><path d="M3.5 17l4-4 3 3 2-2 3 3"/></svg>',
+  select: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M8 12.2l2.8 2.8L16.5 9"/></svg>',
+  drive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/></svg>',
+};
+
+// ---------------------------------------------------------------- state helpers
+export function stateOf(m) {
+  const p = pending.get(m.run);
+  if (p) {
+    const server = m.state || "review";
+    if (server !== "review" && server !== p.from) { pending.delete(m.run); return server; }   // the server caught up
+    if (Date.now() - p.at > 45000) { pending.delete(m.run); return server; }
+    return p.state;
+  }
+  return m.state || (m.status === "approved" ? "delivered" : m.status === "changes" ? "changes" : "review");
+}
+const imagesOf = (b) => (b.items || []).flatMap((it) => (it.images || []).filter((m) => m.url).map((m) => ({ ...m, it })));
+export function counts(b) {
+  const c = { all: 0, review: 0, approved: 0, sending: 0, delivered: 0, changes: 0, redoing: 0 };
+  for (const m of imagesOf(b)) { c.all++; c[stateOf(m)]++; }
+  return c;
+}
+export function reviewBusy(b) {
+  return (b.items || []).some((it) => it.redoing > 0) || imagesOf(b).some((m) => ["redoing", "sending"].includes(stateOf(m)));
+}
+
+// ---------------------------------------------------------------- actions
+async function approve(b, runs, { quiet = false } = {}) {
+  runs = runs.filter((r) => { const m = imagesOf(b).find((x) => x.run === r); return m && stateOf(m) === "review"; });
+  if (!runs.length) return;
+  const ch = X.destOf(b);
+  for (const r of runs) pending.set(r, { state: ch === "store" ? "sending" : "approved", from: "review", at: Date.now() });
+  X.rerender();
+  const { data, error } = await X.sb.rpc("v2_estalon_review", { p_runs: runs });
+  if (error) {
+    for (const r of runs) pending.delete(r);
+    X.rerender();
+    X.toast("Couldn't approve — " + friendly(error.message));
+    return;
+  }
+  if (!quiet) {
+    const n = data?.approved ?? runs.length;
+    X.toast(ch === "store" ? `${n} approved — going into your store` : `${n} approved`);
+  }
+  X.refresh();
+}
+async function deliver(b, btn) {
+  const ch = X.destOf(b), n = counts(b).approved;
+  if (!n) return;
+  const runs = imagesOf(b).filter((m) => stateOf(m) === "approved").map((m) => m.run);
+  for (const r of runs) pending.set(r, { state: ch === "whatsapp" ? "sending" : "delivered", from: "approved", at: Date.now() });
+  X.rerender();
+  const { data, error } = await X.sb.rpc("v2_estalon_deliver", { p_batch: Number(b.id) });
+  if (error) {
+    for (const r of runs) pending.delete(r);
+    X.rerender();
+    X.toast(/no_whatsapp_number/.test(error.message) ? "Add your WhatsApp number first" : "Couldn't send — " + friendly(error.message));
+    return;
+  }
+  const d = data?.delivered ?? 0;
+  X.toast(d ? (ch === "whatsapp" ? `Sending ${d} image${d === 1 ? "" : "s"} to your WhatsApp` : `${d} image${d === 1 ? "" : "s"} saved to Google Drive`) : "Already delivered");
+  X.refresh();
+  setTimeout(X.refresh, 8000);
+}
+async function askChange(b, m, text, voice) {
+  pending.set(m.run, { state: "redoing", from: stateOf(m), at: Date.now() });
+  X.rerender(); openViewer?.paint();
+  let b64 = null, mime = null;
+  if (voice) { b64 = await toB64(voice.blob); mime = voice.mime; }
+  const { error } = await X.sb.rpc("v2_estalon_change", { p_run: m.run, p_text: text || "", p_voice: b64, p_mime: mime });
+  if (error) {
+    pending.delete(m.run);
+    X.rerender(); openViewer?.paint();
+    X.toast(friendly(error.message));
+    return false;
+  }
+  X.toast("Got it — Estalon is making a new version");
+  X.refresh();
+  return true;
+}
+function friendly(m) {
+  m = String(m || "");
+  if (/change_already_asked/.test(m)) return "A change is already on its way for this image.";
+  if (/already_delivered/.test(m)) return "This image was already delivered — it can't be changed now.";
+  if (/too_many_changes/.test(m)) return "This image reached its 5 changes. Ask OGGI for help with it.";
+  if (/old_version/.test(m)) return "There's a newer version of this image — refresh.";
+  if (/voice_too_long/.test(m)) return "The voice note is too long — keep it under 2 minutes.";
+  if (/empty/.test(m)) return "Write what to change or record a voice note.";
+  if (/fetch|network|Failed/i.test(m)) return "No connection — try again.";
+  return m.slice(0, 90);
+}
+const toB64 = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = no; r.readAsDataURL(blob); });
+
+// ---------------------------------------------------------------- the batch screen
+export function renderReview(b) {
+  const { h } = X;
+  const nodes = [];
+  if (selecting && selecting !== b.id) { selecting = null; picked.clear(); }
+  const head = reviewBox(b);
+  if (head) nodes.push(head);
+  for (const it of b.items || []) nodes.push(itemCard(b, it));
+  if (selecting === b.id) nodes.push(selectDock(b));
+  openViewer?.sync(b);
+  return nodes;
+}
+
+function reviewBox(b) {
+  const { h } = X;
+  const c = counts(b), ch = X.destOf(b), D = X.DEST[ch];
+  if (!c.all) return null;
+  const doneN = c.delivered + (ch === "store" ? c.sending : 0);
+  const seg = (n, cls) => n ? h("i", { class: cls, style: { flexGrow: String(n) } }) : null;
+  const chips = [
+    c.review ? [c.review, "to review", ""] : null,
+    c.approved ? [c.approved, ch === "store" ? "approved" : "approved, not sent", "ok"] : null,
+    c.redoing ? [c.redoing, "redoing", "redo"] : null,
+    c.changes ? [c.changes, "change asked", "warn"] : null,
+    c.sending && ch !== "store" ? [c.sending, "sending", "warn"] : null,
+    doneN ? [doneN, ch === "store" ? "in your store" : D.done.toLowerCase(), "ok"] : null,
+  ].filter(Boolean);
+
+  const actions = h("div", { class: "rv-actions" });
+  if (c.review) {
+    actions.append(h("button", { class: "btn primary", onclick: () => confirmAll(b) }, `Approve all ${c.review}`));
+    actions.append(h("button", { class: `btn ghost ${selecting === b.id ? "on" : ""}`, "aria-pressed": selecting === b.id ? "true" : "false",
+      onclick: () => { selecting = selecting === b.id ? null : b.id; picked.clear(); X.rerender(); } },
+      h("span", { html: ICON.select }), selecting === b.id ? "Done" : "Select"));
+  }
+  if (ch !== "store" && c.approved) {
+    const btn = h("button", { class: "btn accent wide", onclick: () => deliver(b, btn) },
+      ch === "whatsapp" ? `Send ${c.approved} approved to WhatsApp` : `Save ${c.approved} approved to Drive`);
+    actions.append(btn);
+  }
+  if ((ch === "drive" || ch === "social") && c.delivered) {
+    const list = imagesOf(b).filter((m) => stateOf(m) === "delivered");
+    const dl = h("button", { class: "btn ghost wide", onclick: () => X.downloadAll(b, dl, list) }, `Download ${c.delivered} delivered`);
+    actions.append(dl);
+  }
+  const line = {
+    store: "Approve an image and it goes into your store right away. Ask for a change and Estalon makes a new version.",
+    whatsapp: `Approve the images you like, then send them all at once to ${b.wa ? "+" + b.wa : "your WhatsApp"}. Only approved images are sent, never twice.`,
+    drive: "Approve the images you like, then save them to Google Drive. Only approved images are saved.",
+    social: "Approve the images you like, then save them to Google Drive for your posts. Only approved images are saved.",
+  }[ch];
+  const allDone = !c.review && !c.approved && !c.changes && !c.redoing && !(ch !== "store" && c.sending);
+  return h("div", { class: `rv-box ${allDone ? "done" : ""}` },
+    h("div", { class: "dest-line" }, h("span", { html: D.icon }), `Going to ${D.name}`),
+    h("div", { class: "t-head" }, allDone ? (ch === "store" ? "All in your store" : ch === "whatsapp" ? "All sent to your WhatsApp" : "All saved to Google Drive")
+      : `${c.all} image${c.all === 1 ? "" : "s"}`),
+    h("div", { class: "rv-meter", "aria-hidden": "true" }, seg(doneN, "ok"), seg(c.approved, "ap"), seg(c.redoing + c.changes + (ch !== "store" ? c.sending : 0), "warn"), seg(c.review, "rv")),
+    h("div", { class: "rv-chips" }, chips.map(([n, t, cls]) => h("span", { class: `rv-chip ${cls}` }, h("b", {}, n), " ", t))),
+    allDone ? null : h("div", { class: "t-small" }, line),
+    actions.childNodes.length ? actions : null);
+}
+function confirmAll(b) {
+  const c = counts(b), ch = X.destOf(b);
+  const runs = imagesOf(b).filter((m) => stateOf(m) === "review").map((m) => m.run);
+  if (runs.length === 1) return approve(b, runs);
+  X.sheet(`Approve all ${runs.length} images?`,
+    ch === "store" ? "They go into your wholesale store right away." : `They're marked approved. Nothing is sent until you tap "${ch === "whatsapp" ? "Send to WhatsApp" : "Save to Drive"}".`,
+    [[`Approve ${runs.length}`, "primary", () => approve(b, runs)], ["Cancel", "ghost", null]]);
+  void c;
+}
+
+function itemCard(b, it) {
+  const { h } = X;
+  const st = X.itemState(it);
+  const imgs = (it.images || []).filter((m) => m.url);
+  const ghosts = Math.max(0, (it.making > 0 || ["queued", "photos", "planning"].includes(it.status)) ? Math.max((it.planned || 0) - imgs.length, 1) : 0);
+  const sel = selecting === b.id;
+  const ready = imgs.filter((m) => stateOf(m) === "review").length;
+  return h("div", { class: "detail-item" },
+    h("div", { class: "row" },
+      h("div", { class: "th", style: it.photo ? { backgroundImage: `url("${it.photo}")` } : {} }),
+      h("div", { class: "grow" }, h("div", { class: "t-head" }, `${it.n}. ${it.code}`),
+        h("div", { class: "st t-small", style: { display: "flex", alignItems: "center", gap: "6px" } }, h("span", { class: `dot-s ${st.cls}` }),
+          ready && st.cls === "ok" ? `${ready} to review` : st.text))),
+    imgs.length || ghosts ? h("div", { class: `grid-imgs rv-grid ${sel ? "selecting" : ""}` },
+      imgs.map((m) => tile(b, it, m, sel)),
+      Array.from({ length: ghosts }, () => h("button", { class: "ghost", disabled: true }))) : null);
+}
+function tile(b, it, m, sel) {
+  const { h } = X;
+  const s = stateOf(m), ch = X.destOf(b);
+  const lbl = s === "delivered" ? X.DEST[ch].done : s === "sending" && ch === "store" ? X.DEST.store.going : LABEL[s];
+  const can = s === "review";
+  const on = picked.has(m.run);
+  return h("button", { class: `rv-tile s-${s} ${sel && !can ? "dim" : ""} ${on ? "picked" : ""}`, "data-run": m.run,
+    "aria-label": `${it.code} · ${X.KIND_LABEL[m.slot] || m.slot} · ${lbl}`,
+    onclick: () => {
+      if (sel) { if (!can) return; on ? picked.delete(m.run) : picked.add(m.run); X.rerender(); return; }
+      openReviewer(b, m.run);
+    } },
+    h("img", { src: m.url, alt: "", loading: "lazy", decoding: "async" }),
+    s === "redoing" ? h("span", { class: "rv-shimmer" }) : null,
+    h("span", { class: `rv-tag t-${s}` }, s === "redoing" || (s === "sending" && ch !== "store") ? h("span", { class: "mini-spin" }) : null,
+      s === "approved" || s === "delivered" ? h("span", { class: "tick", html: ICON.check }) : null, lbl),
+    m.v > 1 ? h("span", { class: "rv-v" }, `v${m.v}`) : null,
+    sel && can ? h("span", { class: "rv-pick", html: ICON.check }) : null);
+}
+function selectDock(b) {
+  const { h } = X;
+  const n = picked.size;
+  return h("div", { class: "dock rv-dock" }, h("div", { class: "inner rv-dock-in" },
+    h("button", { class: "btn ghost", onclick: () => { selecting = null; picked.clear(); X.rerender(); } }, "Cancel"),
+    h("button", { class: "btn primary grow", disabled: !n, onclick: () => { const runs = [...picked]; selecting = null; picked.clear(); approve(b, runs); } },
+      n ? `Approve ${n}` : "Tap images to pick")));
+}
+
+// ---------------------------------------------------------------- the full-screen reviewer
+function openReviewer(b, run) {
+  const { h } = X;
+  let list = imagesOf(b);
+  let i = Math.max(0, list.findIndex((m) => m.run === run));
+  let pos = list[i]?.pos;
+  let showOrig = false;
+  try { showOrig = localStorage.getItem("estalon-originals") === "1"; } catch { /* private mode */ }
+
+  const img = h("img", { alt: "", decoding: "async" });
+  const count = h("div", { class: "rvw-count" });
+  const title = h("div", { class: "rvw-title" });
+  const pill = h("span", { class: "rv-tag" });
+  const ver = h("span", { class: "rv-v" });
+  const note = h("div", { class: "rvw-note" });
+  const orig = h("div", { class: "rvw-orig" });
+  const acts = h("div", { class: "rvw-acts" });
+  const origBtn = h("button", { class: "rvw-orig-btn", "aria-pressed": "false", onclick: () => {
+    showOrig = !showOrig;
+    try { localStorage.setItem("estalon-originals", showOrig ? "1" : "0"); } catch { /* fine */ }
+    paint();
+  } }, h("span", { html: ICON.photos }), "Originals");
+  const frame = h("div", { class: "rvw-frame" }, img, h("div", { class: "rvw-badges" }, pill, ver));
+  let x0 = null, y0 = null;
+  const stage = h("div", { class: "rvw-stage",
+    ontouchstart: (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; },
+    ontouchend: (e) => {
+      if (x0 == null) return;
+      const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? 1 : -1);
+      else if (dy > 90 && Math.abs(dy) > Math.abs(dx) * 1.5) close();
+    } }, frame, orig);
+  const prev = h("button", { class: "rvw-nav l", "aria-label": "Previous image", html: X.I.back, onclick: () => go(-1) });
+  const next = h("button", { class: "rvw-nav r", "aria-label": "Next image", html: X.I.back, onclick: () => go(1) });
+  const v = h("div", { class: "rvw", role: "dialog", "aria-label": "Review images" },
+    h("div", { class: "rvw-top" },
+      h("button", { class: "icon-btn", "aria-label": "Close", html: X.I.x, onclick: () => close() }),
+      h("div", { class: "rvw-mid" }, title, count),
+      origBtn),
+    h("div", { class: "rvw-body" }, stage, prev, next),
+    note, acts);
+
+  function cur() { return list[i]; }
+  function go(d) { if (list.length < 2) return; i = (i + d + list.length) % list.length; pos = cur().pos; paint(); }
+  function close() { v.remove(); openViewer = null; document.removeEventListener("keydown", onKey); document.body.style.overflow = ""; }
+  function onKey(e) {
+    if (document.querySelector(".scrim")) return;
+    if (e.key === "ArrowRight") go(1); else if (e.key === "ArrowLeft") go(-1); else if (e.key === "Escape") close();
+  }
+  function paint() {
+    const m = cur();
+    if (!m) return close();
+    const s = stateOf(m), ch = X.destOf(b);
+    if (img.getAttribute("src") !== m.url) { img.classList.remove("in"); img.src = m.url; img.onload = () => img.classList.add("in"); }
+    title.textContent = `${m.it.code} · ${X.KIND_LABEL[m.slot] || m.slot}`;
+    count.textContent = `${i + 1} of ${list.length}`;
+    const lbl = s === "delivered" ? X.DEST[ch].done : s === "sending" && ch === "store" ? X.DEST.store.going : LABEL[s];
+    pill.className = `rv-tag t-${s}`; pill.textContent = lbl;
+    ver.textContent = m.v > 1 ? `v${m.v}` : ""; ver.style.display = m.v > 1 ? "" : "none";
+    origBtn.classList.toggle("on", showOrig); origBtn.setAttribute("aria-pressed", showOrig ? "true" : "false");
+    stage.classList.toggle("with-orig", showOrig);
+    const photos = m.it.photos?.length ? m.it.photos : (m.it.photo ? [m.it.photo] : []);
+    orig.replaceChildren(...(showOrig ? [h("div", { class: "t-label" }, "Your photos"),
+      ...(photos.length ? photos.map((u) => h("img", { src: u, alt: "", loading: "lazy", decoding: "async" }))
+        : [h("div", { class: "t-small" }, "This batch's photos were sent another way, so they can't be shown here.")])] : []));
+    // what's happening with this image
+    note.replaceChildren();
+    note.className = "rvw-note";
+    if (s === "redoing" || s === "changes") {
+      note.classList.add("on");
+      note.append(h("div", { class: "t-label" }, s === "redoing" ? "Making a new version" : "Change asked"),
+        h("div", { class: "t-body" }, m.note ? (m.voice ? `${m.note} (+ voice note)` : m.note) : (m.voice ? "Voice note" : "Your change is on its way.")));
+      if (s === "changes") note.append(h("div", { class: "t-small" }, "OGGI's team will finish this one."));
+    } else if (s === "delivered" && m.drive) {
+      note.classList.add("on", "plain");
+      note.append(h("a", { class: "dest-link", href: `https://drive.google.com/file/d/${m.drive}/view`, target: "_blank", rel: "noopener" },
+        h("span", { html: ICON.drive }), "Open in Google Drive"));
+    }
+    // the buttons
+    acts.replaceChildren();
+    if (s === "review") {
+      acts.append(
+        h("button", { class: "btn ghost", onclick: () => changeSheet(b, m) }, h("span", { html: ICON.pen }), "Ask for a change"),
+        h("button", { class: "btn primary", onclick: () => { approve(b, [m.run], { quiet: true }); flash(); setTimeout(nextToReview, 260); } },
+          h("span", { html: ICON.check }), "Approve"));
+    } else if (s === "approved" && ch !== "store") {
+      acts.append(
+        h("button", { class: "btn ghost", onclick: () => changeSheet(b, m) }, h("span", { html: ICON.pen }), "Ask for a change"),
+        h("div", { class: "rvw-done ok" }, h("span", { html: ICON.check }), "Approved"));
+    } else {
+      const txt = { redoing: "New version on its way…", changes: "Waiting for OGGI's team", sending: ch === "store" ? "Going into your store…" : "Sending…",
+        delivered: ch === "store" ? "In your store" : X.DEST[ch].done, approved: "Approved" }[s];
+      acts.append(h("div", { class: `rvw-done ${s === "delivered" || s === "approved" ? "ok" : ""}` },
+        s === "redoing" || s === "sending" ? h("span", { class: "mini-spin" }) : s === "delivered" ? h("span", { html: ICON.check }) : null, txt),
+        h("button", { class: "btn ghost sm-next", onclick: () => nextToReview(true) }, "Next"));
+    }
+    prev.style.visibility = next.style.visibility = list.length > 1 && !showOrig ? "" : "hidden";
+  }
+  function flash() { frame.classList.remove("flash"); void frame.offsetWidth; frame.classList.add("flash"); }
+  function nextToReview(any) {
+    for (let k = 1; k <= list.length; k++) {
+      const j = (i + k) % list.length;
+      if (stateOf(list[j]) === "review") { i = j; pos = cur().pos; return paint(); }
+    }
+    if (any === true) return go(1);
+    paint();
+    X.toast("All reviewed ✓");
+  }
+  openViewer = {
+    paint,
+    sync(nb) {                          // after a refresh: same batch, same image chain (a new version replaces the old one)
+      if (Number(nb.id) !== Number(b.id)) return;
+      b = nb; list = imagesOf(b);
+      const j = list.findIndex((m) => m.pos === pos);
+      if (j >= 0) i = j; else i = Math.min(i, list.length - 1);
+      paint();
+    },
+  };
+  document.addEventListener("keydown", onKey);
+  document.body.style.overflow = "hidden";
+  document.body.append(v);
+  paint();
+}
+
+// ---------------------------------------------------------------- "Ask for a change" (note and/or voice note)
+function changeSheet(b, m) {
+  const { h } = X;
+  let rec = null, chunks = [], voice = null, t0 = 0, tick = null, stream = null;
+  const text = h("textarea", { class: "field", rows: "3", maxlength: "2000",
+    placeholder: "What should change? e.g. the sleeve is longer in our photo, make the light warmer, show the logo clearly" });
+  const voiceRow = h("div", { class: "rv-voice" });
+  const left = Number.isFinite(m.changes_left) ? m.changes_left : 5;
+  const send = h("button", { class: "btn primary wide" }, "Send change");
+  const canRec = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+
+  const paintVoice = () => {
+    voiceRow.replaceChildren();
+    if (rec) {
+      const secs = Math.floor((Date.now() - t0) / 1000);
+      voiceRow.append(h("span", { class: "rec-dot" }), h("span", { class: "rec-t" }, `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`),
+        h("span", { class: "t-small grow" }, "Recording…"),
+        h("button", { class: "btn ghost sm", "aria-label": "Stop recording", onclick: stop }, h("span", { html: ICON.stop }), "Stop"));
+    } else if (voice) {
+      voiceRow.append(h("audio", { src: voice.url, controls: true, preload: "metadata" }),
+        h("button", { class: "icon-btn", "aria-label": "Delete voice note", html: ICON.trash, onclick: () => { URL.revokeObjectURL(voice.url); voice = null; paintVoice(); } }));
+    } else if (canRec) {
+      voiceRow.append(h("button", { class: "btn ghost wide rec-btn", onclick: start }, h("span", { html: ICON.mic }), "Record a voice note"));
+    }
+  };
+  async function start() {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch { X.toast("Allow the microphone to record a voice note"); return; }
+    const type = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported?.(t)) || "";
+    chunks = [];
+    rec = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 48000 } : undefined);
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    rec.onstop = () => {
+      const mime = (rec.mimeType || type || "audio/webm").split(";")[0];
+      const blob = new Blob(chunks, { type: mime });
+      stream.getTracks().forEach((t) => t.stop());
+      rec = null; clearInterval(tick);
+      if (blob.size > 400) voice = { blob, mime, url: URL.createObjectURL(blob) };
+      paintVoice();
+    };
+    rec.start(250); t0 = Date.now();
+    tick = setInterval(() => { if (Date.now() - t0 > 120000) stop(); else paintVoice(); }, 500);
+    paintVoice();
+  }
+  function stop() { if (rec && rec.state !== "inactive") rec.stop(); }
+
+  const scrim = h("div", { class: "scrim rv-scrim", onclick: (e) => { if (e.target === scrim) closeSheet(); } },
+    h("div", { class: "sheet", role: "dialog", "aria-label": "Ask for a change" },
+      h("div", { class: "grab" }),
+      h("div", { class: "rv-sheet-h" },
+        h("img", { src: m.url, alt: "" }),
+        h("div", { class: "grow" }, h("div", { class: "t-title" }, "Ask for a change"),
+          h("div", { class: "t-small" }, `${m.it.code} · ${X.KIND_LABEL[m.slot] || m.slot} · ${left} change${left === 1 ? "" : "s"} left`))),
+      text, voiceRow,
+      h("div", { class: "t-small", style: { margin: "10px 2px 0" } }, "Estalon makes a new version of this one image with your note. It replaces this one when it's ready."),
+      h("div", { class: "btns" }, send)));
+  function closeSheet() { stop(); clearInterval(tick); stream?.getTracks().forEach((t) => t.stop()); scrim.remove(); }
+  send.onclick = async () => {
+    if (rec) stop();
+    await new Promise((ok) => setTimeout(ok, rec ? 300 : 0));
+    const t = text.value.trim();
+    if (!t && !voice) { X.toast("Write what to change or record a voice note"); text.focus(); return; }
+    if (!left) { X.toast(friendly("too_many_changes")); return; }
+    send.disabled = true; send.replaceChildren(h("span", { class: "spin" }));
+    const v = voice;
+    closeSheet();
+    await askChange(b, m, t, v);
+  };
+  paintVoice();
+  document.body.append(scrim);
+  setTimeout(() => text.focus({ preventScroll: true }), 300);
+}
