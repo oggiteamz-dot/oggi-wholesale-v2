@@ -258,6 +258,7 @@ async function send() {
   sending = true;
   try {
     for (const d of [...S.drafts].reverse()) {           // oldest batch first
+     try {                                               // one broken batch must never stop the batches after it
       for (const p of d.products) {
         if (p.phase !== "queued") continue;
         const live = p.photos.filter((x) => x.state !== "error");
@@ -281,11 +282,13 @@ async function send() {
       }
       // a closed batch with nothing left to send: tell the Desk, forget it locally
       if (d.closed && d.products.every((p) => p.phase === "sent" || p.phase === "error")) {
-        if (d.products.some((p) => p.phase === "sent")) await sb.rpc("v2_estalon_close", { p_batch_key: d.key }).catch(() => {});
+        // (a Supabase call has .then but no .catch: calling .catch on it threw here, which stopped every newer batch on "Sending…")
+        if (d.products.some((p) => p.phase === "sent")) { try { await sb.rpc("v2_estalon_close", { p_batch_key: d.key }); } catch { /* the Desk closes it later */ } }
         for (const p of d.products) for (const ph of p.photos) idb.del("blobs", ph.id).catch(() => {});
         S.drafts = S.drafts.filter((x) => x !== d);
         saveDrafts();
       }
+     } catch (e) { console.warn("Estalon send: batch skipped this round", e); }
     }
   } finally { sending = false; }
 }

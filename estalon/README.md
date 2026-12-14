@@ -31,3 +31,13 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: 
   `state`, `v`, `note`, `changes_left`, `drive`, and each item's `photos`.
 - Rules: no approve while a change is open · no change after delivery (store: after approval) · max 5 changes per image · Drive/Social deliver per
   image (its own Drive link), never the whole product folder.
+
+## Draw over the image + sending fix (Dec 14 2026, Desk #844 follow-up) — migration `159_estalon_drawing.sql`
+- **Ask for a change → Draw on the image**: full-screen, finger draws red marks (white edge, so they show on any colour), Undo / Clear /
+  Done. Sent as the made image with the marks on it (JPEG, long side ≤ 1280) through `v2_estalon_ask_change(run, text, voice, mime, draw)`
+  → `desk._file_act(p_draw)` → `desk.file_notes.drawing`. aistudio-lab `auto_redo` gives it to Gemini as the last reference image
+  ("the marks show where the change goes; the marks never appear"). Proven on hadi-test run 478: circled shirt only → navy.
+  A drawing alone is enough (the instruction becomes "Fix the area marked in red on the image.").
+- **Bug fixed — products stuck on "Sending…"**: `sb.rpc()` returns a thenable without `.catch`; `sb.rpc("v2_estalon_close").catch()` threw
+  every time a finished batch was closed, which aborted `send()` before any newer batch, forever. Now a try/await, and each batch in
+  `send()` is guarded so one broken batch can never block the others. Phones re-send stuck products on the next open.

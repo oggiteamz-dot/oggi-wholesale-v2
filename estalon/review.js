@@ -9,7 +9,8 @@
 //
 // Backend (migration 158_estalon_review.sql):
 //   v2_estalon_review(p_runs)                       approve
-//   v2_estalon_change(p_run, p_text, p_voice, p_mime) ask for a change -> Desk file note -> Estalon redoes that one image
+//   v2_estalon_ask_change(p_run, p_text, p_voice, p_mime, p_draw)  ask for a change (note / voice note / drawing over the image)
+//                                                  -> Desk file note -> Estalon redoes that one image (migration 159)
 //   v2_estalon_deliver(p_batch)                     send / save the approved, never-delivered images
 // Approving is optimistic: the tile turns green at once; the server is told right after (put back if it says no).
 
@@ -30,6 +31,8 @@ const ICON = {
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></svg>',
   photos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3" y="6" width="13" height="14" rx="2.5"/><path d="M8 3.5h10.5A2.5 2.5 0 0121 6v11"/><path d="M3.5 17l4-4 3 3 2-2 3 3"/></svg>',
   select: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M8 12.2l2.8 2.8L16.5 9"/></svg>',
+  brush: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c3-1 4 1 6 0s2-4 5-5 5 1 7 0"/><circle cx="7" cy="7" r="2.2" fill="currentColor" stroke="none"/></svg>',
+  undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>',
   drive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/></svg>',
 };
 
@@ -92,12 +95,12 @@ async function deliver(b, btn) {
   X.refresh();
   setTimeout(X.refresh, 8000);
 }
-async function askChange(b, m, text, voice) {
+async function askChange(b, m, text, voice, draw) {
   pending.set(m.run, { state: "redoing", from: stateOf(m), at: Date.now() });
   X.rerender(); openViewer?.paint();
   let b64 = null, mime = null;
   if (voice) { b64 = await toB64(voice.blob); mime = voice.mime; }
-  const { error } = await X.sb.rpc("v2_estalon_change", { p_run: m.run, p_text: text || "", p_voice: b64, p_mime: mime });
+  const { error } = await X.sb.rpc("v2_estalon_ask_change", { p_run: m.run, p_text: text || "", p_voice: b64, p_mime: mime, p_draw: draw?.b64 || null });
   if (error) {
     pending.delete(m.run);
     X.rerender(); openViewer?.paint();
@@ -115,7 +118,8 @@ function friendly(m) {
   if (/too_many_changes/.test(m)) return "This image reached its 5 changes. Ask OGGI for help with it.";
   if (/old_version/.test(m)) return "There's a newer version of this image — refresh.";
   if (/voice_too_long/.test(m)) return "The voice note is too long — keep it under 2 minutes.";
-  if (/empty/.test(m)) return "Write what to change or record a voice note.";
+  if (/drawing_too_big/.test(m)) return "The drawing is too big — try again.";
+  if (/empty/.test(m)) return "Draw on the image, write what to change, or record a voice note.";
   if (/fetch|network|Failed/i.test(m)) return "No connection — try again.";
   return m.slice(0, 90);
 }
@@ -308,7 +312,8 @@ function openReviewer(b, run) {
     if (s === "redoing" || s === "changes") {
       note.classList.add("on");
       note.append(h("div", { class: "t-label" }, s === "redoing" ? "Making a new version" : "Change asked"),
-        h("div", { class: "t-body" }, m.note ? (m.voice ? `${m.note} (+ voice note)` : m.note) : (m.voice ? "Voice note" : "Your change is on its way.")));
+        h("div", { class: "t-body" }, [m.note || (m.voice ? "Voice note" : "Your change is on its way."),
+          m.note && m.voice ? " (+ voice note)" : "", m.drawn ? " (+ drawing)" : ""].join("")));
       if (s === "changes") note.append(h("div", { class: "t-small" }, "OGGI's team will finish this one."));
     } else if (s === "delivered" && m.drive) {
       note.classList.add("on", "plain");
@@ -361,10 +366,29 @@ function openReviewer(b, run) {
   paint();
 }
 
-// ---------------------------------------------------------------- "Ask for a change" (note and/or voice note)
+// ---------------------------------------------------------------- "Ask for a change" (drawing and/or note and/or voice note)
 function changeSheet(b, m) {
   const { h } = X;
-  let rec = null, chunks = [], voice = null, t0 = 0, tick = null, stream = null;
+  let rec = null, chunks = [], voice = null, t0 = 0, tick = null, stream = null, draw = null;
+  const drawRow = h("div", { class: "rv-drawrow" });
+  const paintDraw = () => {
+    drawRow.replaceChildren();
+    if (draw) {
+      drawRow.append(h("button", { class: "rv-drawthumb", "aria-label": "Edit the drawing", onclick: openDraw }, h("img", { src: draw.url, alt: "Your drawing" })),
+        h("div", { class: "grow" }, h("div", { class: "t-head" }, "Your drawing"), h("div", { class: "t-small" }, "Estalon fixes the area you marked.")),
+        h("button", { class: "btn ghost sm", onclick: openDraw }, "Edit"),
+        h("button", { class: "icon-btn", "aria-label": "Delete the drawing", html: ICON.trash, onclick: () => { URL.revokeObjectURL(draw.url); draw = null; paintDraw(); } }));
+    } else {
+      drawRow.append(h("button", { class: "btn ghost wide rec-btn", onclick: openDraw }, h("span", { html: ICON.brush }), "Draw on the image"));
+    }
+  };
+  async function openDraw() {
+    const out = await drawOver(m, draw?.strokes);
+    if (!out) return;
+    if (draw) URL.revokeObjectURL(draw.url);
+    draw = out.strokes.length ? out : null;
+    paintDraw();
+  }
   const text = h("textarea", { class: "field", rows: "3", maxlength: "2000",
     placeholder: "What should change? e.g. the sleeve is longer in our photo, make the light warmer, show the logo clearly" });
   const voiceRow = h("div", { class: "rv-voice" });
@@ -415,22 +439,100 @@ function changeSheet(b, m) {
         h("img", { src: m.url, alt: "" }),
         h("div", { class: "grow" }, h("div", { class: "t-title" }, "Ask for a change"),
           h("div", { class: "t-small" }, `${m.it.code} · ${X.KIND_LABEL[m.slot] || m.slot} · ${left} change${left === 1 ? "" : "s"} left`))),
-      text, voiceRow,
-      h("div", { class: "t-small", style: { margin: "10px 2px 0" } }, "Estalon makes a new version of this one image with your note. It replaces this one when it's ready."),
+      drawRow, text, voiceRow,
+      h("div", { class: "t-small", style: { margin: "10px 2px 0" } }, "Draw over the spot, write, or record — any one is enough. Estalon makes a new version of this one image; it replaces this one when it's ready."),
       h("div", { class: "btns" }, send)));
   function closeSheet() { stop(); clearInterval(tick); stream?.getTracks().forEach((t) => t.stop()); scrim.remove(); }
   send.onclick = async () => {
     if (rec) stop();
     await new Promise((ok) => setTimeout(ok, rec ? 300 : 0));
     const t = text.value.trim();
-    if (!t && !voice) { X.toast("Write what to change or record a voice note"); text.focus(); return; }
+    if (!t && !voice && !draw) { X.toast("Draw on the image, write what to change, or record a voice note"); return; }
     if (!left) { X.toast(friendly("too_many_changes")); return; }
     send.disabled = true; send.replaceChildren(h("span", { class: "spin" }));
-    const v = voice;
+    const v = voice, d = draw;
     closeSheet();
-    await askChange(b, m, t, v);
+    await askChange(b, m, t, v, d);
   };
-  paintVoice();
+  paintVoice(); paintDraw();
   document.body.append(scrim);
-  setTimeout(() => text.focus({ preventScroll: true }), 300);
+}
+
+// ---------------------------------------------------------------- drawing over the image
+// Full screen: the image, a finger draws red marks on it, Undo / Clear / Done. Strokes are kept in 0–1 image coordinates, so the
+// result is drawn again at full size: the made image with the red marks on it, JPEG, long side up to 1280 px — the same kind of
+// drawing the Desk's review screen makes, which aistudio-lab gives Gemini as the last reference image.
+const INK = "#ff2d2d";
+async function drawOver(m, startStrokes) {
+  const { h } = X;
+  let bmp;
+  try {
+    const r = await fetch(m.url, { cache: "force-cache" });
+    if (!r.ok) throw new Error(String(r.status));
+    bmp = await createImageBitmap(await r.blob());
+  } catch { X.toast("Couldn't open the image to draw on — try again"); return null; }
+  const strokes = (startStrokes || []).map((s) => s.slice());
+  return new Promise((done) => {
+    const cv = h("canvas", { class: "rvd-canvas" });
+    const ctx = cv.getContext("2d");
+    const undo = h("button", { class: "btn ghost", onclick: () => { strokes.pop(); paint(); } }, h("span", { html: ICON.undo }), "Undo");
+    const clear = h("button", { class: "btn ghost", onclick: () => { strokes.length = 0; paint(); } }, "Clear");
+    const hint = h("div", { class: "rvd-hint" }, "Draw around the part to change");
+    const stage = h("div", { class: "rvd-stage" }, cv, hint);
+    const v = h("div", { class: "rvd", role: "dialog", "aria-label": "Draw on the image" },
+      h("div", { class: "rvw-top" },
+        h("button", { class: "btn ghost sm", onclick: () => finish(false) }, "Cancel"),
+        h("div", { class: "rvw-mid" }, h("div", { class: "rvw-title" }, "Mark what to change")),
+        h("button", { class: "btn primary sm", onclick: () => finish(true) }, "Done")),
+      stage,
+      h("div", { class: "rvd-tools" }, undo, clear));
+    let box = { x: 0, y: 0, w: 1, h: 1 }, dpr = 1, cur = null;
+    function layout() {
+      const r = stage.getBoundingClientRect();
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const s = Math.min(r.width / bmp.width, r.height / bmp.height);
+      box = { w: bmp.width * s, h: bmp.height * s }; box.x = (r.width - box.w) / 2; box.y = (r.height - box.h) / 2;
+      cv.style.left = box.x + "px"; cv.style.top = box.y + "px"; cv.style.width = box.w + "px"; cv.style.height = box.h + "px";
+      cv.width = Math.round(box.w * dpr); cv.height = Math.round(box.h * dpr);
+      paint();
+    }
+    function line(c, W, H, s) {                  // red with a thin white edge: the marks stand out on red, dark or light clothes
+      const w = Math.max(W, H) * 0.012;
+      c.lineCap = "round"; c.lineJoin = "round";
+      c.beginPath();
+      s.forEach(([x, y], k) => (k ? c.lineTo(x * W, y * H) : c.moveTo(x * W, y * H)));
+      if (s.length === 1) c.lineTo(s[0][0] * W + 0.1, s[0][1] * H);
+      c.strokeStyle = "rgba(255,255,255,.95)"; c.lineWidth = w * 1.7; c.stroke();
+      c.strokeStyle = INK; c.lineWidth = w; c.stroke();
+    }
+    function paint() {
+      ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
+      for (const s of strokes) line(ctx, cv.width, cv.height, s);
+      undo.disabled = clear.disabled = !strokes.length;
+      hint.style.opacity = strokes.length ? "0" : "1";
+    }
+    const pt = (e) => { const r = cv.getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))]; };
+    cv.addEventListener("pointerdown", (e) => { e.preventDefault(); cv.setPointerCapture(e.pointerId); cur = [pt(e)]; strokes.push(cur); paint(); });
+    cv.addEventListener("pointermove", (e) => { if (!cur) return; const p = pt(e), q = cur[cur.length - 1];
+      if (Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) > 0.002) { cur.push(p); paint(); } });
+    const end = () => { cur = null; };
+    cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+    const onResize = () => layout();
+    window.addEventListener("resize", onResize);
+    async function finish(ok) {
+      window.removeEventListener("resize", onResize);
+      if (!ok || !strokes.length) { v.remove(); return done(ok ? { strokes: [] } : null); }
+      const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+      const out = document.createElement("canvas");
+      out.width = Math.round(bmp.width * k); out.height = Math.round(bmp.height * k);
+      const c = out.getContext("2d");
+      c.drawImage(bmp, 0, 0, out.width, out.height);
+      for (const s of strokes) line(c, out.width, out.height, s);
+      const blob = await new Promise((r) => out.toBlob(r, "image/jpeg", 0.86));
+      v.remove();
+      done({ strokes, b64: await toB64(blob), url: URL.createObjectURL(blob) });
+    }
+    document.body.append(v);
+    requestAnimationFrame(layout);
+  });
 }
