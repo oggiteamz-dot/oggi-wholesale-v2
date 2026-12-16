@@ -72,6 +72,7 @@ const I = {
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M4 18l5-5 3.5 3.5L16 13l4.5 4.5"/></svg>',
   camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>',
   out: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>',
   hero: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.2"/><path d="M8.5 21l1-7-2-1 1.5-5h6l1.5 5-2 1 1 7"/></svg>',
@@ -165,7 +166,7 @@ const activeProduct = (d) => d?.products.find((p) => p.phase === "editing") || n
 
 function newProduct(prev) {
   return {
-    key: uid(), code: "", price: "", colours: [], sizes: prev ? [...prev.sizes] : [], gender: prev?.gender || "",
+    key: uid(), code: "", price: "", colours: [], sizes: prev ? [...prev.sizes] : [], gender: prev?.gender || "", dept: "",
     note: "", styles: prev ? [...prev.styles] : [...DEFAULT_KINDS], photos: [], phase: "editing", error: "", sent: null,
   };
 }
@@ -278,7 +279,7 @@ async function send() {
         if (!live.length) { p.phase = "error"; p.error = "No photo uploaded — open the batch and add one."; continue; }
         if (live.some((x) => x.state !== "done")) continue;             // still uploading: comes back here when they land
         p.phase = "sending"; renderSent();
-        const item = { key: p.key, code: p.code.trim(), price: String(p.price || "").trim(), colours: p.colours, sizes: p.sizes, gender: p.gender, note: p.note.trim(),
+        const item = { key: p.key, code: p.code.trim(), price: String(p.price || "").trim(), colours: p.colours, sizes: p.sizes, gender: p.gender, dept: p.dept || "", note: p.note.trim(),
           styles: S.shop && (d.dest || "store") === "store" ? ["hero", "closeup", "colour"] : p.styles, photos: live.map((x) => x.path), dest: d.dest || "store", wa: d.wa || "" };
         const { data, error } = await sb.rpc("v2_estalon_add_item", { p_batch_key: d.key, p_item: item, p_note: "" });
         if (error) {
@@ -670,7 +671,8 @@ function buildForm(p, n) {
         h("input", { class: "field", type: "text", inputmode: "decimal", placeholder: "e.g. 12.50 per piece", value: p.price || "",
           oninput: (e) => { p.price = e.target.value.replace(/[^0-9.]/g, ""); saveDrafts(); } })),
       h("div", { class: "t-small", style: { marginTop: "6px" } }, "With a price, the product shows in your store as soon as you add its images. Without one it is saved hidden until you add a price.")),
-    h("div", { class: "block" }, h("div", { class: "t-label" }, "For"), h("div", { class: "seg", id: "seg" })),
+    h("div", { class: "block" }, h("div", { class: "t-label" }, auto ? "Category" : "For"), h("div", { class: "seg", id: "seg" }),
+      auto ? h("div", { id: "deptBox" }) : null),
     auto ? "" : h("div", { class: "block" }, h("div", { class: "t-label" }, "Sizes"), h("div", { class: "chips", id: "sizeChips" }),
       h("div", { class: "chip-input" }, sizeIn, h("button", { class: "btn ghost", type: "button", onclick: () => { addSize(sizeIn.value); sizeIn.value = ""; } }, "Add"))),
     h("div", { class: "block" }, h("div", { class: "t-label" }, "Additional info"), note),
@@ -688,6 +690,19 @@ function buildForm(p, n) {
 function paintRing(ph) {
   const el = document.querySelector(`[data-ph="${ph.id}"] .fg`);
   if (el) el.style.strokeDashoffset = String(75.4 * (1 - Math.max(.04, ph.progress || 0)));
+}
+// Android 13+ opens its photo gallery, with no camera in it, for a plain "pick an image" button. Only an input marked
+// capture opens the camera, so there is one input for each. They live outside the photo grid: the grid is redrawn while
+// earlier photos upload, and a photo taken at that moment must still arrive.
+const TOUCH = matchMedia("(any-pointer: coarse)").matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
+const photoInputs = {};
+let photoFor = null;            // the product that the open camera / gallery belongs to
+function openPhotos(p, kind) {
+  photoFor = p;
+  const inp = photoInputs[kind] ||= document.body.appendChild(h("input", { type: "file", accept: "image/*", hidden: true, "data-pick": kind,
+    ...(kind === "camera" ? { capture: "environment" } : { multiple: true }),
+    onchange: (e) => { const files = [...e.target.files]; e.target.value = ""; if (photoFor && files.length) addPhotos(photoFor, files); } }));
+  inp.click();
 }
 function renderPhotos() {
   const p = formProduct, grid = $("#phGrid");
@@ -708,9 +723,10 @@ function renderPhotos() {
       } }));
   });
   if (p.photos.length < MAX_PHOTOS) {
-    const inp = h("input", { type: "file", accept: "image/*", multiple: true, "aria-label": "Add photos",
-      onchange: (e) => { addPhotos(p, e.target.files); e.target.value = ""; } });
-    tiles.push(h("label", { class: "ph-add" }, h("div", {}, h("div", { html: I.camera }), p.photos.length ? "Add more" : "Add photos"), inp));
+    // On a phone or tablet: the camera and the gallery are two separate buttons (see photoInput).
+    const tile = (kind, icon, text) => h("button", { class: "ph-add", type: "button", "data-add": kind, onclick: () => openPhotos(p, kind) }, h("div", {}, h("div", { html: icon }), text));
+    if (TOUCH) tiles.push(tile("camera", I.camera, "Camera"), tile("gallery", I.image, "Gallery"));
+    else tiles.push(tile("gallery", I.camera, p.photos.length ? "Add more" : "Add photos"));
   }
   grid.replaceChildren(...tiles);
   const c = $("#phCount");
@@ -720,7 +736,21 @@ function renderSeg() {
   const p = formProduct, box = $("#seg");
   if (!box) return;
   box.replaceChildren(...[["men", "Men"], ["women", "Women"], ["kids", "Kids"]].map(([id, label]) =>
-    h("button", { type: "button", class: p.gender === id ? "on" : "", onclick: () => { p.gender = p.gender === id ? "" : id; saveDrafts(); renderSeg(); renderSizes(); } }, label)));
+    h("button", { type: "button", class: p.gender === id ? "on" : "", onclick: () => { p.gender = p.gender === id ? "" : id; saveDrafts(); renderSeg(); renderSizes(); $("#formErr").textContent = ""; } }, label)));
+  renderDept();
+}
+// the website's own menu: Women / Men / Kids, each with Clothing, Shoes and Accessories
+const DEPTS = [["clothing", "Clothing"], ["shoes", "Shoes"], ["accessories", "Accessories"]];
+function renderDept() {
+  const p = formProduct, box = $("#deptBox");
+  if (!box) return;
+  if (!p.gender) return box.replaceChildren(h("div", { class: "t-small", style: { marginTop: "8px" } }, "Pick where it goes on the website."));
+  const g = { men: "Men", women: "Women", kids: "Kids" }[p.gender], d = DEPTS.find((x) => x[0] === p.dept)?.[1];
+  box.replaceChildren(
+    h("div", { class: "t-label", style: { margin: "16px 0 8px" } }, `Section in ${g}`, h("span", {}, "optional")),
+    h("div", { class: "seg" }, DEPTS.map(([id, label]) => h("button", { type: "button", class: p.dept === id ? "on" : "", "aria-pressed": p.dept === id ? "true" : "false",
+      onclick: () => { p.dept = p.dept === id ? "" : id; saveDrafts(); renderDept(); } }, label))),
+    h("div", { class: "goes-in" }, "Goes into ", h("b", {}, d ? `${g} › ${d}` : g), d ? "" : " — the section comes from your system"));
 }
 function renderColours() {
   const p = formProduct, box = $("#colChips"), sug = $("#colSuggest");
@@ -765,6 +795,7 @@ function validate(p) {
   const live = p.photos.filter((x) => x.state !== "error");
   if (!live.length) return ["Add at least one photo of the product.", "#phGrid"];
   if (!p.code.trim()) { formEl?._code?.classList.add("bad"); return ["Add the item code.", ".code-field"]; }
+  if (S.shop && openDraft()?.dest === "store" && !p.gender) return ["Pick Men, Women or Kids.", "#seg"];
   if (!p.styles.length) return ["Tick at least one kind of image.", "#kinds"];
   return null;
 }

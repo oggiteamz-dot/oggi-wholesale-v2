@@ -150,7 +150,7 @@ img { display: block; }
 @keyframes pop { from { transform: scale(.3); opacity: 0; } }
 .ph-add { border: 1.5px dashed #cfcfd6; background: #fff; display: grid; place-items: center; color: var(--ink-2); text-align: center; font-size: 11.5px; font-weight: 600; }
 .ph-add svg { width: 24px; height: 24px; margin: 0 auto 4px; }
-.ph-add input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.ph-add { cursor: pointer; padding: 0; font-family: inherit; }
 
 .field { width: 100%; border: 1px solid var(--line); background: var(--soft); border-radius: var(--r-sm); padding: 13px 14px; outline: none; transition: border-color .15s, background .15s; font-size: 16px; }
 .field:focus { border-color: var(--ink); background: #fff; }
@@ -177,6 +177,9 @@ textarea.field { min-height: 84px; resize: vertical; line-height: 1.45; }
 .seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--soft); border-radius: 12px; padding: 4px; gap: 4px; }
 .seg button { height: 42px; border-radius: 9px; font-weight: 600; font-size: 15px; color: var(--ink-2); transition: background .2s var(--ease), color .2s, box-shadow .2s; }
 .seg button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+
+.goes-in { margin-top: 10px; font-size: 14px; color: var(--muted); }
+.goes-in b { color: var(--accent); font-weight: 600; }
 
 .kinds { display: grid; gap: 8px; }
 .kind {

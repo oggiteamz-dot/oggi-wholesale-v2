@@ -50,5 +50,9 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: 
 - `v2_estalon_shop()` tells the app `live`, the website's name, and per product `live` / `hidden` + why / `problem` (seen the moment it is added).
 - Stays hidden, with the reason: code not in Orca's system · no sizes · no price · no stock · the code is another kind of item than the photos.
   Tried again by itself for 14 days (`aistudio-lab/live.ts` liveTick).
+- **Category = the website's menu** (migration 162): Men / Women / Kids must be picked; Clothing / Shoes / Accessories is optional (not picked = from
+  Orca's own category). Kept in `details.gender` / `details.dept`; orca-shop and orca-media turn them into the tags the menus are made of.
+- **Photos on a phone: "Camera" and "Gallery" are two buttons** (Dec 16 2026). Android 13+ opens only its gallery for a plain image input;
+  only an input with `capture` opens the camera (`openPhotos` in app.js). On a computer it stays one "Add photos" button.
 - A scanned 12-digit barcode becomes its 7-digit item code (trigger `aistudio._t_live_item`).
 - Functions: hadis-desk repo, `studio/aistudio/` (aistudio-lab index.ts + live.ts, orca-shop).
