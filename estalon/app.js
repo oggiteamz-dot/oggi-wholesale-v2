@@ -323,7 +323,7 @@ function friendly(m) {
 // ------------------------------------------------------------------ server data
 let pollT;
 async function refresh() {
-  if (location.hash.startsWith("#/join/")) return;     // never draw over someone joining
+  if (/^#\/(join\/|password)/.test(location.hash)) return;     // never draw over someone joining or changing a password
   const [{ data, error }, { data: shop }] = await Promise.all([sb.rpc("v2_estalon_batches", { p_limit: 40 }), sb.rpc("v2_estalon_shop")]);
   if (error) {
     if (/not_signed_in/.test(error.message)) { S.notWholesaler = true; route(); }
@@ -384,6 +384,7 @@ function batchState(b) {
 function route() {
   const hash = location.hash || "#/";
   if (hash.startsWith("#/join/")) return renderJoin(hash.slice(7));
+  if (hash.startsWith("#/password")) return renderPassword(hash.slice(11));
   if (!S.user) return renderSignIn();
   if (S.notWholesaler) return renderNotWholesaler();
   if (hash.startsWith("#/style")) return renderStyle(hash);
@@ -418,7 +419,41 @@ function renderSignIn(msg = "") {
     h("div", { class: "t-body", style: { color: "var(--muted)", marginTop: "6px" } }, "Product photos in. Studio images out."),
     form,
     h("div", { class: "t-small", style: { marginTop: "18px", textAlign: "center" } }, "Use the same login as your OGGI wholesale store."),
+    h("button", { class: "btn ghost wide", style: { marginTop: "8px" }, onclick: () => { location.hash = "#/password"; } }, "Change password"),
   ));
+}
+// ---- change your own password (Desk #901): /estalon/#/password or #/password/<username>. Needs the current password.
+// Uses its own in-memory client, so whoever is signed in on this phone stays signed in.
+function renderPassword(name = "") {
+  const field = (type, label, autocomplete, value = "") => h("input", { class: "field", type, placeholder: label, "aria-label": label, autocomplete, value, required: true,
+    autocapitalize: "none", autocorrect: "off", spellcheck: "false" });
+  const user = field("text", "Username", "username", /^[a-z0-9-]{2,30}$/.test(name) ? name : "");
+  const old = field("password", "Current password", "current-password");
+  const a = field("password", "New password (8 or more characters)", "new-password");
+  const b = field("password", "Type the new password again", "new-password");
+  const err = h("div", { class: "err-line", role: "alert" });
+  const label = "Change password";
+  const btn = h("button", { class: "btn primary wide", type: "submit" }, label);
+  const page = (title, sub, ...rest) => mount(h("div", { class: "signin" }, h("div", { class: "logo" }), h("div", { class: "t-title" }, title),
+    h("div", { class: "t-body", style: { color: "var(--muted)", marginTop: "8px" } }, sub), ...rest));
+  const form = h("form", { onsubmit: async (e) => {
+    e.preventDefault();
+    if (a.value.length < 8 || new TextEncoder().encode(a.value).length > 72) { err.textContent = "Use 8 to 72 characters for the new password."; return; }
+    if (a.value !== b.value) { err.textContent = "The two new passwords are not the same."; return; }
+    err.textContent = ""; btn.disabled = true; btn.replaceChildren(h("span", { class: "spin" }));
+    const stop = (msg) => { btn.disabled = false; btn.textContent = label; err.textContent = msg; };
+    let login = user.value.trim().toLowerCase();
+    if (!login.includes("@")) login += "@oggiwholesale.app";
+    const one = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "estalon-password" } });
+    const s = await one.auth.signInWithPassword({ email: login, password: old.value });
+    if (s.error) return stop(/invalid/i.test(s.error.message) ? "Wrong username or current password." : "Couldn't check it. Check your internet and try again.");
+    const r = await one.auth.updateUser({ password: a.value });
+    await one.auth.signOut({ scope: "local" }).catch(() => {});
+    if (r.error) return stop(/different/i.test(r.error.message) ? "The new password is the same as the old one." : r.error.message);
+    page("Password changed", "Use the new password in Estalon and in the wholesale app.",
+      h("button", { class: "btn primary wide", style: { marginTop: "24px" }, onclick: () => { location.hash = "#/"; if (S.user) refresh(); } }, "Open Estalon"));
+  } }, user, old, a, b, err, btn);
+  page("Change your password", "It changes for both Estalon and your wholesale store.", form);
 }
 // ---- a join link: a new wholesaler picks a username + password and gets their store + Estalon (migration 164, Desk #901)
 async function renderJoin(code) {

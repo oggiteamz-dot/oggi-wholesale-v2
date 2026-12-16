@@ -63,3 +63,7 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: 
 - Owner: Wholesalers > **Send a join link** (`js/views/owner-join-link.js`): store name + items a month → a link, shown once.
 - Wholesaler: `/estalon/#/join/<code>` (`renderJoin`): picks username + password → store, Estalon account and monthly limit are made together, signed in.
 - One use, 7 days, can be cancelled; only a hash is stored. It can only make a new store, never change an existing login.
+
+## Change password (Desk #901, Dec 16 2026)
+- `/estalon/#/password` or `/estalon/#/password/<username>` (also a button on the sign-in page): username + current password + new password (8+).
+  Plain Supabase Auth, no database change. Someone else signed in on the same phone stays signed in.
