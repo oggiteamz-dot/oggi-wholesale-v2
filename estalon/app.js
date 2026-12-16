@@ -23,6 +23,10 @@ import { initReview, renderReview, counts as reviewCounts, reviewBusy } from "/e
 // Dec 14 2026 (Desk #844): per-image review (review.js) — every image approved or sent back for a change on its own;
 // only approved images are delivered (store: at once; WhatsApp / Drive / Social: one "Send N approved" button, never twice).
 
+// Dec 16 2026 (Desk #860): a store whose shop is a website that fills itself (Orca -> Orca's Shopify). v2_estalon_shop says so and
+// where each product is. For that store "My store" reads "Orca website", there is no approving, no price and no picking of
+// image kinds: the price, sizes and stock come from the store's own system, and every product says if it is live or why not.
+
 const SB_URL = "https://olaipgdckbgjediddloj.supabase.co";
 const SB_KEY = "sb_publishable_GnN_sh_xneseBc9dya4Vpg_eziJoPI5";
 const BUCKET = "v2-product-img";
@@ -95,6 +99,15 @@ const DEST = {
   drive: { name: "Google Drive", desc: "Saved to a Drive folder you can open and download", btn: "Save to Drive", done: "In Drive", going: "Saving…",
     icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M8.5 4h7l5.5 9.5-3.5 6h-11L3 13.5z"/><path d="M8.5 4l5.5 9.5H21M3 13.5h11L10.5 19.5"/></svg>' },
 };
+// a website that fills itself: the store destination in its own words (from v2_estalon_shop)
+const STORE_WORDS = { name: DEST.store.name, desc: DEST.store.desc, btn: DEST.store.btn, done: DEST.store.done, going: DEST.store.going };
+function useShop(shop) {
+  S.shop = shop?.live ? shop : null;
+  Object.assign(DEST.store, STORE_WORDS, S.shop ? { name: S.shop.name, desc: "Goes live by itself, with the price, sizes and stock from your system",
+    done: "On the website", going: "Going live…" } : {});
+}
+const handsFree = (b) => !!S.shop && destOf(b) === "store";
+const shopItem = (i) => S.shop?.items?.[String(i?.id)] || null;
 const destOf = (b) => DEST[b?.channel] ? b.channel : "store";
 const SWATCH = {
   black: "#111", white: "#fff", grey: "#9a9a9a", gray: "#9a9a9a", navy: "#1f2a44", blue: "#2f6fdf", "light blue": "#9ec5ef", "sky blue": "#9ec5ef",
@@ -266,7 +279,7 @@ async function send() {
         if (live.some((x) => x.state !== "done")) continue;             // still uploading: comes back here when they land
         p.phase = "sending"; renderSent();
         const item = { key: p.key, code: p.code.trim(), price: String(p.price || "").trim(), colours: p.colours, sizes: p.sizes, gender: p.gender, note: p.note.trim(),
-          styles: p.styles, photos: live.map((x) => x.path), dest: d.dest || "store", wa: d.wa || "" };
+          styles: S.shop && (d.dest || "store") === "store" ? ["hero", "closeup", "colour"] : p.styles, photos: live.map((x) => x.path), dest: d.dest || "store", wa: d.wa || "" };
         const { data, error } = await sb.rpc("v2_estalon_add_item", { p_batch_key: d.key, p_item: item, p_note: "" });
         if (error) {
           const m = String(error.message || error);
@@ -306,18 +319,19 @@ function friendly(m) {
 // ------------------------------------------------------------------ server data
 let pollT;
 async function refresh() {
-  const { data, error } = await sb.rpc("v2_estalon_batches", { p_limit: 40 });
+  const [{ data, error }, { data: shop }] = await Promise.all([sb.rpc("v2_estalon_batches", { p_limit: 40 }), sb.rpc("v2_estalon_shop")]);
   if (error) {
     if (/not_signed_in/.test(error.message)) { S.notWholesaler = true; route(); }
     return;
   }
+  if (shop) useShop(shop);
   S.wid = data.wid; S.store = data.store || ""; S.cap = data.cap; S.batches = data.batches || [];
   if (!S.destInfo) sb.rpc("v2_estalon_dest_info").then(({ data: di }) => { if (di) S.destInfo = di; }).catch(() => {});
   S.loaded = true;
   if (location.hash.startsWith("#/b/")) renderDetail(); else if (!location.hash.startsWith("#/batch")) renderHome(); else renderSent();
   pump();
   clearTimeout(pollT);
-  const busy = S.batches.some((b) => (b.items || []).some((i) => ["queued", "photos", "planning"].includes(i.status) || i.making > 0) || reviewBusy(b));
+  const busy = S.batches.some((b) => (b.items || []).some((i) => ["queued", "photos", "planning"].includes(i.status) || i.making > 0) || reviewBusy(b) || goingLive(b));
   pollT = setTimeout(() => { if (!document.hidden) refresh(); else pollT = null; }, busy ? 5000 : 20000);
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.user) refresh(); });
@@ -325,13 +339,20 @@ const serverItem = (key) => {
   for (const b of S.batches) for (const i of b.items || []) if (i.key === key) return i;
   return null;
 };
-function itemState(i) {
+// hands-free products: made but not on the website yet (nobody has to do anything)
+const goingLive = (b) => handsFree(b) && (b.items || []).some((i) => (i.images || []).length && !["live", "hidden"].includes(shopItem(i)?.state));
+function itemState(i, b) {
   const made = (i.images || []).length, planned = Math.max(i.planned || 0, made);
+  const sh = b && handsFree(b) && i.status !== "held" ? shopItem(i) : null;
+  if (sh && sh.why) return { cls: "bad", text: `${sh.state === "hidden" ? "Hidden" : "Check the code"}: ${sh.why}`, p: 1 };
+  if (sh?.state === "live" && made && !(i.making > 0))
+    return { cls: "ok", text: ["Live", sh.price != null ? `$${sh.price}` : "", sh.stock != null ? `${sh.stock} in stock` : ""].filter(Boolean).join(" · "), p: 1 };
   if (i.status === "held") return { cls: "wait", text: "Waiting — monthly limit reached", p: 0 };
   if (i.status === "failed" && !made) return { cls: "bad", text: "Our team will finish this one", p: 0 };
   if (["queued", "photos"].includes(i.status)) return { cls: "go", text: "Reading the photos", p: .08 };
   if (i.status === "planning") return { cls: "go", text: "Planning the shots", p: .18 };
   if (i.making > 0) return { cls: "go", text: `Making images · ${made} of ${planned}`, p: .2 + .8 * (made / Math.max(planned, 1)) };
+  if (made && b && handsFree(b)) return { cls: "go", text: "Going live on the website", p: .95 };
   if (made) return { cls: "ok", text: `${made} image${made === 1 ? "" : "s"} ready`, p: 1 };
   return { cls: "go", text: "Starting", p: .05 };
 }
@@ -341,6 +362,10 @@ function batchState(b) {
   if (items.some((i) => i.status === "held")) return { cls: "wait", text: "Waiting" };
   if (items.some((i) => ["queued", "photos", "planning"].includes(i.status) || i.making > 0)) return { cls: "making", text: "Making" };
   if (items.some((i) => i.status === "failed" && !(i.images || []).length)) return { cls: "bad", text: "Needs a look" };
+  if (handsFree(b)) {
+    const bad = items.filter((i) => shopItem(i)?.why).length;
+    return bad ? { cls: "wait", text: `${bad} hidden` } : goingLive(b) ? { cls: "making", text: "Going live" } : { cls: "ready", text: "Live" };
+  }
   const c = reviewCounts(b);
   if (c.review) return { cls: "ready", text: `${c.review} to review` };
   if (c.sending && destOf(b) !== "store") return { cls: "making", text: "Sending" };
@@ -589,7 +614,7 @@ function renderSent() {
       const left = p.photos.filter((x) => x.state !== "done" && x.state !== "error").length;
       st = { cls: "go", text: left ? `Uploading photos · ${p.photos.length - left} of ${p.photos.length}` : "Sending…", p: .03 };
     } else if (p.phase === "sending") st = { cls: "go", text: "Sending…", p: .05 };
-    else if (si) st = itemState(si);
+    else if (si) st = itemState(si, { channel: d.dest });
     else st = { cls: "go", text: "Sent — starting", p: .06 };
     const thumbPh = p.photos.find((x) => S.blobUrls.has(x.id));
     const th = si?.photo || (thumbPh && S.blobUrls.get(thumbPh.id));
@@ -611,6 +636,7 @@ function reopen(p) {
 }
 
 function buildForm(p, n) {
+  const auto = !!S.shop && openDraft()?.dest === "store";
   const card = h("div", { class: "prod" });
   const err = h("div", { class: "err-line", id: "formErr" });
   const code = h("input", { class: "field code-field", placeholder: "e.g. TR-2041", value: p.code, autocapitalize: "characters", autocomplete: "off", spellcheck: "false",
@@ -637,18 +663,22 @@ function buildForm(p, n) {
     h("div", { class: "prod-h" }, h("div", { class: "num" }, h("b", {}, n), h("span", { class: "t-head" }, `Product ${n}`)),
       h("span", { class: "t-small", id: "imgTotalTop" })),
     h("div", { class: "block" }, h("div", { class: "t-label" }, "Photos", h("span", { id: "phCount" })), h("div", { class: "photos", id: "phGrid" })),
-    h("div", { class: "block" }, h("div", { class: "t-label" }, "Code"), code),
-    h("div", { class: "block" }, h("div", { class: "t-label" }, "Wholesale price", h("span", {}, "optional")),
+    h("div", { class: "block" }, h("div", { class: "t-label" }, "Code"), code,
+      auto ? h("div", { class: "t-small", style: { marginTop: "6px" } }, "The 7-digit item code, or the barcode on the tag. It has to match your system.") : null),
+    auto ? "" : h("div", { class: "block" }, h("div", { class: "t-label" }, "Wholesale price", h("span", {}, "optional")),
       h("div", { class: "price-row" }, h("span", { class: "cur" }, "$"),
         h("input", { class: "field", type: "text", inputmode: "decimal", placeholder: "e.g. 12.50 per piece", value: p.price || "",
           oninput: (e) => { p.price = e.target.value.replace(/[^0-9.]/g, ""); saveDrafts(); } })),
       h("div", { class: "t-small", style: { marginTop: "6px" } }, "With a price, the product shows in your store as soon as you add its images. Without one it is saved hidden until you add a price.")),
     h("div", { class: "block" }, h("div", { class: "t-label" }, "For"), h("div", { class: "seg", id: "seg" })),
-    h("div", { class: "block" }, h("div", { class: "t-label" }, "Sizes"), h("div", { class: "chips", id: "sizeChips" }),
+    auto ? "" : h("div", { class: "block" }, h("div", { class: "t-label" }, "Sizes"), h("div", { class: "chips", id: "sizeChips" }),
       h("div", { class: "chip-input" }, sizeIn, h("button", { class: "btn ghost", type: "button", onclick: () => { addSize(sizeIn.value); sizeIn.value = ""; } }, "Add"))),
     h("div", { class: "block" }, h("div", { class: "t-label" }, "Additional info"), note),
-    h("div", { class: "block" }, h("div", { class: "t-label" }, "What should we make?"), h("div", { class: "kinds", id: "kinds" }),
-      h("div", { class: "total", id: "imgTotal" }), err),
+    auto ? h("div", { class: "block" }, h("div", { class: "shop-note" }, h("span", { class: "ico", html: DEST.store.icon }),
+        h("div", { class: "grow" }, h("div", { class: "t-head" }, `Goes live on the ${S.shop.name} by itself`),
+          h("div", { class: "t-small" }, "The price, sizes and stock come from your system. Nothing to approve."))), err)
+      : h("div", { class: "block" }, h("div", { class: "t-label" }, "What should we make?"), h("div", { class: "kinds", id: "kinds" }),
+        h("div", { class: "total", id: "imgTotal" }), err),
   );
   // these need the card in the page to find their boxes
   queueMicrotask(() => { renderPhotos(); renderSeg(); renderColours(); renderSizes(); renderKinds(); });
@@ -857,7 +887,7 @@ let booted = false;
 async function onUser(user) {
   if (booted && (S.user?.id ?? null) === (user?.id ?? null)) return;
   booted = true;
-  S.user = user; S.notWholesaler = false; S.batches = []; S.loaded = false; S.drafts = []; S.destInfo = null;
+  S.user = user; S.notWholesaler = false; S.batches = []; S.loaded = false; S.drafts = []; S.destInfo = null; useShop(null);
   resetStyle();
   if (!user) { clearTimeout(pollT); return route(); }
   const withTimeout = (pr, ms) => Promise.race([pr, sleep(ms).then(() => null)]);
@@ -875,7 +905,7 @@ async function onUser(user) {
   refresh();
 }
 initStyle({ h, sb, SB_URL, SB_KEY, BUCKET, I, toast, mount, sheet, viewer, shrink, uid, wid: () => S.wid, store: () => S.store });
-initReview({ h, sb, I, toast, sheet, refresh: () => refresh(), rerender, itemState, destOf, DEST, KIND_LABEL, downloadAll });
+initReview({ h, sb, I, toast, sheet, refresh: () => refresh(), rerender, itemState, destOf, handsFree, shopItem, DEST, KIND_LABEL, downloadAll });
 (async function boot() {
   await deskHandoff().catch(() => {});
   let user = null;

@@ -41,3 +41,14 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: 
 - **Bug fixed — products stuck on "Sending…"**: `sb.rpc()` returns a thenable without `.catch`; `sb.rpc("v2_estalon_close").catch()` threw
   every time a finished batch was closed, which aborted `send()` before any newer batch, forever. Now a try/await, and each batch in
   `send()` is guarded so one broken batch can never block the others. Phones re-send stuck products on the next open.
+
+## A website that fills itself — Orca (Desk #860, Dec 16 2026) — migration `161_estalon_orca_live_shopify.sql`
+- Orca's place is wid `orca` (hidden, not a shop). Its logins are ordinary store logins (`<name>@oggiwholesale.app`), never in this repo.
+- `aistudio.auto_settings.auto_live` (row `wh:orca`) = hands-free: for website batches the system approves every made image and the product
+  goes live on Orca's Shopify with the price, sizes, colours, stock and menu from Orca's own system. Social / WhatsApp / Drive batches and
+  Orca uploads on the Desk still wait for a person.
+- `v2_estalon_shop()` tells the app `live`, the website's name, and per product `live` / `hidden` + why / `problem` (seen the moment it is added).
+- Stays hidden, with the reason: code not in Orca's system · no sizes · no price · no stock · the code is another kind of item than the photos.
+  Tried again by itself for 14 days (`aistudio-lab/live.ts` liveTick).
+- A scanned 12-digit barcode becomes its 7-digit item code (trigger `aistudio._t_live_item`).
+- Functions: hadis-desk repo, `studio/aistudio/` (aistudio-lab index.ts + live.ts, orca-shop).

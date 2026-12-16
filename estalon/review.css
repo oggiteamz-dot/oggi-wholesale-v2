@@ -145,3 +145,9 @@ body:has(.rvw) #toast { top: calc(var(--safe-t) + 60px); bottom: auto; }
 .rvd-tools .btn { flex: 1; height: 50px; }
 .rvd-tools .btn span { display: grid; }
 .rvd-tools .btn svg { width: 18px; height: 18px; }
+
+/* a website that fills itself (Desk #860) */
+.shop-note { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: 16px; background: var(--accent-soft); }
+.shop-note .ico { width: 24px; height: 24px; flex: 0 0 24px; }
+.shop-note .t-small { margin-top: 3px; }
+.shop-open { flex: 0 0 auto; margin-left: auto; align-self: center; min-height: 40px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); color: inherit; font-weight: 600; font-size: 14px; text-decoration: none; }

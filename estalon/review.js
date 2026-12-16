@@ -138,10 +138,27 @@ export function renderReview(b) {
   return nodes;
 }
 
+// what an image's state is called for where the batch goes
+function labelOf(b, it, s) {
+  const ch = X.destOf(b), free = X.handsFree(b);
+  if (free && s === "delivered" && X.shopItem(it)?.state !== "live") return X.shopItem(it)?.why ? "Hidden" : X.DEST.store.going;
+  if (s === "delivered") return X.DEST[ch].done;
+  return ch === "store" && (s === "sending" || (free && s === "review")) ? X.DEST.store.going : LABEL[s];
+}
 function reviewBox(b) {
   const { h } = X;
   const c = counts(b), ch = X.destOf(b), D = X.DEST[ch];
   if (!c.all) return null;
+  if (X.handsFree(b)) {                                   // a website that fills itself: nothing to approve, only where things are
+    const its = (b.items || []).filter((i) => (i.images || []).length), sh = its.map((i) => X.shopItem(i));
+    const live = sh.filter((x) => x?.state === "live").length, bad = sh.filter((x) => x?.why).length, go = its.length - live - bad;
+    return h("div", { class: `rv-box ${live === its.length ? "done" : ""}` },
+      h("div", { class: "dest-line" }, h("span", { html: D.icon }), D.name),
+      h("div", { class: "t-head" }, live === its.length ? (live === 1 ? "Live on the website" : `All ${live} live on the website`) : `${live} of ${its.length} live`),
+      h("div", { class: "rv-chips" }, [live ? [live, "live", "ok"] : null, go ? [go, "going live", "redo"] : null, bad ? [bad, "hidden", "warn"] : null].filter(Boolean)
+        .map(([n, t, cls]) => h("span", { class: `rv-chip ${cls}` }, h("b", {}, n), " ", t))),
+      bad ? h("div", { class: "t-small" }, "Fix the hidden ones in your system. They're checked again by themselves and go live after that.") : null);
+  }
   const doneN = c.delivered + (ch === "store" ? c.sending : 0);
   const seg = (n, cls) => n ? h("i", { class: cls, style: { flexGrow: String(n) } }) : null;
   const chips = [
@@ -198,7 +215,7 @@ function confirmAll(b) {
 
 function itemCard(b, it) {
   const { h } = X;
-  const st = X.itemState(it);
+  const st = X.itemState(it, b), shop = X.handsFree(b) ? X.shopItem(it) : null;
   const imgs = (it.images || []).filter((m) => m.url);
   const ghosts = Math.max(0, (it.making > 0 || ["queued", "photos", "planning"].includes(it.status)) ? Math.max((it.planned || 0) - imgs.length, 1) : 0);
   const sel = selecting === b.id;
@@ -208,7 +225,8 @@ function itemCard(b, it) {
       h("div", { class: "th", style: it.photo ? { backgroundImage: `url("${it.photo}")` } : {} }),
       h("div", { class: "grow" }, h("div", { class: "t-head" }, `${it.n}. ${it.code}`),
         h("div", { class: "st t-small", style: { display: "flex", alignItems: "center", gap: "6px" } }, h("span", { class: `dot-s ${st.cls}` }),
-          ready && st.cls === "ok" ? `${ready} to review` : st.text))),
+          ready && st.cls === "ok" && !shop ? `${ready} to review` : st.text)),
+      shop?.url ? h("a", { class: "shop-open", href: shop.url, target: "_blank", rel: "noopener" }, "Open") : null),
     imgs.length || ghosts ? h("div", { class: `grid-imgs rv-grid ${sel ? "selecting" : ""}` },
       imgs.map((m) => tile(b, it, m, sel)),
       Array.from({ length: ghosts }, () => h("button", { class: "ghost", disabled: true }))) : null);
@@ -216,7 +234,7 @@ function itemCard(b, it) {
 function tile(b, it, m, sel) {
   const { h } = X;
   const s = stateOf(m), ch = X.destOf(b);
-  const lbl = s === "delivered" ? X.DEST[ch].done : s === "sending" && ch === "store" ? X.DEST.store.going : LABEL[s];
+  const lbl = labelOf(b, it, s);
   const can = s === "review";
   const on = picked.has(m.run);
   return h("button", { class: `rv-tile s-${s} ${sel && !can ? "dim" : ""} ${on ? "picked" : ""}`, "data-run": m.run,
@@ -297,7 +315,7 @@ function openReviewer(b, run) {
     if (img.getAttribute("src") !== m.url) { img.classList.remove("in"); img.src = m.url; img.onload = () => img.classList.add("in"); }
     title.textContent = `${m.it.code} · ${X.KIND_LABEL[m.slot] || m.slot}`;
     count.textContent = `${i + 1} of ${list.length}`;
-    const lbl = s === "delivered" ? X.DEST[ch].done : s === "sending" && ch === "store" ? X.DEST.store.going : LABEL[s];
+    const lbl = labelOf(b, m.it, s);
     pill.className = `rv-tag t-${s}`; pill.textContent = lbl;
     ver.textContent = m.v > 1 ? `v${m.v}` : ""; ver.style.display = m.v > 1 ? "" : "none";
     origBtn.classList.toggle("on", showOrig); origBtn.setAttribute("aria-pressed", showOrig ? "true" : "false");
@@ -322,7 +340,9 @@ function openReviewer(b, run) {
     }
     // the buttons
     acts.replaceChildren();
-    if (s === "review") {
+    if (s === "review" && X.handsFree(b)) {
+      acts.append(h("div", { class: "rvw-done" }, h("span", { class: "mini-spin" }), X.DEST.store.going));
+    } else if (s === "review") {
       acts.append(
         h("button", { class: "btn ghost", onclick: () => changeSheet(b, m) }, h("span", { html: ICON.pen }), "Ask for a change"),
         h("button", { class: "btn primary", onclick: () => { approve(b, [m.run], { quiet: true }); flash(); setTimeout(nextToReview, 260); } },
@@ -332,8 +352,8 @@ function openReviewer(b, run) {
         h("button", { class: "btn ghost", onclick: () => changeSheet(b, m) }, h("span", { html: ICON.pen }), "Ask for a change"),
         h("div", { class: "rvw-done ok" }, h("span", { html: ICON.check }), "Approved"));
     } else {
-      const txt = { redoing: "New version on its way…", changes: "Waiting for OGGI's team", sending: ch === "store" ? "Going into your store…" : "Sending…",
-        delivered: ch === "store" ? "In your store" : X.DEST[ch].done, approved: "Approved" }[s];
+      const txt = { redoing: "New version on its way…", changes: "Waiting for OGGI's team", sending: X.handsFree(b) ? X.DEST.store.going : ch === "store" ? "Going into your store…" : "Sending…",
+        delivered: X.handsFree(b) ? lbl : ch === "store" ? "In your store" : X.DEST[ch].done, approved: "Approved" }[s];
       acts.append(h("div", { class: `rvw-done ${s === "delivered" || s === "approved" ? "ok" : ""}` },
         s === "redoing" || s === "sending" ? h("span", { class: "mini-spin" }) : s === "delivered" ? h("span", { html: ICON.check }) : null, txt),
         h("button", { class: "btn ghost sm-next", onclick: () => nextToReview(true) }, "Next"));
