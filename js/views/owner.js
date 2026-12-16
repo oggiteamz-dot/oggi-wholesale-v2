@@ -21,6 +21,7 @@ import { rowsToCsv, downloadCsv } from "../data/csv-export.js";
 // than inlined here so this view stays readable and the form can be
 // reused by the edit screen later.
 import { newWholesalerView } from "./owner-wholesaler-new.js";
+import { joinLinkPanel } from "./owner-join-link.js";   // 164 (Desk #901): they join by themselves
 import { registerWholesalerDetailRoute } from "./owner-wholesaler-detail.js";
 // SR-07: the ranking settings and their permanent record. Own file for the same
 // reason as the wholesaler detail screen — this view is already long enough.
@@ -153,6 +154,7 @@ async function wholesalersView(outlet) {
   addBtn.style.marginBottom = "16px";
   addBtn.addEventListener("click", () => { window.location.hash = "#/owner/wholesalers/new"; });
   outlet.appendChild(addBtn);
+  outlet.appendChild(joinLinkPanel());   // 164: a link they open to make their own store + login
   outlet.appendChild(ownerPlansLink());   // 150 (Chat 10): the way into Plans & prices
 
   const loading = document.createElement("div");
