@@ -14,7 +14,7 @@
 // Lives inside the Wholesale v2 site, so a wholesaler signed in there is signed in here (same auth storage key).
 
 import { initStyle, tile as styleTile, renderStyle, resetStyle } from "/estalon/style.js";
-import { initReview, renderReview, counts as reviewCounts, reviewBusy } from "/estalon/review.js";
+import { initReview, renderReview, counts as reviewCounts, reviewBusy, stateOf } from "/estalon/review.js";
 import { hasCamera, openCamera } from "/estalon/camera.js";
 
 // Dec 14 2026: Style Guide tab (the Desk's own style guide, style.js), "Add to my store" on finished batches
@@ -112,11 +112,15 @@ const STORE_WORDS = { name: DEST.store.name, desc: DEST.store.desc, btn: DEST.st
 function useShop(shop) {
   S.shop = shop?.live ? shop : null;
   S.fixed = !!shop?.fixed;      // this store always gets the same set of images (auto_settings.fixed_set, migration 165)
-  Object.assign(DEST.store, STORE_WORDS, S.shop ? { name: S.shop.name, desc: "Goes live by itself, with the price, sizes and stock from your system",
+  Object.assign(DEST.store, STORE_WORDS, S.shop ? { name: S.shop.name, desc: S.shop.approve ? "Goes live once you approve the images, with the price, sizes and stock from your system"
+      : "Goes live by itself, with the price, sizes and stock from your system",
     done: "On the website", going: "Going live…" } : {});
 }
 const handsFree = (b) => !!S.shop && destOf(b) === "store";
 const shopItem = (i) => S.shop?.items?.[String(i?.id)] || null;
+// a website store that approves first (auto_settings.approve_first, migration 166): a product goes live once ALL its images are approved
+const approvesFirst = (b) => handsFree(b) && !!S.shop.approve;
+const waitsApproval = (b, i) => approvesFirst(b) && (i.images || []).some((m) => ["review", "changes", "redoing"].includes(stateOf(m)));
 const destOf = (b) => DEST[b?.channel] ? b.channel : "store";
 const SWATCH = {
   black: "#111", white: "#fff", grey: "#9a9a9a", gray: "#9a9a9a", navy: "#1f2a44", blue: "#2f6fdf", "light blue": "#9ec5ef", "sky blue": "#9ec5ef",
@@ -351,11 +355,15 @@ const serverItem = (key) => {
   for (const b of S.batches) for (const i of b.items || []) if (i.key === key) return i;
   return null;
 };
-// hands-free products: made but not on the website yet (nobody has to do anything)
-const goingLive = (b) => handsFree(b) && (b.items || []).some((i) => (i.images || []).length && !["live", "hidden"].includes(shopItem(i)?.state));
+// hands-free products: made (and approved, where the store approves first) but not on the website yet (nobody has to do anything)
+const goingLive = (b) => handsFree(b) && (b.items || []).some((i) => (i.images || []).length && !waitsApproval(b, i) && !["live", "hidden"].includes(shopItem(i)?.state));
 function itemState(i, b) {
   const made = (i.images || []).length, planned = Math.max(i.planned || 0, made);
   const sh = b && handsFree(b) && i.status !== "held" ? shopItem(i) : null;
+  if (made && b && !(i.making > 0) && waitsApproval(b, i)) {
+    const n = i.images.filter((m) => stateOf(m) === "review").length;
+    return n ? { cls: "wait", text: `${n} to review${sh?.why ? ` · check the code: ${sh.why}` : ""}`, p: 1 } : { cls: "go", text: "Change on its way", p: 1 };
+  }
   if (sh && sh.why) return { cls: "bad", text: `${sh.state === "hidden" ? "Hidden" : "Check the code"}: ${sh.why}`, p: 1 };
   if (sh?.state === "live" && made && !(i.making > 0))
     return { cls: "ok", text: ["Live", sh.price != null ? `$${sh.price}` : "", sh.stock != null ? `${sh.stock} in stock` : ""].filter(Boolean).join(" · "), p: 1 };
@@ -374,7 +382,7 @@ function batchState(b) {
   if (items.some((i) => i.status === "held")) return { cls: "wait", text: "Waiting" };
   if (items.some((i) => ["queued", "photos", "planning"].includes(i.status) || i.making > 0)) return { cls: "making", text: "Making" };
   if (items.some((i) => i.status === "failed" && !(i.images || []).length)) return { cls: "bad", text: "Needs a look" };
-  if (handsFree(b)) {
+  if (handsFree(b) && !items.some((i) => waitsApproval(b, i))) {
     const bad = items.filter((i) => shopItem(i)?.why).length;
     return bad ? { cls: "wait", text: `${bad} hidden` } : goingLive(b) ? { cls: "making", text: "Going live" } : { cls: "ready", text: "Live" };
   }
@@ -763,8 +771,9 @@ function buildForm(p, n) {
       h("div", { class: "chip-input" }, sizeIn, h("button", { class: "btn ghost", type: "button", onclick: () => { addSize(sizeIn.value); sizeIn.value = ""; } }, "Add"))),
     h("div", { class: "block" }, h("div", { class: "t-label" }, "Additional info"), note),
     auto ? h("div", { class: "block" }, h("div", { class: "shop-note" }, h("span", { class: "ico", html: DEST.store.icon }),
-        h("div", { class: "grow" }, h("div", { class: "t-head" }, `Goes live on the ${S.shop.name} by itself`),
-          h("div", { class: "t-small" }, "The price, sizes and stock come from your system. Nothing to approve."))), err)
+        h("div", { class: "grow" }, h("div", { class: "t-head" }, S.shop.approve ? `You approve it, then it goes live on the ${S.shop.name}` : `Goes live on the ${S.shop.name} by itself`),
+          h("div", { class: "t-small" }, S.shop.approve ? "The price, sizes and stock come from your system. It goes live once you approve all its images."
+            : "The price, sizes and stock come from your system. Nothing to approve."))), err)
       : h("div", { class: "block" }, h("div", { class: "t-label" }, S.fixed ? "Every product gets" : "What should we make?"), h("div", { class: "kinds", id: "kinds" }),
         h("div", { class: "total", id: "imgTotal" }), err),
   );
@@ -1034,7 +1043,7 @@ async function onUser(user) {
   refresh();
 }
 initStyle({ h, sb, SB_URL, SB_KEY, BUCKET, I, toast, mount, sheet, viewer, shrink, uid, wid: () => S.wid, store: () => S.store });
-initReview({ h, sb, I, toast, sheet, refresh: () => refresh(), rerender, itemState, destOf, handsFree, shopItem, DEST, KIND_LABEL, downloadAll });
+initReview({ h, sb, I, toast, sheet, refresh: () => refresh(), rerender, itemState, destOf, handsFree, approvesFirst, waitsApproval, shopItem, DEST, KIND_LABEL, downloadAll });
 (async function boot() {
   await deskHandoff().catch(() => {});
   let user = null;

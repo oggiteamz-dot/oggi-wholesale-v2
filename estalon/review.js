@@ -54,7 +54,7 @@ export function counts(b) {
   return c;
 }
 export function reviewBusy(b) {
-  return (b.items || []).some((it) => it.redoing > 0) || imagesOf(b).some((m) => ["redoing", "sending"].includes(stateOf(m)));
+  return (b.items || []).some((it) => it.redoing > 0) || imagesOf(b).some((m) => stateOf(m) === "redoing" || (stateOf(m) === "sending" && !X.waitsApproval(b, m.it)));
 }
 
 // ---------------------------------------------------------------- actions
@@ -73,7 +73,7 @@ async function approve(b, runs, { quiet = false } = {}) {
   }
   if (!quiet) {
     const n = data?.approved ?? runs.length;
-    X.toast(ch === "store" ? `${n} approved — going into your store` : `${n} approved`);
+    X.toast(X.handsFree(b) ? `${n} approved` : ch === "store" ? `${n} approved — going into your store` : `${n} approved`);
   }
   X.refresh();
 }
@@ -141,6 +141,8 @@ export function renderReview(b) {
 // what an image's state is called for where the batch goes
 function labelOf(b, it, s) {
   const ch = X.destOf(b), free = X.handsFree(b);
+  if (X.approvesFirst(b) && s === "review") return LABEL.review;
+  if (s === "sending" && X.waitsApproval(b, it)) return LABEL.approved;          // approved; the product waits for its other images
   if (free && s === "delivered" && X.shopItem(it)?.state !== "live") return X.shopItem(it)?.why ? "Hidden" : X.DEST.store.going;
   if (s === "delivered") return X.DEST[ch].done;
   return ch === "store" && (s === "sending" || (free && s === "review")) ? X.DEST.store.going : LABEL[s];
@@ -149,7 +151,7 @@ function reviewBox(b) {
   const { h } = X;
   const c = counts(b), ch = X.destOf(b), D = X.DEST[ch];
   if (!c.all) return null;
-  if (X.handsFree(b)) {                                   // a website that fills itself: nothing to approve, only where things are
+  if (X.handsFree(b) && !(b.items || []).some((i) => X.waitsApproval(b, i))) {   // a website that fills itself: nothing (left) to approve, only where things are
     const its = (b.items || []).filter((i) => (i.images || []).length), sh = its.map((i) => X.shopItem(i));
     const live = sh.filter((x) => x?.state === "live").length, bad = sh.filter((x) => x?.why).length, go = its.length - live - bad;
     return h("div", { class: `rv-box ${live === its.length ? "done" : ""}` },
@@ -167,7 +169,7 @@ function reviewBox(b) {
     c.redoing ? [c.redoing, "redoing", "redo"] : null,
     c.changes ? [c.changes, "change asked", "warn"] : null,
     c.sending && ch !== "store" ? [c.sending, "sending", "warn"] : null,
-    doneN ? [doneN, ch === "store" ? "in your store" : D.done.toLowerCase(), "ok"] : null,
+    doneN ? [doneN, X.handsFree(b) ? "approved" : ch === "store" ? "in your store" : D.done.toLowerCase(), "ok"] : null,
   ].filter(Boolean);
 
   const actions = h("div", { class: "rv-actions" });
@@ -188,7 +190,8 @@ function reviewBox(b) {
     actions.append(dl);
   }
   const line = {
-    store: "Approve an image and it goes into your store right away. Ask for a change and Estalon makes a new version.",
+    store: X.handsFree(b) ? "A product goes live once you approve all its images. Ask for a change and Estalon makes a new version."
+      : "Approve an image and it goes into your store right away. Ask for a change and Estalon makes a new version.",
     whatsapp: `Approve the images you like, then send them all at once to ${b.wa ? "+" + b.wa : "your WhatsApp"}. Only approved images are sent, never twice.`,
     drive: "Approve the images you like, then save them to Google Drive. Only approved images are saved.",
     social: "Approve the images you like, then save them to Google Drive for your posts. Only approved images are saved.",
@@ -208,7 +211,7 @@ function confirmAll(b) {
   const runs = imagesOf(b).filter((m) => stateOf(m) === "review").map((m) => m.run);
   if (runs.length === 1) return approve(b, runs);
   X.sheet(`Approve all ${runs.length} images?`,
-    ch === "store" ? "They go into your wholesale store right away." : `They're marked approved. Nothing is sent until you tap "${ch === "whatsapp" ? "Send to WhatsApp" : "Save to Drive"}".`,
+    X.handsFree(b) ? `The products go live on the ${X.DEST.store.name}.` : ch === "store" ? "They go into your wholesale store right away." : `They're marked approved. Nothing is sent until you tap "${ch === "whatsapp" ? "Send to WhatsApp" : "Save to Drive"}".`,
     [[`Approve ${runs.length}`, "primary", () => approve(b, runs)], ["Cancel", "ghost", null]]);
   void c;
 }
@@ -235,6 +238,7 @@ function tile(b, it, m, sel) {
   const { h } = X;
   const s = stateOf(m), ch = X.destOf(b);
   const lbl = labelOf(b, it, s);
+  const look = s === "sending" && X.waitsApproval(b, it) ? "approved" : s;
   const can = s === "review";
   const on = picked.has(m.run);
   return h("button", { class: `rv-tile s-${s} ${sel && !can ? "dim" : ""} ${on ? "picked" : ""}`, "data-run": m.run,
@@ -245,8 +249,8 @@ function tile(b, it, m, sel) {
     } },
     h("img", { src: m.url, alt: "", loading: "lazy", decoding: "async" }),
     s === "redoing" ? h("span", { class: "rv-shimmer" }) : null,
-    h("span", { class: `rv-tag t-${s}` }, s === "redoing" || (s === "sending" && ch !== "store") ? h("span", { class: "mini-spin" }) : null,
-      s === "approved" || s === "delivered" ? h("span", { class: "tick", html: ICON.check }) : null, lbl),
+    h("span", { class: `rv-tag t-${look}` }, s === "redoing" || (s === "sending" && ch !== "store") ? h("span", { class: "mini-spin" }) : null,
+      look === "approved" || s === "delivered" ? h("span", { class: "tick", html: ICON.check }) : null, lbl),
     m.v > 1 ? h("span", { class: "rv-v" }, `v${m.v}`) : null,
     sel && can ? h("span", { class: "rv-pick", html: ICON.check }) : null);
 }
@@ -340,13 +344,16 @@ function openReviewer(b, run) {
     }
     // the buttons
     acts.replaceChildren();
-    if (s === "review" && X.handsFree(b)) {
+    if (s === "review" && X.handsFree(b) && !X.approvesFirst(b)) {
       acts.append(h("div", { class: "rvw-done" }, h("span", { class: "mini-spin" }), X.DEST.store.going));
     } else if (s === "review") {
       acts.append(
         h("button", { class: "btn ghost", onclick: () => changeSheet(b, m) }, h("span", { html: ICON.pen }), "Ask for a change"),
         h("button", { class: "btn primary", onclick: () => { approve(b, [m.run], { quiet: true }); flash(); setTimeout(nextToReview, 260); } },
           h("span", { html: ICON.check }), "Approve"));
+    } else if (s === "sending" && X.waitsApproval(b, m.it)) {
+      acts.append(h("div", { class: "rvw-done ok" }, h("span", { html: ICON.check }), "Approved"),
+        h("button", { class: "btn ghost sm-next", onclick: () => nextToReview(true) }, "Next"));
     } else if (s === "approved" && ch !== "store") {
       acts.append(
         h("button", { class: "btn ghost", onclick: () => changeSheet(b, m) }, h("span", { html: ICON.pen }), "Ask for a change"),

@@ -47,6 +47,9 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: 
 - `aistudio.auto_settings.auto_live` (row `wh:orca`) = hands-free: for website batches the system approves every made image and the product
   goes live on Orca's Shopify with the price, sizes, colours, stock and menu from Orca's own system. Social / WhatsApp / Drive batches and
   Orca uploads on the Desk still wait for a person.
+- **Orca approves first** (Desk #912, Dec 16 2026, migration `166_estalon_orca_approves_first.sql`): `auto_settings.approve_first = true`. The system's own
+  approval is refused (trigger `hold_auto_approve` on desk.job_files); images wait "to review" in the app; the product is sent to the website only
+  when ALL its images are approved (`aistudio._publish_when_approved`, plus a 5-minute sweep). Everything else of 161 stays. Undo: set it to false.
 - `v2_estalon_shop()` tells the app `live`, the website's name, and per product `live` / `hidden` + why / `problem` (seen the moment it is added).
 - Stays hidden, with the reason: code not in Orca's system · no sizes · no price · no stock · the code is another kind of item than the photos.
   Tried again by itself for 14 days (`aistudio-lab/live.ts` liveTick).
