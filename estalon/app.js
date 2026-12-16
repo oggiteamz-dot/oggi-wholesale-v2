@@ -323,6 +323,7 @@ function friendly(m) {
 // ------------------------------------------------------------------ server data
 let pollT;
 async function refresh() {
+  if (location.hash.startsWith("#/join/")) return;     // never draw over someone joining
   const [{ data, error }, { data: shop }] = await Promise.all([sb.rpc("v2_estalon_batches", { p_limit: 40 }), sb.rpc("v2_estalon_shop")]);
   if (error) {
     if (/not_signed_in/.test(error.message)) { S.notWholesaler = true; route(); }
@@ -382,6 +383,7 @@ function batchState(b) {
 // ------------------------------------------------------------------ views
 function route() {
   const hash = location.hash || "#/";
+  if (hash.startsWith("#/join/")) return renderJoin(hash.slice(7));
   if (!S.user) return renderSignIn();
   if (S.notWholesaler) return renderNotWholesaler();
   if (hash.startsWith("#/style")) return renderStyle(hash);
@@ -417,6 +419,45 @@ function renderSignIn(msg = "") {
     form,
     h("div", { class: "t-small", style: { marginTop: "18px", textAlign: "center" } }, "Use the same login as your OGGI wholesale store."),
   ));
+}
+// ---- a join link: a new wholesaler picks a username + password and gets their store + Estalon (migration 164, Desk #901)
+async function renderJoin(code) {
+  const frame = (title, sub, ...rest) => mount(h("div", { class: "signin" }, h("div", { class: "logo" }), h("div", { class: "t-title" }, title),
+    h("div", { class: "t-body", style: { color: "var(--muted)", marginTop: "8px" } }, sub), ...rest));
+  const one = (label, onclick) => h("button", { class: "btn primary wide", style: { marginTop: "24px" }, onclick }, label);
+  const dead = () => frame("This link no longer works", "It was already used, or it has expired. Ask OGGI for a new one.", one("Go to sign in", () => { location.hash = "#/"; }));
+  frame("One moment", "Opening your link.");
+  const { data, error } = await sb.rpc("v2_store_link_peek", { p_code: code });
+  if (error) return frame("Couldn't open the link", "Check your internet, then try again.", one("Try again", () => renderJoin(code)));
+  if (!data?.ok) return dead();
+  const user = h("input", { class: "field", type: "text", placeholder: "Username (e.g. speedx)", "aria-label": "Username", autocomplete: "username", autocapitalize: "none", autocorrect: "off",
+    spellcheck: "false", maxlength: 30, required: true, oninput: () => { user.value = user.value.toLowerCase().replace(/\s+/g, "-"); } });
+  const a = h("input", { class: "field", type: "password", placeholder: "Password (8 or more characters)", "aria-label": "Password", autocomplete: "new-password", required: true });
+  const b = h("input", { class: "field", type: "password", placeholder: "Type the password again", "aria-label": "Type the password again", autocomplete: "new-password", required: true });
+  const err = h("div", { class: "err-line", role: "alert" });
+  const label = "Create my account";
+  const btn = h("button", { class: "btn primary wide", type: "submit" }, label);
+  const WHY = { username: "Use 3 to 30 letters, numbers or dashes for the username.", length: "Use 8 to 72 characters for the password.",
+    taken: "That username is taken. Try another one.", too_many: "Too many tries. Wait 15 minutes." };
+  const form = h("form", { onsubmit: async (e) => {
+    e.preventDefault();
+    if (!/^[a-z0-9][a-z0-9-]{2,29}$/.test(user.value)) { err.textContent = WHY.username; return; }
+    if (a.value.length < 8) { err.textContent = "Use at least 8 characters for the password."; return; }
+    if (a.value !== b.value) { err.textContent = "The two passwords are not the same."; return; }
+    err.textContent = ""; btn.disabled = true; btn.replaceChildren(h("span", { class: "spin" }));
+    const r = await sb.rpc("v2_store_link_join", { p_code: code, p_username: user.value, p_password: a.value });
+    if (r.error || !r.data?.ok) {
+      if (r.data?.error === "dead") return dead();
+      btn.disabled = false; btn.textContent = label;
+      err.textContent = WHY[r.data?.error] || "Couldn't create it. Check your internet and try again.";
+      return;
+    }
+    history.replaceState(null, "", "#/");
+    const s = await sb.auth.signInWithPassword({ email: r.data.login, password: a.value });
+    route();
+    if (s.error) toast("Account created. Sign in with it now.");
+  } }, user, a, b, err, btn);
+  frame(`Welcome, ${data.brand}`, "Choose your username and password. They open both Estalon and your wholesale store.", form);
 }
 function renderNotWholesaler() {
   mount(h("div", { class: "signin" },

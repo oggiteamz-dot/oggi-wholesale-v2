@@ -58,3 +58,8 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: 
   camera, it offers the phone's own camera (one photo at a time).
 - A scanned 12-digit barcode becomes its 7-digit item code (trigger `aistudio._t_live_item`).
 - Functions: hadis-desk repo, `studio/aistudio/` (aistudio-lab index.ts + live.ts, orca-shop).
+
+## Join link (Desk #901, Dec 16 2026) — migration `164_store_join_link.sql`
+- Owner: Wholesalers > **Send a join link** (`js/views/owner-join-link.js`): store name + items a month → a link, shown once.
+- Wholesaler: `/estalon/#/join/<code>` (`renderJoin`): picks username + password → store, Estalon account and monthly limit are made together, signed in.
+- One use, 7 days, can be cancelled; only a hash is stored. It can only make a new store, never change an existing login.
