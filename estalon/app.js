@@ -15,6 +15,7 @@
 
 import { initStyle, tile as styleTile, renderStyle, resetStyle } from "/estalon/style.js";
 import { initReview, renderReview, counts as reviewCounts, reviewBusy } from "/estalon/review.js";
+import { hasCamera, openCamera } from "/estalon/camera.js";
 
 // Dec 14 2026: Style Guide tab (the Desk's own style guide, style.js), "Add to my store" on finished batches
 // (v2_estalon_approve -> the images go into this store's catalogue), and an optional wholesale price per product.
@@ -135,7 +136,7 @@ const idb = (() => {
       const t = db.transaction(store, mode);
       const req = fn(t.objectStore(store));
       t.oncomplete = () => ok(req?.result);
-      t.onerror = () => no(t.error);
+      t.onerror = t.onabort = () => no(t.error || new Error("storage"));
     });
   };
   return {
@@ -200,6 +201,8 @@ function blobUrl(id, blob) {
   S.blobUrls.set(id, u);
   return u;
 }
+// A phone that can't store photos (iPhone private browsing, storage full) still uploads them: kept in memory until they are up.
+const inMemory = new Map();
 async function addPhotos(p, files) {
   const room = MAX_PHOTOS - p.photos.length;
   const list = [...files].filter((f) => /^image\//.test(f.type) || /\.(heic|heif|jpe?g|png|webp)$/i.test(f.name)).slice(0, room);
@@ -210,7 +213,7 @@ async function addPhotos(p, files) {
     renderPhotos();
     const blob = await shrink(f);
     ph.mime = blob.type || f.type || "image/jpeg";
-    await idb.set("blobs", ph.id, blob).catch(() => {});
+    await idb.set("blobs", ph.id, blob).catch(() => inMemory.set(ph.id, blob));
     blobUrl(ph.id, blob);
     ph.state = "queued";
     renderPhotos();
@@ -223,7 +226,7 @@ function uploadOne(ph, productKey) {
     const { data } = await sb.auth.getSession();
     const token = data?.session?.access_token;
     if (!token) return no(new Error("signed_out"));
-    const blob = await idb.get("blobs", ph.id);
+    const blob = inMemory.get(ph.id) || await idb.get("blobs", ph.id).catch(() => null);
     if (!blob) return no(new Error("photo_missing"));
     const ext = /png/.test(ph.mime) ? "png" : /webp/.test(ph.mime) ? "webp" : /hei[cf]/.test(ph.mime) ? "heic" : "jpg";
     const path = `${S.wid}/_requests/${productKey}/${ph.id}.${ext}`;
@@ -254,7 +257,7 @@ function pump() {
       ph.state = "uploading"; ph.progress = 0; running++;
       renderPhotos(); renderDockInfo();
       uploadOne(ph, p.key).then((path) => {
-        ph.path = path; ph.state = "done"; ph.progress = 1;
+        ph.path = path; ph.state = "done"; ph.progress = 1; inMemory.delete(ph.id);
       }).catch((e) => {
         ph.tries = (ph.tries || 0) + 1;
         if (String(e.message).includes("photo_missing")) { ph.state = "error"; ph.err = "Photo lost — add it again"; }
@@ -697,8 +700,11 @@ function paintRing(ph) {
 const TOUCH = matchMedia("(any-pointer: coarse)").matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
 const photoInputs = {};
 let photoFor = null;            // the product that the open camera / gallery belongs to
-function openPhotos(p, kind) {
+function openPhotos(p, kind, own) {
   photoFor = p;
+  // Camera = Estalon's own camera, which stays open for many photos; the phone's camera app only when that can't open.
+  if (kind === "camera" && !own && hasCamera())
+    return openCamera({ h, room: () => MAX_PHOTOS - p.photos.length, onShot: (f) => addPhotos(p, [f]), useOwn: () => openPhotos(p, "camera", true) });
   const inp = photoInputs[kind] ||= document.body.appendChild(h("input", { type: "file", accept: "image/*", hidden: true, "data-pick": kind,
     ...(kind === "camera" ? { capture: "environment" } : { multiple: true }),
     onchange: (e) => { const files = [...e.target.files]; e.target.value = ""; if (photoFor && files.length) addPhotos(photoFor, files); } }));
@@ -718,6 +724,7 @@ function renderPhotos() {
       ph.state === "done" ? h("span", { class: "done", html: I.check }) : null,
       h("button", { class: "x", "aria-label": "Remove photo", html: I.x, onclick: () => {
         p.photos = p.photos.filter((x) => x !== ph);
+        inMemory.delete(ph.id);
         idb.del("blobs", ph.id).catch(() => {});
         saveDrafts(); renderPhotos();
       } }));
