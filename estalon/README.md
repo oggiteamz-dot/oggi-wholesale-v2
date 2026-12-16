@@ -77,7 +77,7 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: 
 - Orca (`STYLE_ORCA_v4_web`) and SpeedX (`STYLE_SPEEDX_v1`) share one set: `main` (product on light grey), `worn` (the hero), 3 x `closeup`, then
   `colour` per other colour. Shoes: one right shoe standing on the floor, outer side, toe to the right. Clothes float in 3D.
 
-## Several mood boards, one picked per batch (Desk #914, Dec 16 2026) — migrations `167_estalon_mood_boards_per_batch.sql`, `168_estalon_board_study.sql`
+## Several mood boards, one picked per batch (Desk #914, Dec 16 2026) — migrations `167_estalon_mood_boards_per_batch.sql`, `168_estalon_board_study.sql`, `169_estalon_board_links_retry.sql`
 - A store makes as many mood boards as it wants (`desk.sg_directions`), each with an optional rule (`use_for`: Shoes, Pants, or typed). There is no "active" one:
   exactly one is **Main** (`is_main`; `active` is only a mirror of it) and every new batch starts with it. The old "used for a place" tag is retired.
 - New batch, step 1: where it goes + **Which mood board?** (Main already picked). On the product screen it can change until the first product is sent.
@@ -88,5 +88,5 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: 
   store's style guide. Orca's website batches get the board text too (before: no style text at all); with Main they stay exactly as they were.
 - **Photos, Pinterest links and voice notes are studied.** The image maker reads only text, so the edge function `estalon-boards` (hadis-desk repo,
   `studio/aistudio/estalon-boards`) looks at them with Gemini and writes `sg_directions.look`. Links pasted in the name or in a note count too. Every photo / link shows
-  Used, We're studying this, or Not used + why (Instagram, TikTok and private boards can't be opened). A public Pinterest board gives its newest 25 pins.
+  Used, We're studying this, or Not used + why (Instagram, TikTok and private boards can't be opened). A public Pinterest board gives its newest 25 pins. Pinterest sometimes refuses a good link for a moment: the study asks 4 times, keeps the photos it already knew (`sg_notes.study_urls`), and the sweep tries a refused link again every 30 minutes, 3 times at most.
   A batch made during a study waits for it, at most 10 minutes (`wait_for_board`). A stuck study restarts by itself (`estalon-board-sweep`, every 5 min).
