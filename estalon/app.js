@@ -89,7 +89,13 @@ const KINDS = [
   { id: "creative", name: "Creative", desc: "A bold, eye-catching shot for ads" },
   { id: "colour", name: "Each colour", desc: "One image for each colour in your photos" },
 ];
-const KIND_LABEL = { hero: "Hero", colours: "Multicolour", closeup: "Close-up", creative: "Creative", colour: "Colour", main: "Main", worn: "Worn" };
+const KIND_LABEL = { hero: "Hero", colours: "Multicolour", closeup: "Close-up", creative: "Creative", colour: "Colour", main: "Product", worn: "Hero" };
+// a store with a fixed set (SpeedX, Dec 16 2026, Desk #907): nothing to tick, every product gets the same images
+const FIXED_SET = [
+  { ico: "hero", name: "Hero", desc: "On a model, in a real place" },
+  { ico: "colour", name: "Product image", desc: "On light grey, one for each colour" },
+  { ico: "closeup", name: "3 close-ups", desc: "The details, in the main colour" },
+];
 const DEFAULT_KINDS = ["hero", "colours", "closeup"];
 const DEST = {
   store: { name: "My store", desc: "Onto the products in your online wholesale store", btn: "Add to my store", done: "In store", going: "Going in…",
@@ -105,6 +111,7 @@ const DEST = {
 const STORE_WORDS = { name: DEST.store.name, desc: DEST.store.desc, btn: DEST.store.btn, done: DEST.store.done, going: DEST.store.going };
 function useShop(shop) {
   S.shop = shop?.live ? shop : null;
+  S.fixed = !!shop?.fixed;      // this store always gets the same set of images (auto_settings.fixed_set, migration 165)
   Object.assign(DEST.store, STORE_WORDS, S.shop ? { name: S.shop.name, desc: "Goes live by itself, with the price, sizes and stock from your system",
     done: "On the website", going: "Going live…" } : {});
 }
@@ -758,7 +765,7 @@ function buildForm(p, n) {
     auto ? h("div", { class: "block" }, h("div", { class: "shop-note" }, h("span", { class: "ico", html: DEST.store.icon }),
         h("div", { class: "grow" }, h("div", { class: "t-head" }, `Goes live on the ${S.shop.name} by itself`),
           h("div", { class: "t-small" }, "The price, sizes and stock come from your system. Nothing to approve."))), err)
-      : h("div", { class: "block" }, h("div", { class: "t-label" }, "What should we make?"), h("div", { class: "kinds", id: "kinds" }),
+      : h("div", { class: "block" }, h("div", { class: "t-label" }, S.fixed ? "Every product gets" : "What should we make?"), h("div", { class: "kinds", id: "kinds" }),
         h("div", { class: "total", id: "imgTotal" }), err),
   );
   // these need the card in the page to find their boxes
@@ -857,6 +864,14 @@ function renderSizes() {
 function renderKinds() {
   const p = formProduct, box = $("#kinds");
   if (!box) return;
+  if (S.fixed) {
+    box.replaceChildren(...FIXED_SET.map((k) => h("div", { class: "kind on" }, h("span", { class: "ico", html: I[k.ico] }),
+      h("span", { class: "grow" }, h("div", { class: "name" }, k.name), h("div", { class: "desc" }, k.desc)))));
+    $("#imgTotal").replaceChildren(h("span", {}, "Images for this product"), h("b", {}, "4 + 1 per colour"));
+    const top = $("#imgTotalTop");
+    if (top) top.textContent = "4 + 1 per colour images";
+    return;
+  }
   box.replaceChildren(...KINDS.map((k) => {
     const on = p.styles.includes(k.id);
     const desc = k.desc;

@@ -67,3 +67,9 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: 
 ## Change password (Desk #901, Dec 16 2026)
 - `/estalon/#/password` or `/estalon/#/password/<username>` (also a button on the sign-in page): username + current password + new password (8+).
   Plain Supabase Auth, no database change. Someone else signed in on the same phone stays signed in.
+
+## A fixed set of images per product — SpeedX (Desk #907, Dec 16 2026) — migration `165_estalon_fixed_set.sql`
+- `aistudio.auto_settings.fixed_set` = every product of that store gets the store's own `task`, whatever the app sends. The app shows the set
+  instead of tick boxes (`v2_estalon_shop().fixed`). Orca's website already worked this way (`auto_live`).
+- Orca (`STYLE_ORCA_v4_web`) and SpeedX (`STYLE_SPEEDX_v1`) share one set: `main` (product on light grey), `worn` (the hero), 3 x `closeup`, then
+  `colour` per other colour. Shoes: one right shoe standing on the floor, outer side, toe to the right. Clothes float in 3D.
