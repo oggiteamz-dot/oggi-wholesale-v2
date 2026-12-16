@@ -26,9 +26,9 @@ const SVG = {
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
 };
 
-// Visual directions have a "used for" tag; one direction can be on for each place (Dec 14 2026)
-const PLACES = [["all", "Everything"], ["store", "My store"], ["social", "Social media"], ["whatsapp", "WhatsApp"], ["drive", "Google Drive"]];
-const placeName = (c) => (PLACES.find((p) => p[0] === c) || PLACES[0])[1];
+// Mood boards (Dec 16 2026, Desk #914, migration 167): as many as the store wants, each with an optional rule ("For shoes").
+// One is Main = already picked for every new batch; each batch can take another one (app.js: renderDest, boardSheet).
+const RULES = ["Shoes", "Pants", "Tops", "Jackets", "Dresses", "Accessories"];
 
 let X = null;                     // helpers handed over by app.js
 const G = { home: null, loading: null };
@@ -57,6 +57,7 @@ function friendly(e) {
   const m = String(e?.message || e);
   if (/signed_out|not_allowed/.test(m)) return "Sign in again with your store account.";
   if (/need_name/.test(m)) return "Give it a name first.";
+  if (/main_look_stays/.test(m)) return "The main look always stays.";
   if (/empty/.test(m)) return "Write something, record a voice note or add a link first.";
   if (/too_big/.test(m)) return "That voice note is too long.";
   if (/fetch|network|Failed/i.test(m)) return "No connection — try again.";
@@ -80,6 +81,41 @@ function setCounts(sec, counts) {
   if (sec && G.home?.sections && counts) G.home.sections[sec] = { ...(G.home.sections[sec] || {}), ...counts };
 }
 function dirName(d) { return d.is_default ? "Main look" : d.name; }
+export const boardName = dirName;
+export const boards = () => G.home?.directions || [];
+export const studying = (d) => ["queued", "running"].includes(d?.study);
+const ruleText = (d) => (d.use_for ? `For ${d.use_for.charAt(0).toLowerCase()}${d.use_for.slice(1)}` : "");
+export function boardTags(d) {
+  return [d.is_main ? h("span", { class: "b-tag main" }, "Main") : null, d.use_for ? h("span", { class: "b-tag" }, ruleText(d)) : null];
+}
+export function boardArt(d, cls = "") {
+  const c = (d.covers || []).slice(0, 4);
+  if (!c.length && d.is_default) return h("div", { class: `b-art n0 home ${cls}` }, h("i", { html: SVG.heart }));
+  return h("div", { class: `b-art n${c.length} ${cls}` }, c.length ? c.map((u) => h("span", { style: { backgroundImage: `url("${pic(u)}")` } })) : h("i", { html: SVG.photo }));
+}
+export function boardLine(d) {
+  if (studying(d)) return "Studying the photos…";
+  if (d.study === "failed") return "Photos or links couldn't be opened";
+  if (d.study_photos) return `${d.study_photos} photo${d.study_photos === 1 ? "" : "s"} studied`;
+  if (d.note) return d.note;
+  return d.is_default ? "The style OGGI uses for you today" : d.notes ? `${d.notes} note${d.notes === 1 ? "" : "s"}` : "Empty. Add photos to it";
+}
+// the board whose rule fits the product ("Shoes" for a shoe); only ever a suggestion
+const WORDS = { shoes: "shoe|sneaker|boot|loafer|sandal|slipper|heel|trainer", pants: "pants|trouser|jean|jogger|chino|legging|shorts", tops: "top|shirt|tee|blouse|polo|sweater|hoodie|pullover",
+  jackets: "jacket|coat|puffer|parka|blazer|vest", dresses: "dress|skirt|gown|abaya", accessories: "accessory|accessorie|bag|belt|cap|hat|scarf|wallet|sock" };
+const has = (words, text) => new RegExp(`(^|[^\\p{L}])(${words})(s|es)?($|[^\\p{L}])`, "u").test(text);
+export function boardFor(text, current) {
+  const t = String(text || "").toLowerCase();
+  if (!t.trim()) return null;
+  const fits = (d) => {
+    const u = (d.use_for || "").toLowerCase().replace(/[^\p{L}\p{N} ]/gu, "").trim();
+    if (!u) return false;
+    const key = Object.keys(WORDS).find((k) => u === k || has(WORDS[k], u));
+    return has(key ? WORDS[key] : u, t);
+  };
+  const all = boards();
+  return all.some((d) => String(d.id) === String(current) && fits(d)) ? null : all.find(fits) || null;     // the picked board already fits: say nothing
+}
 
 // ------------------------------------------------------------------ the tile on Estalon's home (tabs row)
 export function tile() {
@@ -88,12 +124,12 @@ export function tile() {
     const d = G.home, secs = d?.sections || {};
     const covers = SECTIONS.map((s) => secs[s.id]?.cover).filter(Boolean).slice(0, 3);
     const seen = Object.values(secs).reduce((n, s) => n + Number(s.seen || 0), 0);
-    const act = (d?.directions || []).find((x) => x.active);
+    const n = (d?.directions || []).length;
     el.replaceChildren(
       h("div", { class: "tt-art" }, [0, 1, 2].map((k) => h("span", { style: covers[k] ? { backgroundImage: `url("${pic(covers[k])}")` } : {} }))),
       h("div", { class: "tt-text" },
         h("div", { class: "tt-name" }, "Style Guide"),
-        h("div", { class: "tt-sub" }, d && seen ? `${seen} picks · ${act ? dirName(act) : "Main look"} on` : "Pick the look Estalon follows")),
+        h("div", { class: "tt-sub" }, d && seen ? `${seen} picks · ${n} mood board${n === 1 ? "" : "s"}` : "Pick the look Estalon follows")),
       h("span", { class: "tt-go", html: SVG.chev }));
   };
   paint();
@@ -119,39 +155,48 @@ async function styleHome() {
     const d = G.home;
     if (!d) { body.replaceChildren(spinner()); return; }
     const secs = d.sections || {}, dirs = d.directions || [];
-    const act = dirs.find((x) => x.active) || dirs[0];
     body.replaceChildren(
-      h("p", { class: "sg-intro" }, "Swipe right on what you like and left on what you don't. Estalon follows your picks for every new product."),
-      h("p", { class: "t-small", style: { margin: "0 2px" } }, "Give a direction a place (like Social media) and batches going there follow it. Everything else follows the look that's on for Everything."),
-      h("div", { class: "t-label sg-h" }, "Your look"),
-      h("div", { class: "sg-dirs" }, dirs.map(dirRow)),
-      h("div", { class: "sg-dir-actions" },
-        h("button", { class: "btn ghost", onclick: newDirection }, ic("plus"), "New visual direction"),
-        act ? h("button", { class: "btn ghost", onclick: () => (location.hash = `#/style/dir/${act.id}`) }, ic("photo"), "Add to mood board") : null),
+      h("div", { class: "t-label sg-h" }, "Mood boards"),
+      h("div", { class: "b-list" }, dirs.map(boardCard),
+        h("button", { class: "b-new", onclick: newDirection }, ic("plus"), "New mood board")),
+      h("p", { class: "t-small", style: { margin: "12px 2px 0" } }, "Main is used for every batch unless you pick another board. A board changes only the hero photo."),
       h("div", { class: "t-label sg-h" }, "Pick what you like"),
       ...SECTIONS.map((s, i) => sectionCard(s, secs[s.id] || {}, i)));
+    again(dirs.some(studying), /^#\/style\/?$/, async () => { await loadHome(true); draw(); });
   };
   draw();
   try { await loadHome(true); } catch (e) { X.toast(friendly(e)); return; }
   if (/^#\/style\/?$/.test(location.hash)) draw();
 }
-function dirRow(dir) {
-  return h("div", { class: `sg-dir ${dir.active ? "on" : ""}` },
-    h("button", { class: "sg-radio", "aria-label": dir.active ? "This look is on" : "Switch this look on", onclick: () => toggleDir(dir, !dir.active) }, h("span")),
-    h("button", { class: "grow sg-dir-main", onclick: () => (location.hash = `#/style/dir/${dir.id}`) },
-      h("div", { class: "name" }, dirName(dir), h("span", { class: `place-tag ${dir.channel === "all" ? "all" : ""}` }, placeName(dir.channel))),
-      h("div", { class: "t-small" }, dir.is_default ? "The style OGGI uses for you today" :
-        (dir.note || `${dir.notes || 0} reference${dir.notes === 1 ? "" : "s"}`))),
-    dir.active ? h("span", { class: "pill ready" }, dir.channel === "all" ? "On" : "On here") : null);
+// look again every few seconds while a board is being studied, and only while its screen is open
+let againT;
+function again(on, where, fn) {
+  clearTimeout(againT);
+  if (on) againT = setTimeout(() => { if (where.test(location.hash)) fn().catch(() => {}); }, 5000);
 }
-async function toggleDir(dir, on) {
-  if (dir.is_default && !on) return X.toast("The main look is used whenever nothing else is on.");
+function boardCard(d) {
+  return h("button", { class: "b-card", onclick: () => (location.hash = `#/style/dir/${d.id}`) },
+    boardArt(d),
+    h("div", { class: "grow" },
+      h("div", { class: "name" }, dirName(d)),
+      h("div", { class: "b-tags" }, boardTags(d)),
+      h("div", { class: `t-small b-sub ${d.study === "failed" ? "bad" : ""}` }, studying(d) ? h("span", { class: "spin sm" }) : null, h("span", {}, boardLine(d)))),
+    h("span", { class: "tt-go", html: SVG.chev }));
+}
+async function makeMain(d) {
   try {
-    const r = await rpc("sg_direction_toggle", { p_id: dir.id, p_on: on });
+    const r = await rpc("sg_direction_toggle", { p_id: d.id, p_on: true });
     if (G.home) G.home.directions = r.directions;
-    X.toast(on ? `${dirName(dir)} is on${dir.channel === "all" ? "" : " for " + placeName(dir.channel)} — new batches follow it` : "Switched off");
-    if (/^#\/style\/?$/.test(location.hash)) styleHome(); else direction(dir.id);
+    X.toast(`${dirName(d)} is Main now. New batches start with it.`);
+    direction(Number(d.id));
   } catch (e) { X.toast(friendly(e)); }
+}
+function deleteBoard(d) {
+  X.sheet(`Delete "${d.name}"?`, `${d.is_main ? "Main goes back to your main look. " : ""}Batches you already made keep their look.`, [
+    ["Delete", "primary", async () => {
+      try { const r = await rpc("sg_direction_delete", { p_id: d.id }); if (G.home) G.home.directions = r.directions; location.hash = "#/style"; X.toast("Deleted"); }
+      catch (e) { X.toast(friendly(e)); }
+    }], ["Keep it", "ghost", null]]);
 }
 function sectionCard(s, c, i) {
   const total = Number(c.total || 0), seen = Number(c.seen || 0), all = total && seen >= total;
@@ -380,6 +425,10 @@ function renderNotes(box, notes, reload) {
     n.text ? h("div", {}, n.text) : null,
     n.link ? (isImg(n.link) ? h("img", { src: n.link, alt: "", loading: "lazy", style: { width: "100%", maxHeight: "260px", objectFit: "cover", borderRadius: "10px", marginTop: "6px" } })
       : h("a", { href: n.link, target: "_blank", rel: "noopener" }, n.link)) : null,
+    n.pics?.length ? h("div", { class: "n-pics" }, n.pics.map((u) => h("img", { src: u, alt: "", loading: "lazy" }))) : null,
+    n.study ? h("div", { class: `n-study ${n.study}` }, n.study === "waiting" ? h("span", { class: "spin sm" }) : null,
+      n.study === "waiting" ? "We're studying this" : n.study === "failed" ? `Not used. ${n.study_why || ""}`
+        : n.found ? `Used · ${n.found} photo${n.found === 1 ? "" : "s"} studied${n.study_why ? ` (${n.study_why.charAt(0).toLowerCase()}${n.study_why.slice(1)})` : ""}` : "Used") : null,
     n.voice ? h("button", { class: "play", onclick: () => playVoice(n.id) }, h("span", { html: SVG.play }), "Play voice note") : null,
     n.transcript ? h("div", { class: "t-small", style: { marginTop: "4px" } }, n.transcript) : null)));
 }
@@ -393,8 +442,8 @@ const toB64 = (blob) => new Promise((ok) => { const r = new FileReader(); r.onlo
 
 function composer({ item = null, direction = null, photos = false, onSaved }) {
   let voice = null, rec = null, timer = null, t0 = 0;
-  const ta = h("textarea", { class: "field", placeholder: item ? "e.g. love the light, but the background is too busy" : "Describe the look you want, or paste where you saw it" });
-  const linkIn = direction ? h("input", { class: "field", type: "url", placeholder: "Link (Instagram, TikTok, Pinterest…) — optional", inputmode: "url" }) : null;
+  const ta = h("textarea", { class: "field", placeholder: item ? "e.g. love the light, but the background is too busy" : "Describe the look you want" });
+  const linkIn = direction ? h("input", { class: "field", type: "url", placeholder: "Pinterest link (optional)", inputmode: "url" }) : null;
   const vInfo = h("div", { class: "t-small" });
   const mic = h("button", { class: "btn ghost", type: "button", onclick: () => toggleRec() }, ic("mic"), "Voice note");
   const save = h("button", { class: "btn primary", type: "button", onclick: () => doSave() }, "Save");
@@ -459,88 +508,115 @@ async function addPhotos(dirId, files, done) {
       ok++;
     } catch (e) { console.warn("mood photo", e); }
   }
-  X.toast(ok === list.length ? `${ok} photo${ok === 1 ? "" : "s"} added to your mood board` : `${ok} of ${list.length} photos added — try the rest again`);
+  X.toast(ok === list.length ? `${ok} photo${ok === 1 ? "" : "s"} added. We're studying ${ok === 1 ? "it" : "them"} now.` : `${ok} of ${list.length} photos added — try the rest again`);
   done?.();
 }
 
-// ------------------------------------------------------------------ one visual direction (its mood board)
+// ------------------------------------------------------------------ one mood board
 async function direction(id) {
   const body = h("div", { class: "page" }, spinner());
-  X.mount(bar("Mood board", "Style Guide", "#/style"), body);
+  const head = (d) => bar(d ? dirName(d) : "Mood board", "Mood board", "#/style");
+  X.mount(head(null), body);
   try { if (!G.home) await loadHome(); } catch (e) { body.replaceChildren(h("div", { class: "empty t-body" }, friendly(e))); return; }
-  const dir = (G.home.directions || []).find((x) => Number(x.id) === id);
-  if (!dir) { body.replaceChildren(h("div", { class: "empty t-body" }, "This direction isn't here anymore.")); return; }
-  const grid = h("div", { class: "sg-grid" });
-  const notes = h("div", { class: "sg-notes" }, spinner());
+  const find = () => (G.home?.directions || []).find((x) => Number(x.id) === id);
+  if (!find()) { body.replaceChildren(h("div", { class: "empty t-body" }, "This mood board isn't here anymore.")); return; }
+  const top = h("div"), grid = h("div", { class: "sg-grid" }), notes = h("div", { class: "sg-notes" }, spinner());
+  let openLook = false;
+  const drawTop = () => {
+    const d = find();
+    if (!d) return;
+    const busy = studying(d);
+    top.replaceChildren(...[
+      h("div", { class: "b-tags big" }, boardTags(d), !d.is_main && !d.use_for ? h("span", { class: "t-small" }, "Pick it for any batch") : null),
+      d.note ? h("p", { class: "sg-intro" }, d.note) : null,
+      h("div", { class: "sg-dir-actions" },
+        d.is_main ? null : h("button", { class: "btn ghost", onclick: () => makeMain(d) }, "Make it Main"),
+        d.is_default ? null : h("button", { class: "btn ghost", onclick: () => editDirection(d) }, "Edit"),
+        d.is_default ? null : h("button", { class: "btn ghost", onclick: () => deleteBoard(d) }, "Delete")),
+      busy ? h("div", { class: "b-study" }, h("span", { class: "spin" }), h("div", {}, h("b", {}, "We're studying this board"), h("div", { class: "t-small" }, "About a minute or two. Batches that use it wait for it.")))
+        : d.study === "failed" ? h("div", { class: "b-study bad" }, h("div", { class: "grow" }, h("b", {}, "Not used yet"), h("div", { class: "t-small" }, d.study_error || "")),
+            h("button", { class: "btn ghost sm", onclick: async () => { try { const r = await rpc("sg_direction_study", { p_id: id }); G.home.directions = r.directions; load(); } catch (e) { X.toast(friendly(e)); } } }, "Try again"))
+        : d.look ? h("div", { class: "b-study ok" }, h("div", { class: "grow" },
+            h("b", {}, `${d.study_photos} photo${d.study_photos === 1 ? "" : "s"} studied and used`),
+            h("div", { class: `t-small b-look ${openLook ? "open" : ""}` }, d.look),
+            h("button", { class: "b-more", onclick: () => { openLook = !openLook; drawTop(); } }, openLook ? "Show less" : "See what we learned"))) : null].filter(Boolean));
+  };
   const load = async () => {
     try {
-      const all = (await rpc("sg_notes", { p_item: null, p_direction: id })) || [];
+      const [all] = await Promise.all([rpc("sg_notes", { p_item: null, p_direction: id }).then((x) => x || []), loadHome(true)]);
       const pics = all.filter((n) => n.link && isImg(n.link));
-      grid.replaceChildren(...pics.map((n, k) => h("button", { class: "sg-tile", onclick: () => X.viewer(pics.map((p) => ({ url: p.link, label: p.by })), k) },
-        h("img", { src: n.link, alt: "", loading: "lazy" }))));
+      drawTop();
+      grid.replaceChildren(...pics.map((n, k) => h("button", { class: `sg-tile ${n.study || ""}`, onclick: () => X.viewer(pics.map((p) => ({ url: p.link, label: p.study === "failed" ? `Not used. ${p.study_why || ""}` : p.by })), k) },
+        h("img", { src: n.link, alt: "", loading: "lazy" }),
+        n.study === "waiting" ? h("span", { class: "st-b" }, h("span", { class: "spin sm" })) : n.study === "failed" ? h("span", { class: "st-b bad" }, "Not used") : null)));
       renderNotes(notes, all.filter((n) => !(n.link && isImg(n.link))), load);
-      if (!all.length) notes.replaceChildren(h("div", { class: "t-small" }, "Nothing on this mood board yet. Add photos you love, links, notes or a voice note."));
+      if (!all.length) notes.replaceChildren(h("div", { class: "t-small" }, "Nothing here yet. Add photos you love, a Pinterest link, a note or a voice note."));
+      again(studying(find()), new RegExp(`^#/style/dir/${id}$`), load);
     } catch (e) { notes.replaceChildren(h("div", { class: "t-small" }, friendly(e))); }
   };
-  body.replaceChildren(
-    h("div", { class: "sg-dir " + (dir.active ? "on" : ""), style: { marginTop: "6px" } },
-      h("div", { class: "grow" }, h("div", { class: "name" }, dirName(dir), h("span", { class: `place-tag ${dir.channel === "all" ? "all" : ""}` }, placeName(dir.channel))),
-        h("div", { class: "t-small", style: { whiteSpace: "normal" } }, dir.is_default ? "The style OGGI uses for you today. Anything you add here sharpens it." : (dir.note || "Your own direction."))),
-      dir.active ? h("span", { class: "pill ready" }, "On") : h("button", { class: "btn primary sm", onclick: () => toggleDir(dir, true) }, "Switch on")),
-    !dir.is_default ? h("div", { class: "sg-dir-actions" },
-      h("button", { class: "btn ghost", onclick: () => editDirection(dir) }, "Edit"),
-      dir.active ? h("button", { class: "btn ghost", onclick: () => toggleDir(dir, false) }, "Switch off") : null) : null,
-    h("div", { class: "t-label sg-h" }, "Add to this mood board"),
+  drawTop();
+  X.mount(head(find()), body);
+  body.replaceChildren(top,
+    h("div", { class: "t-label sg-h" }, "Add to this board"),
     composer({ direction: id, photos: true, onSaved: load }),
-    h("div", { class: "t-label sg-h" }, "Photos"),
-    grid,
-    h("div", { class: "t-label sg-h" }, "Notes, links and voice notes"),
-    notes);
+    h("div", { class: "t-label sg-h" }, "On this board"),
+    grid, notes);
   load();
 }
-function placePicker(cur) {
-  const st = { v: cur || "all" };
+function rulePicker(cur) {
+  const own = cur && !RULES.includes(cur);
+  const st = { v: cur || "", typing: own };
   const box = h("div", { class: "chips", style: { margin: "6px 0 4px" } });
-  const paint = () => box.replaceChildren(...PLACES.map(([id, nm]) => h("button", { type: "button", class: `chip ${st.v === id ? "on" : ""}`, onclick: () => { st.v = id; paint(); } }, nm)));
+  const inp = h("input", { class: "field", placeholder: "e.g. Winter coats", maxlength: 60, "aria-label": "Type what it is for", oninput: () => { st.v = inp.value.trim(); } });
+  if (own) inp.value = cur;
+  const chip = (label, on, fn) => h("button", { type: "button", class: `chip ${on ? "on" : ""}`, "aria-pressed": on ? "true" : "false", onclick: fn }, label);
+  const paint = () => {
+    box.replaceChildren(chip("Anything", !st.typing && !st.v, () => { st.v = ""; st.typing = false; paint(); }),
+      ...RULES.map((r) => chip(r, !st.typing && st.v === r, () => { st.v = r; st.typing = false; paint(); })),
+      chip("Type it", st.typing, () => { st.typing = true; st.v = inp.value.trim(); paint(); inp.focus(); }));
+    inp.style.display = st.typing ? "" : "none";
+  };
   paint();
-  st.el = h("div", {}, h("div", { class: "t-label", style: { margin: "14px 0 4px" } }, "Used for"), box);
+  st.el = h("div", {}, h("div", { class: "t-label", style: { margin: "14px 0 4px" } }, "What is it for?"), box, inp);
   return st;
 }
 function newDirection() {
-  const name = h("input", { class: "field", placeholder: "Name it, e.g. Summer 2027 — beach and linen" });
-  const note = h("textarea", { class: "field", placeholder: "What should it look like? (optional)" });
-  const place = placePicker("all");
+  const name = h("input", { class: "field", placeholder: "Name, e.g. Summer shoes", maxlength: 80, "aria-label": "Name" });
+  const note = h("textarea", { class: "field", placeholder: "What should it look like? (optional)", "aria-label": "What should it look like?" });
+  const link = h("input", { class: "field", type: "url", inputmode: "url", placeholder: "Pinterest link (optional)", "aria-label": "Pinterest link" });
+  const rule = rulePicker("");
   openSheet((c) => [
-    h("div", { class: "t-title" }, "New visual direction"),
-    h("div", { class: "t-small", style: { margin: "4px 0 14px" } }, "A whole new look of your own. It switches on straight away for the place you pick, until you switch it off."),
-    name, note, place.el,
+    h("div", { class: "t-title", style: { marginBottom: "14px" } }, "New mood board"),
+    name, note, link, rule.el,
     h("div", { class: "btns" },
-      h("button", { class: "btn primary wide", onclick: async () => {
+      h("button", { class: "btn primary wide", onclick: async (e) => {
         if (!name.value.trim()) return X.toast(friendly("need_name"));
+        const b = e.currentTarget; b.disabled = true;
         try {
-          const r = await rpc("sg_direction_new", { p_name: name.value.trim(), p_note: note.value.trim(), p_activate: true, p_channel: place.v });
+          const r = await rpc("sg_direction_new", { p_name: name.value.trim(), p_note: note.value.trim(), p_activate: false, p_use_for: rule.v });
+          if (link.value.trim()) await rpc("sg_note", { p_item: null, p_direction: r.id, p_text: "", p_link: link.value.trim() });
           if (G.home) G.home.directions = r.directions;
           c(); location.hash = `#/style/dir/${r.id}`;
-          X.toast("Made and switched on — now add photos to its mood board");
-        } catch (e) { X.toast(friendly(e)); }
-      } }, "Create and switch on"),
+          X.toast("Made. Now add photos to it.");
+        } catch (x) { b.disabled = false; X.toast(friendly(x)); }
+      } }, "Create"),
       h("button", { class: "btn ghost wide", onclick: () => c() }, "Cancel"))]);
   setTimeout(() => name.focus(), 250);
 }
 function editDirection(dir) {
-  const name = h("input", { class: "field", value: dir.name });
-  const note = h("textarea", { class: "field" });
+  const name = h("input", { class: "field", value: dir.name, maxlength: 80, "aria-label": "Name" });
+  const note = h("textarea", { class: "field", "aria-label": "What should it look like?", placeholder: "What should it look like? (optional)" });
   note.value = dir.note || "";
-  const place = placePicker(dir.channel);
+  const rule = rulePicker(dir.use_for);
   openSheet((c) => [
-    h("div", { class: "t-title", style: { marginBottom: "12px" } }, "Edit this direction"),
-    name, note, place.el,
+    h("div", { class: "t-title", style: { marginBottom: "12px" } }, "Edit mood board"),
+    name, note, rule.el,
     h("div", { class: "btns" },
       h("button", { class: "btn primary wide", onclick: async () => {
         try {
-          const r = await rpc("sg_direction_edit", { p_id: dir.id, p_name: name.value.trim(), p_note: note.value.trim(), p_channel: place.v });
+          const r = await rpc("sg_direction_edit", { p_id: dir.id, p_name: name.value.trim(), p_note: note.value.trim(), p_use_for: rule.v });
           if (G.home) G.home.directions = r.directions;
-          c(); direction(dir.id);
+          c(); direction(Number(dir.id));
         } catch (e) { X.toast(friendly(e)); }
       } }, "Save"),
       h("button", { class: "btn ghost wide", onclick: () => c() }, "Cancel"))]);

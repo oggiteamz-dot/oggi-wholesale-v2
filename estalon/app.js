@@ -13,7 +13,7 @@
 // Photos: storage bucket v2-product-img, <wid>/_requests/<product key>/<photo id>.jpg (same as the wholesale app).
 // Lives inside the Wholesale v2 site, so a wholesaler signed in there is signed in here (same auth storage key).
 
-import { initStyle, tile as styleTile, renderStyle, resetStyle } from "/estalon/style.js";
+import { initStyle, tile as styleTile, renderStyle, resetStyle, loadHome as loadBoards, boards, boardName, boardTags, boardArt, boardLine, boardFor, studying } from "/estalon/style.js";
 import { initReview, renderReview, counts as reviewCounts, reviewBusy, stateOf } from "/estalon/review.js";
 import { hasCamera, openCamera } from "/estalon/camera.js";
 
@@ -27,6 +27,9 @@ import { hasCamera, openCamera } from "/estalon/camera.js";
 // Dec 16 2026 (Desk #860): a store whose shop is a website that fills itself (Orca -> Orca's Shopify). v2_estalon_shop says so and
 // where each product is. For that store "My store" reads "Orca website", there is no approving, no price and no picking of
 // image kinds: the price, sizes and stock come from the store's own system, and every product says if it is live or why not.
+
+// Dec 16 2026 (Desk #914): every batch has its own mood board, picked on the new-batch screen; Main is already picked. Sent as item.board
+// with the first product; the server keeps a copy of the look on the batch (migration 167), so a later change never touches it.
 
 const SB_URL = "https://olaipgdckbgjediddloj.supabase.co";
 const SB_KEY = "sb_publishable_GnN_sh_xneseBc9dya4Vpg_eziJoPI5";
@@ -183,7 +186,7 @@ function newProduct(prev) {
   };
 }
 function newDraft() {
-  const d = { key: uid(), startedAt: Date.now(), closed: false, dest: null, wa: "", products: [newProduct()] };
+  const d = { key: uid(), startedAt: Date.now(), closed: false, dest: null, wa: "", board: null, products: [newProduct()] };
   S.drafts.unshift(d);
   saveDrafts();
   return d;
@@ -294,7 +297,7 @@ async function send() {
         if (live.some((x) => x.state !== "done")) continue;             // still uploading: comes back here when they land
         p.phase = "sending"; renderSent();
         const item = { key: p.key, code: p.code.trim(), price: String(p.price || "").trim(), colours: p.colours, sizes: p.sizes, gender: p.gender, dept: p.dept || "", note: p.note.trim(),
-          styles: S.shop && (d.dest || "store") === "store" ? ["hero", "closeup", "colour"] : p.styles, photos: live.map((x) => x.path), dest: d.dest || "store", wa: d.wa || "" };
+          styles: S.shop && (d.dest || "store") === "store" ? ["hero", "closeup", "colour"] : p.styles, photos: live.map((x) => x.path), dest: d.dest || "store", wa: d.wa || "", board: d.board ? String(d.board) : "" };
         const { data, error } = await sb.rpc("v2_estalon_add_item", { p_batch_key: d.key, p_item: item, p_note: "" });
         if (error) {
           const m = String(error.message || error);
@@ -321,6 +324,7 @@ async function send() {
   } finally { sending = false; }
 }
 function friendly(m) {
+  if (/bad_board/.test(m)) return "That mood board isn't in your store. Start a new batch and pick another one.";
   if (/no_code/.test(m)) return "Add the item code.";
   if (/no_whatsapp_number/.test(m)) return "Add your WhatsApp number first.";
   if (/no_photos/.test(m)) return "Add at least one photo.";
@@ -369,7 +373,7 @@ function itemState(i, b) {
     return { cls: "ok", text: ["Live", sh.price != null ? `$${sh.price}` : "", sh.stock != null ? `${sh.stock} in stock` : ""].filter(Boolean).join(" · "), p: 1 };
   if (i.status === "held") return { cls: "wait", text: "Waiting — monthly limit reached", p: 0 };
   if (i.status === "failed" && !made) return { cls: "bad", text: "Our team will finish this one", p: 0 };
-  if (["queued", "photos"].includes(i.status)) return { cls: "go", text: "Reading the photos", p: .08 };
+  if (["queued", "photos"].includes(i.status)) return { cls: "go", text: b?.board?.pending && i.status === "queued" ? "Waiting for the mood board study" : "Reading the photos", p: .08 };
   if (i.status === "planning") return { cls: "go", text: "Planning the shots", p: .18 };
   if (i.making > 0) return { cls: "go", text: `Making images · ${made} of ${planned}`, p: .2 + .8 * (made / Math.max(planned, 1)) };
   if (made && b && handsFree(b)) return { cls: "go", text: "Going live on the website", p: .95 };
@@ -628,6 +632,7 @@ function renderBatch() {
       } }, h("span", { html: DEST[d.dest].icon }), DEST[d.dest].name),
     ),
     h("div", { class: "page" },
+      h("div", { id: "boardRow" }),
       h("div", { id: "sentList" }),
       formEl = buildForm(formProduct, n),
       h("div", { class: "next-wrap" },
@@ -637,7 +642,56 @@ function renderBatch() {
       h("div", { class: "upbar", id: "dockInfo" }),
       h("button", { class: "btn ghost wide", onclick: exitBatch }, "Save & exit"))),
   );
-  renderSent(); renderDockInfo();
+  renderSent(); renderDockInfo(); renderBoardRow();
+  if (!boards().length) loadBoards().then(renderBoardRow).catch(() => {});
+}
+// ---- the mood board of this batch (Desk #914). It can change until the first product is sent: it belongs to the whole batch.
+const mainBoard = () => boards().find((b) => b.is_main) || boards()[0] || null;
+const boardOf = (d) => boards().find((b) => String(b.id) === String(d.board)) || null;
+const boardLocked = (d) => d.products.some((p) => p.phase !== "editing" && p.phase !== "error");
+function boardOptions(d, after) {
+  return h("div", { class: "kinds b-pick" }, boards().map((b) => {
+    const on = String(b.id) === String(d.board);
+    return h("button", { type: "button", class: `kind ${on ? "on" : ""}`, "aria-pressed": on ? "true" : "false", onclick: () => { d.board = b.id; d.boardName = boardName(b); saveDrafts(); after(); } },
+      boardArt(b, "sm"),
+      h("span", { class: "grow" }, h("div", { class: "name" }, boardName(b)), h("div", { class: "b-tags" }, boardTags(b)),
+        h("div", { class: "desc" }, studying(b) ? "Studying the photos. The batch waits for it." : boardLine(b))),
+      h("span", { class: "box round", html: I.check }));
+  }));
+}
+// the same choice as a row of pictures (first screen of a new batch)
+function boardStrip(d, after) {
+  return h("div", { class: "b-strip", role: "group", "aria-label": "Mood board" }, boards().map((b) => {
+    const on = String(b.id) === String(d.board);
+    return h("button", { type: "button", class: `b-tile ${on ? "on" : ""}`, "aria-pressed": on ? "true" : "false", onclick: () => { d.board = b.id; d.boardName = boardName(b); saveDrafts(); after(); } },
+      h("div", { class: "b-pic" }, boardArt(b, "wide"), h("span", { class: "box round", html: I.check })),
+      h("div", { class: "name" }, boardName(b)), h("div", { class: "b-tags" }, boardTags(b)),
+      studying(b) ? h("div", { class: "t-small" }, "Studying…") : null);
+  }));
+}
+function boardSheet(d) {
+  const scrim = h("div", { class: "scrim", onclick: (e) => { if (e.target === scrim) scrim.remove(); } },
+    h("div", { class: "sheet tall", role: "dialog", "aria-label": "Mood board" }, h("div", { class: "grab" }), h("div", { class: "t-title", style: { marginBottom: "14px" } }, "Mood board for this batch"),
+      boardOptions(d, () => { scrim.remove(); renderBoardRow(); })));
+  document.body.append(scrim);
+}
+let hintOff = null;             // "no thanks" to a suggestion, for that board and product
+function renderBoardRow() {
+  const box = $("#boardRow"), d = openDraft(), p = formProduct;
+  if (!box || !d) return;
+  if (!d.board) { const m = mainBoard(); if (!m) return box.replaceChildren(); d.board = m.id; d.boardName = boardName(m); saveDrafts(); }
+  const b = boardOf(d), locked = boardLocked(d);
+  const fit = !locked && p ? boardFor(`${p.dept === "shoes" ? "shoe" : p.dept === "accessories" ? "accessory" : ""} ${p.note} ${p.code}`, d.board) : null;
+  const row = h("button", { class: "b-row", "aria-label": "Mood board of this batch", onclick: () => locked ? toast("This batch already started with this board. Start a new batch for another one.") : boardSheet(d) },
+    b ? boardArt(b, "sm") : null,
+    h("div", { class: "grow" }, h("div", { class: "t-small" }, "Mood board"), h("div", { class: "name" }, b ? boardName(b) : d.boardName || "Picked board", b ? boardTags(b) : null)),
+    locked ? null : h("span", { class: "b-chg" }, "Change"));
+  const key = fit ? `${fit.id}:${p.key}` : "";
+  box.replaceChildren(row);
+  $("#boardHint")?.replaceChildren(...(fit && hintOff !== key ? [h("div", { class: "b-hint" }, boardArt(fit, "sm"),
+    h("div", { class: "grow" }, "Use your board for ", h("b", {}, fit.use_for.toLowerCase()), "?"),
+    h("button", { class: "btn primary sm", type: "button", onclick: () => { d.board = fit.id; d.boardName = boardName(fit); saveDrafts(); renderBoardRow(); toast(`This batch uses ${boardName(fit)}`); } }, "Use it"),
+    h("button", { class: "icon-btn", type: "button", "aria-label": "No thanks", html: I.x, onclick: () => { hintOff = key; renderBoardRow(); } }))] : []));
 }
 // ---- "Where is this batch going?" (asked once per batch, before the first product)
 function renderDest(d) {
@@ -659,6 +713,16 @@ function renderDest(d) {
     }
   };
   paint();
+  const moods = h("div", {}, h("div", { class: "empty" }, h("span", { class: "spin", style: { margin: "0 auto" } })));
+  const paintMoods = () => {
+    if (!boards().length) return;
+    if (!boardOf(d)) { const m = mainBoard(); d.board = m.id; d.boardName = boardName(m); saveDrafts(); }
+    const x = $(".b-strip")?.scrollLeft || 0;
+    moods.replaceChildren(boardStrip(d, paintMoods));
+    moods.firstChild.scrollLeft = x;
+  };
+  paintMoods();
+  loadBoards(true).then(paintMoods).catch(() => { if (!boards().length) moods.replaceChildren(h("div", { class: "t-small" }, "Couldn't load your boards. Main is used.")); });
   const go = () => {
     if (pick === "whatsapp" && !info.wa_target) {
       const digits = wa.value.replace(/[^0-9]/g, "").replace(/^00/, "");
@@ -673,8 +737,11 @@ function renderDest(d) {
       h("div", { class: "grow" }, h("div", { class: "t-head" }, "New batch"), h("div", { class: "t-small" }, "Step 1 of 2"))),
     h("div", { class: "page" },
       h("div", { class: "t-title", style: { margin: "10px 2px 4px" } }, "Where is this batch going?"),
-      h("div", { class: "t-small", style: { margin: "0 2px 16px" } }, "Estalon makes the images in the look you chose for that place, then sends them there."),
-      list, waBox),
+      h("div", { class: "t-small", style: { margin: "0 2px 16px" } }, "Estalon makes the images, then sends them there."),
+      list, waBox,
+      h("div", { class: "t-title", style: { margin: "24px 2px 4px" } }, "Which mood board?"),
+      h("div", { class: "t-small", style: { margin: "0 2px 12px" } }, "The look of the hero photo, for this batch only."),
+      moods),
     h("div", { class: "dock" }, h("div", { class: "inner" }, h("button", { class: "btn primary wide", onclick: go }, "Continue"))));
 }
 
@@ -737,7 +804,7 @@ function buildForm(p, n) {
   const code = h("input", { class: "field code-field", placeholder: "e.g. TR-2041", value: p.code, autocapitalize: "characters", autocomplete: "off", spellcheck: "false",
     oninput: (e) => { p.code = e.target.value; code.classList.remove("bad"); saveDrafts(); } });
   const note = h("textarea", { class: "field", placeholder: "What is it made of? e.g. 100% cotton, fleece inside, metal zip. Anything else we should know.",
-    oninput: (e) => { p.note = e.target.value; saveDrafts(); } });
+    oninput: (e) => { p.note = e.target.value; saveDrafts(); renderBoardRow(); } });
   note.value = p.note;
   const colourIn = h("input", { class: "field", placeholder: "Type a colour", enterkeyhint: "done",
     onkeydown: (e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addColour(colourIn.value); colourIn.value = ""; } } });
@@ -769,7 +836,7 @@ function buildForm(p, n) {
       auto ? h("div", { id: "deptBox" }) : null),
     auto ? "" : h("div", { class: "block" }, h("div", { class: "t-label" }, "Sizes"), h("div", { class: "chips", id: "sizeChips" }),
       h("div", { class: "chip-input" }, sizeIn, h("button", { class: "btn ghost", type: "button", onclick: () => { addSize(sizeIn.value); sizeIn.value = ""; } }, "Add"))),
-    h("div", { class: "block" }, h("div", { class: "t-label" }, "Additional info"), note),
+    h("div", { class: "block" }, h("div", { class: "t-label" }, "Additional info"), note, h("div", { id: "boardHint" })),
     auto ? h("div", { class: "block" }, h("div", { class: "shop-note" }, h("span", { class: "ico", html: DEST.store.icon }),
         h("div", { class: "grow" }, h("div", { class: "t-head" }, S.shop.approve ? `You approve it, then it goes live on the ${S.shop.name}` : `Goes live on the ${S.shop.name} by itself`),
           h("div", { class: "t-small" }, S.shop.approve ? "The price, sizes and stock come from your system. It goes live once you approve all its images."
@@ -848,7 +915,7 @@ function renderDept() {
   box.replaceChildren(
     h("div", { class: "t-label", style: { margin: "16px 0 8px" } }, `Section in ${g}`, h("span", {}, "optional")),
     h("div", { class: "seg" }, DEPTS.map(([id, label]) => h("button", { type: "button", class: p.dept === id ? "on" : "", "aria-pressed": p.dept === id ? "true" : "false",
-      onclick: () => { p.dept = p.dept === id ? "" : id; saveDrafts(); renderDept(); } }, label))),
+      onclick: () => { p.dept = p.dept === id ? "" : id; saveDrafts(); renderDept(); renderBoardRow(); } }, label))),
     h("div", { class: "goes-in" }, "Goes into ", h("b", {}, d ? `${g} › ${d}` : g), d ? "" : " — the section comes from your system"));
 }
 function renderColours() {
@@ -965,7 +1032,7 @@ function renderDetail() {
     h("div", { class: "bar lined" },
       h("button", { class: "icon-btn", "aria-label": "Back", html: I.back, onclick: () => location.hash = "#/" }),
       h("div", { class: "grow" }, h("div", { class: "t-head" }, b ? `Batch · ${new Date(b.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : "Batch"),
-        b ? h("div", { class: "t-small" }, `${(b.items || []).length} product${(b.items || []).length === 1 ? "" : "s"} · ${DEST[destOf(b)].name}`) : null),
+        b ? h("div", { class: "t-small" }, `${(b.items || []).length} product${(b.items || []).length === 1 ? "" : "s"} · ${DEST[destOf(b)].name}${b.board ? ` · ${b.board.name}` : ""}`) : null),
       st ? h("span", { class: `pill ${st.cls}` }, st.text) : null),
     body);
 }

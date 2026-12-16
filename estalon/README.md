@@ -76,3 +76,17 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: 
   instead of tick boxes (`v2_estalon_shop().fixed`). Orca's website already worked this way (`auto_live`).
 - Orca (`STYLE_ORCA_v4_web`) and SpeedX (`STYLE_SPEEDX_v1`) share one set: `main` (product on light grey), `worn` (the hero), 3 x `closeup`, then
   `colour` per other colour. Shoes: one right shoe standing on the floor, outer side, toe to the right. Clothes float in 3D.
+
+## Several mood boards, one picked per batch (Desk #914, Dec 16 2026) — migrations `167_estalon_mood_boards_per_batch.sql`, `168_estalon_board_study.sql`
+- A store makes as many mood boards as it wants (`desk.sg_directions`), each with an optional rule (`use_for`: Shoes, Pants, or typed). There is no "active" one:
+  exactly one is **Main** (`is_main`; `active` is only a mirror of it) and every new batch starts with it. The old "used for a place" tag is retired.
+- New batch, step 1: where it goes + **Which mood board?** (Main already picked). On the product screen it can change until the first product is sent.
+  If a board's rule fits the product (its section or the info typed), the app offers it; it never switches by itself.
+- The board is sent as `p_item.board` with the first product. `aistudio.auto_jobs` keeps `direction_id` + `board` = a **copy** of the look. Editing, deleting or
+  changing Main never touches a batch that exists. Another store's board is refused (`bad_board`). No board = Main at that moment (trigger `job_board`, all sources).
+- **A board changes the hero only** (slot `worn` / `hero`): `aistudio._board_text`. Grey product images, the shoe on the ground, colours and close-ups follow the
+  store's style guide. Orca's website batches get the board text too (before: no style text at all); with Main they stay exactly as they were.
+- **Photos, Pinterest links and voice notes are studied.** The image maker reads only text, so the edge function `estalon-boards` (hadis-desk repo,
+  `studio/aistudio/estalon-boards`) looks at them with Gemini and writes `sg_directions.look`. Links pasted in the name or in a note count too. Every photo / link shows
+  Used, We're studying this, or Not used + why (Instagram, TikTok and private boards can't be opened). A public Pinterest board gives its newest 25 pins.
+  A batch made during a study waits for it, at most 10 minutes (`wait_for_board`). A stuck study restarts by itself (`estalon-board-sweep`, every 5 min).
