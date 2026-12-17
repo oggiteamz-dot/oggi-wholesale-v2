@@ -109,6 +109,17 @@ ok("control centre and wholesaler read differently",
    control.label !== seller.label,
    `both say "${control.label}"`);
 
+// -- 6. the wholesaler door takes the short store username (Desk #901) ---------
+// Read out of login.js for the same reason TABS is: it cannot be imported here.
+const fnSrc = loginSrc.match(/function loginEmail\(typed\) \{[\s\S]*?\n\}/)?.[0];
+ok("login.js has loginEmail", !!fnSrc);
+const loginEmail = fnSrc ? new Function(`${fnSrc}; return loginEmail;`)() : () => null;
+for (const [typed, want] of [["zh", "zh@oggiwholesale.app"], [" ZH ", "zh@oggiwholesale.app"],
+  ["zh@oggiwholesale.app", "zh@oggiwholesale.app"], [" owner@example.com ", "owner@example.com"], ["", ""]]) {
+  ok(`typing ${JSON.stringify(typed)} signs in as ${JSON.stringify(want)}`, loginEmail(typed) === want, `got ${JSON.stringify(loginEmail(typed))}`);
+}
+ok("the sign-in button uses it", /loginEmail\(panel\.querySelector\("#si-email"\)\.value\)/.test(loginSrc));
+
 console.log("------------------------------------------------------------");
 if (failures.length === 0) {
   console.log(` ✓ PASS — ${assertions} assertions.`);
