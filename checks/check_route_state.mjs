@@ -76,7 +76,7 @@ for (const [path, why] of [
   ["/wholesaler/catalogs",
    "the list itself — the OLD path, which must keep resolving because it is what everyone has bookmarked"],
   ["/wholesaler/catalogs/6f1c2d3e-0000-4000-8000-000000000001",
-   "ONE catalog by id — this is the actual fix for 'I created a catalog and got sent back'. Without it the selected catalog lives in a variable that every re-render resets to the default"],
+   "ONE old catalogue by id — since 174 (Desk #937) it lands on the storefront or offer it became"],
   ["/wholesaler/catalogs/6f1c2d3e-0000-4000-8000-000000000001/product/abc-123/packs",
    "the packs & ratios drawer as a PLACE — so a reload with it open lands with it open, instead of silently dropping you back to the grid"],
 ]) {

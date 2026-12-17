@@ -75,9 +75,14 @@ const buyerCode = buyerSrc
   .replace(/\/\*[\s\S]*?\*\//g, "")
   .split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
 
-if (!buyerCode.includes("getCatalogByToken(")) {
-  problems.push("js/views/buyer.js never calls getCatalogByToken() — the token route was not moved.");
-  fail = 1;
+// 18 Dec 2026 (Desk #937, migration 174): the catalogue link is no longer a shop of its own. It resolves to a storefront
+// and goes there, so the rule for it is now: it draws NO product and reads NO price — it only asks where to go.
+{
+  const link = (buyerCode.match(/async function oldCatalogLink[\s\S]*?\n\}/) || [""])[0];
+  if (!/storefrontForToken\(/.test(link) || /renderProductCard|getPricingContext|getCatalog|\.from\(/.test(link)) {
+    problems.push("the old catalogue link must only resolve to a storefront (storefrontForToken) and draw nothing itself.");
+    fail = 1;
+  }
 }
 // WIDENED 6 Sep (MOD-04). The signed-in route no longer reads ONE catalogue --
 // it reads the whole STORE through getBuyerStore(), because a buyer used to see
@@ -163,10 +168,7 @@ for (const ungated of ["listPacksForProducts(", "getPackById("]) {
   }
 }
 
-if (!buyerCode.includes("listPacksByToken(")) {
-  problems.push("the share-link route never fetches packs through the gate (listPacksByToken).");
-  fail = 1;
-}
+// (The link route no longer draws a card — Desk #937 — so it has no packs to fetch.)
 if (!buyerCode.includes("listPacksForBuyerCatalog(")) {
   problems.push("the signed-in route never fetches packs through the gate (listPacksForBuyerCatalog).");
   fail = 1;
@@ -237,16 +239,6 @@ if (!buyerCode.includes("listPacksForBuyerCatalog(")) {
       fail = 1;
     }
   }
-}
-
-// The link route must hand its token to the pricing call, or the database
-// cannot gate the tiers and discount on the link the buyer actually holds.
-if (!/catalogId:\s*resolved\.id,\s*token/.test(buyerCode)) {
-  problems.push(
-    "the share-link route does not pass its token to getPricingContext, so the " +
-    "tiers and discount cannot be gated on the link the buyer holds."
-  );
-  fail = 1;
 }
 
 // --- 4. one shaping function, not two --------------------------------------

@@ -172,8 +172,9 @@ ok(sellingModelBadge("nonsense") === null && sellingModelBadge(undefined) === nu
 // is how Products and Catalogs start disagreeing about what a product is.
 ok(/import\s*\{\s*sellingModelBadge\s*\}/.test(src),
    "wholesaler.js imports the shared badge helper");
-ok((src.match(/sellingModelBadge\(/g) || []).length >= 2,
-   "both Products and Catalogs use it — not one screen with a copy of the label in the other");
+// 18 Dec 2026, Desk #937: the Catalogs screen is gone, so Products is the one place left that draws it.
+ok((src.match(/sellingModelBadge\(/g) || []).length >= 1 && !/async function catalogsView/.test(src),
+   "Products uses it, and no second screen draws the label its own way");
 
 // ---------------------------------------------------------------- report ----
 const line = "-".repeat(64);

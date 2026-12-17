@@ -218,8 +218,8 @@ if (renderProductForm) {
 const view = readFileSync(new URL("../js/views/wholesaler.js", import.meta.url), "utf8");
 ok(/async function openSellingSetup\(/.test(view),
    "the view exposes one opener for the builder, rather than three copies of the same closure");
-ok((view.match(/onOpenSellingSetup:/g) || []).length === 3,
-   "all THREE product-form call sites pass it — Stock pane, Catalogs, and the editor; one missed site is one screen where the button is dead");
+ok((view.match(/onOpenSellingSetup:/g) || []).length === (view.match(/renderProductForm\(\{/g) || []).length && /onOpenSellingSetup:/.test(view),
+   "every product-form call site passes it (New product, and the editor); one missed site is one screen where the button is dead");
 ok(/id: loaded\.product\.id/.test(view),
    "the editor hands the product id to the form, without which edit mode could never enable the button");
 

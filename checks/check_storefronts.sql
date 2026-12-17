@@ -169,15 +169,16 @@ begin
   slug_m := r.slug;
 
   -- ---------------------------------------------------------------- 9 -------
-  -- The main storefront cannot be hidden; "make main" moves the flag; the main
+  -- 174 (Desk #937): the main storefront CAN be switched off; "make main" moves the flag; the main
   -- storefront and Chat 2's Settings switch stay one switch, both ways.
   select * into r from wholesale_v2.v2_save_storefront(main_id, 'Gate Square', null, null, null, null, null, null, false);
-  ok2 := not r.ok;
+  ok2 := r.ok and not (select active from wholesale_v2.v2_storefronts where id = main_id);
+  update wholesale_v2.v2_storefronts set active = true where id = main_id;
   perform wholesale_v2.v2_set_main_storefront(s_women);
   if ok2 and (select is_main from wholesale_v2.v2_storefronts where id = s_women)
      and not (select is_main from wholesale_v2.v2_storefronts where id = main_id)
      and (select show_before_approval from wholesale_v2.v2_wholesalers where wid = w) = true then
-    rep := rep || E'\n 9  ok   the main one cannot be hidden; "make main" moves the flag and carries its switch to Settings';
+    rep := rep || E'\n 9  ok   the main one can be switched off too; "make main" moves the flag and carries its switch to Settings';
   else fails := fails+1; rep := rep || E'\n 9  FAIL main storefront rules broke'; end if;
 
   perform wholesale_v2.v2_set_store_access(null, false);

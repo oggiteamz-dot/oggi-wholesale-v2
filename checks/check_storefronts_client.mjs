@@ -13,8 +13,8 @@
 //      storage in ALL THREE places the policy lives — worker.js, _headers and
 //      index.html — or the strictest copy silently wins (see worker.js).
 //   4. Arabic: every string the storefront screens draw has an Arabic line.
-//   5. The wholesaler navigation is still at Hadi's nine-entry cap
-//      (Storefronts is reached from the Dashboard and Catalogs, not the nav).
+//   5. The wholesaler navigation is still at Hadi's nine-entry cap, with
+//      Storefronts in the place Catalogs had (18 Dec 2026, Desk #937).
 //
 // Usage:  node checks/check_storefronts_client.mjs     (needs checks/node_modules: jsdom)
 //
@@ -107,7 +107,7 @@ for (const f of ["worker.js", "_headers", "index.html"]) {
 
 // ---------------------------------------------------------------- 4
 console.log("4. Arabic for every storefront string");
-const files = ["js/views/storefronts.js", "js/components/storefront-hero.js"];
+const files = ["js/views/storefronts.js", "js/components/storefront-hero.js", "js/views/offers.js", "js/components/product-picks.js"];
 const missing = [];
 for (const f of files) {
   const src = readFileSync(join(ROOT, f), "utf8");
@@ -125,11 +125,11 @@ i18n.setLang("en");
 console.log("5. the wholesaler navigation cap");
 const { NAV_BY_ROLE } = await import("../js/lib/nav-config.js");
 const wNav = NAV_BY_ROLE.wholesaler.filter((x) => x && x.path);
-ok(wNav.length === 9, `the wholesaler navigation is still nine entries (found ${wNav.length}) — Storefronts lives on the Dashboard and Catalogs`);
-ok(!wNav.some((x) => /storefront/.test(x.path)), "no Storefronts nav entry");
+ok(wNav.length === 9, `the wholesaler navigation is still nine entries (found ${wNav.length})`);
+ok(wNav.some((x) => x.path === "/wholesaler/storefronts") && !NAV_BY_ROLE.wholesaler.some((x) => /atalog/.test(x.path + x.label)), "Storefronts is in the menu and no catalogue is (Desk #937)");
 const wsrc = readFileSync(join(ROOT, "js/views/wholesaler.js"), "utf8");
-ok(wsrc.includes("storefrontsDashboardCard()") && wsrc.includes("storefrontsCatalogsLink()"),
-   "the way in: a Dashboard card and a link at the top of Catalogs");
+ok(wsrc.includes("storefrontsDashboardCard()") && wsrc.includes("openWebsiteLink()"),
+   "and from the Dashboard card and the Products screen, straight to the real website");
 
 console.log("----------------------------------------------------------------");
 if (fail) { console.log(` ✗ FAIL — ${fail} of ${pass + fail} assertions failed.`); process.exit(1); }
