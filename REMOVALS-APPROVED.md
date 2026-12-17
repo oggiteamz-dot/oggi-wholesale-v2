@@ -1020,3 +1020,23 @@ reached from a card at the top of the wholesaler Dashboard, which also shows the
 | The second photo strip with stars (Desk #826) inside the full form | One strip: the first picture is the main photo ("Make main"). Quick add still asks with the star |
 | The little picture beside the series in "How it's sold" | "Remove the small picture" — the series reads as it is: dot, colour, sizes |
 | Matching variants to the form by colour + size only | Matched by the variant itself first, so a renamed colour keeps its stock and orders |
+
+---
+
+## 2026-12-18 · Desk #937 · catalogues scrapped, storefronts in their place
+
+**Approved by:** Hadi, 17 Dec 2026: "I want to scrap the option, the concept of a catalog. Completely. It's a storefront." ... "no old pages". "Go." on the written plan, and "Go." again on 18 Dec.
+
+| Gone | Why, and what replaced it |
+|---|---|
+| The Catalogs screen (`catalogsView`, its settings card, its picker, `js/components/product-picker.js`) | Storefronts: what is shown, what comes first, on or off (`js/views/storefronts.js`, `js/components/product-picks.js`) |
+| The catalogue billboard (`js/components/billboard.js`) | The picture or video on top of each storefront, which was already there |
+| "Offer" as a kind of catalogue | Its own screen, `js/views/offers.js` |
+| The old catalogue discount box | It priced nothing since 7 Sep (migration 122) |
+| The public/private tick and "new link" of a catalogue | A storefront's On/Off switch and its editable link |
+| The page behind `#/c/<token>` (a second, older shop) | The link opens the storefront instead. Nobody's old link is dead |
+| "Classic list" in the buyer's Me menu | The store always opens as the app |
+| "Make catalog-only" on a catalogue's card | "Stop counting stock" on the product's card; counting starts by itself with the first delivery |
+| `check_catalog_builder.mjs`, `check_billboard_and_highlights.mjs` and their previews | `check_storefront_screens.mjs`, which drives what replaced them |
+
+Nothing was deleted from the database. Every old catalogue with goods in it is a storefront, switched off.
