@@ -32,6 +32,14 @@ const TABS = [
   { key: "buyer", label: "Buyer" },
 ];
 
+/** What a wholesaler typed -> the address their login is stored under (Desk #901, 17 Dec 2026).
+ * Store logins are short names: "zh" is zh@oggiwholesale.app. Estalon's sign-in already accepts the short
+ * name, so this door does too. A full email address (the owner's) is passed through, only trimmed. */
+function loginEmail(typed) {
+  const t = String(typed ?? "").trim();
+  return t && !t.includes("@") ? `${t.toLowerCase()}@oggiwholesale.app` : t;
+}
+
 export function renderLogin(outlet, onLoggedIn) {
   let activeTab = "admin";
   // The door this person was linked to, if any. A bare "#/login" gives null
@@ -175,8 +183,8 @@ export function renderLogin(outlet, onLoggedIn) {
 
     // signin
     panel.innerHTML = `
-      <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Email</label>
-      <input class="input" id="si-email" type="email" style="width:100%;margin-bottom:10px;" />
+      <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Username or email</label>
+      <input class="input" id="si-email" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" style="width:100%;margin-bottom:10px;" />
       <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Password</label>
       <input class="input" id="si-pass" type="password" style="width:100%;margin-bottom:14px;" />
       <button class="btn btn-primary" id="signin-btn" style="width:100%;margin-bottom:8px;">Sign in</button>
@@ -186,9 +194,9 @@ export function renderLogin(outlet, onLoggedIn) {
     const statusEl = panel.querySelector("#admin-status");
     panel.querySelector("#to-signup").addEventListener("click", () => { adminStep = "signup"; render(); });
     panel.querySelector("#signin-btn").addEventListener("click", async () => {
-      const email = panel.querySelector("#si-email").value.trim();
+      const email = loginEmail(panel.querySelector("#si-email").value);   // "zh" works like it does in Estalon
       const password = panel.querySelector("#si-pass").value;
-      if (!email || !password) { status(statusEl, "Enter your email and password", "error"); return; }
+      if (!email || !password) { status(statusEl, "Enter your username and password", "error"); return; }
       const btn = panel.querySelector("#signin-btn"); btn.disabled = true;
       const result = await devAuth.signIn(email, password);
       btn.disabled = false;
