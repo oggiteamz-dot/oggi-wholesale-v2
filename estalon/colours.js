@@ -140,7 +140,8 @@ function paint() {
         h("div", { class: "grow" }, h("div", { class: "t-head" }, d.name || V.code),
           h("div", { class: "t-small" }, d.colours.length ? `${have.length} of ${d.colours.length} colours have an image` : "No colours in your system for this code"),
           h("div", { class: "c-meter", "aria-hidden": "true" }, d.colours.map((c) => h("i", { class: c.state, style: { background: swatch(c.name) } }))))),
-      !d.can ? h("div", { class: "shop-note" }, h("div", { class: "grow" }, h("div", { class: "t-head" }, "This product has no Estalon image yet"), h("div", { class: "t-small" }, "Add it in a new batch with its photos first. You can name the missing colours there too.")))
+      !d.can ? h("div", { class: "shop-note" }, h("div", { class: "grow" }, h("div", { class: "t-head" }, "This product has no Estalon image yet"), h("div", { class: "t-small" }, "Add it in a new batch with its photos first. You can name the missing colours there too."),
+          X.store() ? h("div", { class: "t-small", style: { marginTop: "6px" } }, `You are signed in to ${X.store()}. If this product is from another store, sign in with that one.`) : null))
         : [
           busy.length ? h("div", { class: "block" }, h("div", { class: "t-label" }, "On the way"), busy.map((c) => h("button", { class: "c-busy", onclick: () => c.batch && (location.hash = `#/b/${c.batch}`), disabled: !c.batch },
             c.url ? h("span", { class: "c-ph", style: { backgroundImage: `url("${c.url}")` } }) : dot(c.name, true), h("span", { class: "grow name" }, c.name),

@@ -1115,7 +1115,7 @@ async function onUser(user) {
   refresh();
 }
 initStyle({ h, sb, SB_URL, SB_KEY, BUCKET, I, toast, mount, sheet, viewer, shrink, uid, wid: () => S.wid, store: () => S.store });
-initColours({ h, sb, SB_URL, BUCKET, I, toast, mount, remount, shrink, uid, hasCamera, openCamera, refresh: () => refresh(), wid: () => S.wid });
+initColours({ h, sb, SB_URL, BUCKET, I, toast, mount, remount, shrink, uid, hasCamera, openCamera, refresh: () => refresh(), wid: () => S.wid, store: () => S.store });
 initReview({ h, sb, colourChip: itemChip, I, toast, sheet, refresh: () => refresh(), rerender, itemState, destOf, handsFree, approvesFirst, waitsApproval, shopItem, DEST, KIND_LABEL, downloadAll });
 (async function boot() {
   await deskHandoff().catch(() => {});
