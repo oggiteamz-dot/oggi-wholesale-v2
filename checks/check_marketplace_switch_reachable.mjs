@@ -83,8 +83,8 @@ ok(!/v2_products/.test(setCatalogPublic),
 // Correcting the behaviour is not enough on its own. Every wholesaler who used
 // this box before today learned that it published to the marketplace, and
 // nothing on the screen would tell them it had stopped.
-ok(/does not put anything on the OGGI marketplace/.test(view),
-   "the catalog link checkbox says in words that it does not publish to the marketplace, and where the switch that does now lives");
+// 18 Dec 2026, Desk #937: the checkbox went with the Catalogs screen, so there is nothing left on it to explain.
+ok(!/setCatalogPublic\(/.test(view), "the old catalogue link checkbox is gone, so only the product's own switch can publish");
 
 // --- 9. NO COMMENT IN js/ STILL NAMES THE OLD RULE ---------------------
 // A comment naming the wrong column is worse than no comment: it sends the

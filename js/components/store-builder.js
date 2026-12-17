@@ -33,7 +33,7 @@ function ensureStyles() {
 }
 
 const SECTION_LABEL = {
-  offer: ["The offer banner", "Shown while one of your catalogues has an offer."],
+  offer: ["The offer banner", "Shown while an offer is running."],
   fresh: ["New this week", "Your newest styles in a row."],
   collection: ["Full collection", "Every style, with filters."],
   howto: ["How ordering works", "The ways your items are sold (series, packs, by colour…)."],

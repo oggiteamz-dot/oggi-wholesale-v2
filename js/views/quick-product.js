@@ -27,7 +27,7 @@ import { esc, money } from "../lib/utils.js";
 import { toast } from "../components/toast.js";
 import { openModal, closeModal } from "../lib/modal-stack.js";
 import { t, applyDir } from "../lib/i18n.js";
-import { listCatalogs } from "../data/catalogs.js";
+import { storefrontLists } from "../data/storefronts.js";
 import {
   SIZE_PRESETS, COMMON_COLOURS, normaliseCode, suggestCode,
   findProductByCode, quickCreate, countProducts, usedCategories, setSellingModel, readLabel,
@@ -148,9 +148,9 @@ function renderGuide(ctx, productCount) {
       </li>
       <li class="qp-step ${step1 ? "is-now" : ""}">
         <span class="qp-step-n">2</span>
-        <div><b>${esc(t("Your catalog"))}</b>
-          <p>${esc(t("New products go into your main catalog automatically. Make more catalogs for seasons or offers."))}</p>
-          <a class="btn btn-secondary btn-sm" href="#/wholesaler/catalogs">${esc(t("Open catalogs"))}</a></div>
+        <div><b>${esc(t("Your website"))}</b>
+          <p>${esc(t("New products show on your website by themselves. Make more storefronts for a brand, a season or an offer."))}</p>
+          <a class="btn btn-secondary btn-sm" href="#/wholesaler/storefronts">${esc(t("Open storefronts"))}</a></div>
       </li>
       <li class="qp-step ${step1 && !g.sold ? "is-now" : ""}">
         <span class="qp-step-n">3</span>
@@ -487,15 +487,15 @@ export async function mountGroupPricingCard(outlet, { wid, reload } = {}) {
 
   const [categories, catalogs] = await Promise.all([
     usedCategories(wid).catch(() => []),
-    listCatalogs(wid).then((r) => (Array.isArray(r) ? r : (r?.rows || r?.data || []))).catch(() => []),
+    storefrontLists(wid).catch(() => []),   // 174: a group is a category or a storefront
   ]);
 
   card.innerHTML = `
     <strong class="qp-group-title">${esc(t("Change prices for one group"))}</strong>
-    <p class="qp-group-sub">${esc(t("One category or one catalog, by a percentage. See it first, then apply. It can be undone from the list below."))}</p>
+    <p class="qp-group-sub">${esc(t("One category or one storefront, by a percentage. See it first, then apply. It can be undone from the list below."))}</p>
     <div class="qp-seg" role="radiogroup">
       <button type="button" class="qp-chip is-on" data-kind="category" role="radio" aria-checked="true">${esc(t("Category"))}</button>
-      <button type="button" class="qp-chip" data-kind="catalog" role="radio" aria-checked="false">${esc(t("Catalog"))}</button>
+      <button type="button" class="qp-chip" data-kind="catalog" role="radio" aria-checked="false">${esc(t("Storefront"))}</button>
     </div>
     <select class="input qp-group-pick" aria-label="${esc(t("Which group"))}"></select>
     <div class="qp-row">
@@ -514,7 +514,7 @@ export async function mountGroupPricingCard(outlet, { wid, reload } = {}) {
       : catalogs.map((c) => [c.id, c.name]);
     pick.innerHTML = items.length
       ? items.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("")
-      : `<option value="">${esc(kind === "category" ? t("No categories yet") : t("No catalogs yet"))}</option>`;
+      : `<option value="">${esc(kind === "category" ? t("No categories yet") : t("No storefronts yet"))}</option>`;
     out.innerHTML = "";
   };
   card.querySelectorAll("[data-kind]").forEach((b) => b.addEventListener("click", () => {

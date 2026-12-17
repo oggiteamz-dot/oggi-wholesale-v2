@@ -122,7 +122,7 @@ function card(w, onRequest) {
     const a = document.createElement("a");
     a.className = "btn btn-primary dir-open";
     a.href = "#/buyer";
-    a.textContent = "Open catalogue";
+    a.textContent = "Open the shop";
     foot.appendChild(a);
   } else if (w.access === "pending") {
     // PB-01, THE RETURN VISIT. The confirmation below (in onRequest) is seen

@@ -20,9 +20,11 @@
 //         photos and NO prices (the database function has no price column).
 //         "Sign up to order" goes to the store's own sign-up link (Chat 2).
 //
-//   #/wholesaler/storefronts   THE WHOLESALER'S LIST + editor. Not a nav entry:
-//       the wholesaler navigation is at Hadi's nine-entry cap (two gates assert
-//       it). Reached from a Dashboard card and from the top of Catalogs.
+//   #/wholesaler/storefronts   THE WHOLESALER'S LIST + editor. In the menu since
+//       18 Dec 2026 (Desk #937), in the place Catalogs had: "I want to scrap the
+//       concept of a catalogue completely. It's a storefront. It's a website."
+//       Each one shows everything or the products picked for it, and each one,
+//       the main one too, is switched on or off whenever the wholesaler wants.
 //
 // Arabic + English through js/lib/i18n.js (Chat 2's foundation).
 // =============================================================================
@@ -36,9 +38,10 @@ import { renderStorefrontHero, renderCategoryChips, renderOtherShops } from "../
 import {
   storefrontFacts, storefrontSiblings, storefrontPreview, storefrontUrl,
   myStorefronts, saveStorefront, setStorefrontHero, setMainStorefront,
-  categoriesOf, inCategory,
+  categoriesOf, inCategory, storefrontPicks, setStorefrontProducts, setStorefrontActive,
 } from "../data/storefronts.js";
-import { listCatalogs } from "../data/catalogs.js";
+import { listProductsForAdmin } from "../data/products-admin.js";
+import { createProductPicks, ensurePicksCss } from "../components/product-picks.js";
 import { listBrands } from "../data/brands.js";
 import { uploadCatalogBillboard } from "../data/uploads.js";
 import { enterStore, marketplaceSession } from "../data/marketplace.js";
@@ -203,33 +206,65 @@ export async function storefrontView(outlet, params) {
 
 // ================================================== #/wholesaler/storefronts
 
+/** "Open my website" — the main storefront, or the first one that is on. "" when every one is off. */
+function websiteHref(list) {
+  const home = list.find((s) => s.isMain && s.active) || list.find((s) => s.active);
+  return home ? `#/shop/${encodeURIComponent(home.slug)}` : "";
+}
+
 /** The card on the wholesaler's Dashboard (the way in; see the header). */
 export async function storefrontsDashboardCard() {
   const list = await myStorefronts().catch(() => []);
-  const main = list.find((s) => s.isMain);
+  const site = websiteHref(list);
   const card = document.createElement("div");
   card.className = "card sf-dash-card";
   card.setAttribute("data-testid", "storefronts-card");
   card.innerHTML = `
     <div class="sf-dash-text">
-      <strong>🏬 ${esc(t("Your storefronts"))}</strong>
-      <p class="muted">${esc(list.length > 1
-        ? t("{n} storefronts — one link each. Tap to change the picture, the catalogues or the link.", { n: list.length })
-        : t("One shop per brand, or women and men apart — each with its own link and its own picture or video."))}</p>
+      <strong>🏬 ${esc(t("Your website"))}</strong>
+      <p class="muted">${esc(!site
+        ? t("Every storefront is off, so nobody can open your shop. Switch one on.")
+        : list.length > 1
+          ? t("{n} storefronts, {m} switched on. Each has its own link, picture and products.", { n: list.length, m: list.filter((s) => s.active).length })
+          : t("One shop per brand, or women and men apart — each with its own link and its own picture or video."))}</p>
     </div>
     <div class="sf-dash-btns">
-      <a class="btn btn-primary" href="#/wholesaler/storefronts">${esc(t("Storefronts"))}</a>
-      ${main ? `<a class="btn" href="#/shop/${encodeURIComponent(main.slug)}" target="_blank" rel="noopener">${esc(t("Open"))}</a>` : ""}
+      ${site ? `<a class="btn btn-primary" href="${site}" target="_blank" rel="noopener" data-testid="open-website">${esc(t("Open my website"))}</a>` : ""}
+      <a class="btn${site ? "" : " btn-primary"}" href="#/wholesaler/storefronts">${esc(t("Storefronts"))}</a>
     </div>`;
   return card;
 }
 
-/** The small link at the top of Catalogs. */
-export function storefrontsCatalogsLink() {
+/** One line for the Products screen: straight to the real website. Fills itself in; nothing when every storefront is off. */
+export function openWebsiteLink() {
   const p = document.createElement("p");
   p.className = "wv-link sf-cat-link";
-  p.innerHTML = `<a href="#/wholesaler/storefronts">🏬 ${esc(t("Storefronts"))} →</a> <span>${esc(t("Choose which catalogues each storefront shows."))}</span>`;
+  myStorefronts().then((list) => {
+    const site = websiteHref(list);
+    if (site) p.innerHTML = `<a href="${site}" target="_blank" rel="noopener">🏬 ${esc(t("Open my website"))} ↗</a> <span>${esc(t("See it the way your buyers do."))}</span>`;
+  }).catch(() => { /* a link that fails is a link that is absent */ });
   return p;
+}
+
+/** The on/off switch, the same on the list and inside the editor. Saves the moment it moves. */
+function onOffSwitch(sf, after) {
+  const lab = document.createElement("label");
+  lab.className = "sf-onoff";
+  lab.innerHTML = `<input type="checkbox" role="switch" data-testid="storefront-onoff"${sf.active ? " checked" : ""}><i aria-hidden="true"></i><span></span>`;
+  const box = lab.querySelector("input"), word = lab.querySelector("span");
+  const paint = () => { word.textContent = box.checked ? t("On") : t("Off"); box.setAttribute("aria-label", `${sf.name} — ${word.textContent}`); };
+  paint();
+  box.addEventListener("change", async () => {
+    box.disabled = true; paint();
+    const r = await setStorefrontActive(sf.id, box.checked);
+    box.disabled = false;
+    if (!r.ok) box.checked = !box.checked;
+    sf.active = box.checked;
+    paint();
+    toast(t(r.msg), { type: r.ok ? "success" : "error" });
+    if (r.ok) after?.(sf);
+  });
+  return lab;
 }
 
 async function copyLink(url, name) {
@@ -250,8 +285,9 @@ async function copyLink(url, name) {
 
 async function storefrontsListView(outlet) {
   applyDir(outlet);
+  ensurePicksCss();
   outlet.appendChild(pageHeader(t("Storefronts"),
-    t("Several shops for one store — one per brand, or women and men apart. Each has its own link, picture or video, and catalogues.")));
+    t("Your websites. Make as many as you want, choose what each one shows, and switch each one on or off whenever you want.")));
   planGate(outlet, "website").catch(() => {});   // 150 (Chat 10): a plan without the website says so — the storefronts stay editable, the public cannot see them
 
   const listHost = document.createElement("div");
@@ -261,6 +297,22 @@ async function storefrontsListView(outlet) {
 
   const list = await myStorefronts();
   listHost.innerHTML = "";
+
+  const top = document.createElement("div");
+  top.className = "sf-top-btns";
+  const closed = document.createElement("p");
+  closed.className = "sf-closed-note";
+  closed.setAttribute("role", "status");
+  closed.textContent = t("Every storefront is off, so nobody can open your shop. Switch one on.");
+  const paintTop = () => {
+    const site = websiteHref(list);
+    top.innerHTML = `${site ? `<a class="btn btn-primary" href="${site}" target="_blank" rel="noopener" data-testid="open-website">${esc(t("Open my website"))}</a>` : ""}
+      <a class="btn" href="#/wholesaler/offers">🏷️ ${esc(t("Offers"))}</a>`;
+    closed.hidden = !!site || !list.length;
+  };
+  paintTop();
+  outlet.insertBefore(top, listHost);
+  outlet.insertBefore(closed, listHost);
 
   const add = document.createElement("a");
   add.className = "sf-new";
@@ -286,11 +338,10 @@ async function storefrontsListView(outlet) {
         <div class="sf-admin-title">
           <strong><bdi>${esc(s.name)}</bdi></strong>
           ${s.isMain ? `<span class="sf-badge is-main">${esc(t("Main"))}</span>` : ""}
-          ${s.active ? "" : `<span class="sf-badge">${esc(t("Hidden"))}</span>`}
           ${s.brandName ? `<span class="sf-badge is-soft"><bdi>${esc(s.brandName)}</bdi></span>` : ""}
         </div>
         <p class="sf-admin-meta">${esc(s.catalogIds.length
-          ? t("{n} products · {c} catalogues", { n: s.productCount, c: s.catalogIds.length })
+          ? s.productCount === 1 ? t("1 product you picked") : t("{n} products you picked", { n: s.productCount })
           : t("{n} products · your whole store", { n: s.productCount }))}</p>
         <p class="sf-admin-link" dir="ltr"><bdi>${esc(url.replace(/^https?:\/\//, ""))}</bdi></p>
         <div class="sf-admin-actions">
@@ -299,6 +350,11 @@ async function storefrontsListView(outlet) {
           <a class="btn btn-sm btn-primary" href="#/wholesaler/storefronts/${esc(s.id)}">${esc(t("Edit"))}</a>
         </div>
       </div>`;
+    const actions = c.querySelector(".sf-admin-actions");
+    const openBtn = actions.querySelector('a[target="_blank"]');
+    const paintCard = () => { c.classList.toggle("is-hidden", !s.active); openBtn.hidden = !s.active; };
+    paintCard();
+    actions.before(onOffSwitch(s, () => { paintCard(); paintTop(); }));
     c.querySelector('[data-a="copy"]').addEventListener("click", () => copyLink(url, s.name));
     listHost.appendChild(c);
   }
@@ -310,16 +366,17 @@ async function storefrontEditView(outlet, params) {
   const wid = session?.wid;
   const isNew = !params?.id || params.id === "new";
 
-  const [all, catRes, brands] = await Promise.all([
-    myStorefronts(), listCatalogs(wid), listBrands(wid),
+  ensurePicksCss();
+  const [all, brands, everything, picks] = await Promise.all([
+    myStorefronts(), listBrands(wid), listProductsForAdmin(wid),
+    isNew ? { whole: true, products: [], pinned: [] } : storefrontPicks(params.id),
   ]);
   const sf = isNew ? null : all.find((s) => s.id === params.id);
   if (!isNew && !sf) {
     outlet.appendChild(emptyState({ icon: "🏬", title: t("Storefront not found"), body: t("It may have been changed on another phone. Go back to the list.") }));
     return;
   }
-  const catalogs = (catRes?.rows || []);
-  const picked = new Set(sf?.catalogIds || []);
+  const products = everything.filter((p) => !p.archived);
 
   outlet.appendChild(pageHeader(isNew ? t("New storefront") : sf.name,
     isNew ? t("Name it, pick what it shows, save — then add a picture or video.") : t("Change what this storefront shows and how it looks."),
@@ -342,16 +399,13 @@ async function storefrontEditView(outlet, params) {
 
     <section class="sf-sec">
       <h2 class="sf-h3">${esc(t("What it shows"))}</h2>
-      <p class="sf-help">${esc(t("Tick the catalogues for this storefront. Tick none to show your whole store."))}</p>
-      <div class="sf-cat-picks" data-testid="storefront-catalog-picks">${catalogs.map((c) => `
-        <label class="sf-pick">
-          <input type="checkbox" name="cat" value="${esc(c.id)}"${picked.has(c.id) ? " checked" : ""}>
-          <span class="sf-pick-box">
-            <strong><bdi>${esc(c.name)}</bdi></strong>
-            <small>${[c.isDefault ? t("Main catalogue") : "", c.kind === "offer" ? t("Offer") : "", c.active ? "" : t("Hidden")].filter(Boolean).map(esc).join(" · ")}</small>
-          </span>
-        </label>`).join("") || `<p class="sf-help">${esc(t("No catalogues yet."))}</p>`}
+      <div class="sf-cat-picks" role="radiogroup" aria-label="${esc(t("What it shows"))}">
+        <label class="sf-pick"><input type="radio" name="what" value="all"${picks.whole ? " checked" : ""}>
+          <span class="sf-pick-box"><strong>${esc(t("Everything in my store"))}</strong><small>${esc(t("New products appear here by themselves."))}</small></span></label>
+        <label class="sf-pick"><input type="radio" name="what" value="some"${picks.whole ? "" : " checked"}>
+          <span class="sf-pick-box"><strong>${esc(t("Only what I pick"))}</strong><small>${esc(t("Tap the products you want on this website."))}</small></span></label>
       </div>
+      <div class="sf-picks-host"></div>
     </section>
 
     <section class="sf-sec">
@@ -370,11 +424,6 @@ async function storefrontEditView(outlet, params) {
       <label class="sf-field"><span>${esc(t("Your own web address"))} <small>${esc(t("Optional"))}</small></span>
         <input class="input" name="domain" dir="ltr" value="${esc(sf?.customDomain || "")}" placeholder="shop.mybrand.com">
         <small class="sf-help">${esc(t("When this address is connected, it opens this storefront. OGGI connects it for you."))}</small></label>
-      ${sf && !sf.isMain ? `
-      <label class="sf-switch">
-        <input type="checkbox" name="active"${sf.active ? " checked" : ""}>
-        <span><strong>${esc(t("Shown"))}</strong><small>${esc(t("Hidden storefronts keep everything; their link stops working until you show them again."))}</small></span>
-      </label>` : ""}
     </details>
 
     <div class="sf-save-bar">
@@ -382,8 +431,31 @@ async function storefrontEditView(outlet, params) {
     </div>`;
   outlet.appendChild(form);
 
+  // ---- which products (174). Built once, when first needed, so a store that shows everything never draws the grid.
+  const picksHost = form.querySelector(".sf-picks-host");
+  let picker = null;
+  const wantsPicks = () => form.querySelector('[name="what"]:checked').value === "some";
+  const paintPicks = () => {
+    if (wantsPicks() && !picker) {
+      picker = createProductPicks({ products, picked: picks.whole ? [] : picks.products, pinned: picks.pinned, canPin: true });
+      picksHost.appendChild(picker.el);
+      const star = document.createElement("p");
+      star.className = "sf-help";
+      star.textContent = t("Tap the star to show a product first.");
+      picksHost.appendChild(star);
+    }
+    picksHost.hidden = !wantsPicks();
+  };
+  form.querySelectorAll('[name="what"]').forEach((r) => r.addEventListener("change", paintPicks));
+  paintPicks();
+
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (wantsPicks() && !picker.ids().length) {
+      toast(t('Pick at least one product, or choose "Everything in my store".'), { type: "error" });
+      picksHost.scrollIntoView?.({ block: "center", behavior: "smooth" });
+      return;
+    }
     const btn = form.querySelector(".sf-save");
     btn.disabled = true;
     btn.textContent = t("Saving…");
@@ -394,14 +466,16 @@ async function storefrontEditView(outlet, params) {
       slug: String(fd.get("slug") || "").trim() || null,
       tagline: String(fd.get("tagline") || ""),
       brandId: fd.get("brand") ? String(fd.get("brand")) : null,
-      catalogIds: fd.getAll("cat").map(String),
+      catalogIds: null,   // 174: its products are saved just below, as its own list
       showBeforeApproval: !!fd.get("sba"),
       customDomain: String(fd.get("domain") || ""),
-      active: sf && !sf.isMain ? !!fd.get("active") : null,
+      active: null,       // the On/Off switch saves itself
     });
+    const w = r.ok ? await setStorefrontProducts(r.id, { whole: !wantsPicks(), products: picker?.ids() || [], pinned: wantsPicks() ? picker.pinned() : picks.pinned }) : null;
     btn.disabled = false;
     btn.textContent = isNew ? t("Create storefront") : t("Save");
     if (!r.ok) { toast(t(r.msg || "Could not save."), { type: "error" }); return; }
+    if (!w.ok) { toast(t(w.msg), { type: "error" }); return; }
     toast(t("Saved."), { type: "success" });
     if (isNew) { window.location.hash = `#/wholesaler/storefronts/${r.id}`; return; }
     outlet.innerHTML = "";
@@ -409,6 +483,7 @@ async function storefrontEditView(outlet, params) {
   });
 
   if (!sf) return;
+  form.before(onOffSwitch(sf, () => { outlet.innerHTML = ""; storefrontEditView(outlet, params); }));
 
   // ---- the hero: its own section, its own save, so an upload never holds the form
   const hero = document.createElement("section");

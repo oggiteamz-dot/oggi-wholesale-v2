@@ -124,13 +124,15 @@ ok(/pc-offer-badge/.test(card) && /ends \$\{formatOfferDay/.test(card), "the pro
 ok(/pc-applied/.test(card), "the card's quantity box says which discount applied");
 ok((buyer.match(/cart-applied/g) || []).length >= 2, "every cart line (loose and pack) says which discount applied");
 ok((buyer.match(/offersByProduct/g) || []).length >= 6, "the grid, the order bar, the cart and the share link all pass offers to the price");
-ok(/function offerPanel\(/.test(whs) && /Combine with customer discounts/.test(whs), "the catalog screen has the offer panel and the combine switch");
-ok(/id="offer-start"/.test(whs) && /id="offer-end"/.test(whs), "with a first day and a last day");
-ok(/\+ New offer/.test(whs), "and a + New offer button");
-ok(/setProductOfferPct\(/.test(whs) && /This item's % off/.test(whs), "each item in an offer can carry its own %");
-ok(/no longer changes any price/.test(whs), "the old catalog discount box says honestly that it prices nothing (since 122)");
-ok((whs.match(/markCatalogs\(/g) || []).length >= 3 && (whs.match(/notOnDisplayFilter\(/g) || []).length >= 3,
-  "Products and Stock both show catalog chips, the red mark and the Not on display filter");
+// 18 Dec 2026, Desk #937: offers have a screen of their own (js/views/offers.js); check_storefront_screens.mjs drives it.
+const ofr = readFileSync("js/views/offers.js", "utf8");
+ok(/Combine with customer discounts/.test(ofr) && /updateCatalogOffer\(/.test(ofr), "the offers screen has the % and the combine switch");
+ok(/id="offer-start"/.test(ofr) && /id="offer-end"/.test(ofr), "with a first day and a last day");
+ok(/New offer/.test(ofr), "and a New offer button");
+ok(/setProductOfferPct\(/.test(ofr) && /This item's own %/.test(ofr), "each item in an offer can carry its own %");
+ok(!/cat-discount/.test(whs + ofr), "the old discount box that priced nothing (since 122) is gone");
+ok((whs.match(/markDisplay\(/g) || []).length >= 3 && (whs.match(/notOnDisplayFilter\(/g) || []).length >= 3,
+  "Products and Stock both show the storefront chips, the red mark and the Not on display filter");
 ok(/Not on display/.test(whs), "the red mark says Not on display");
 
 console.log(pass.map((m) => "  ✓ " + m).join("\n"));

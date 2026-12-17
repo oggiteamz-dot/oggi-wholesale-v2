@@ -3,7 +3,9 @@ import { emptyState } from "../components/empty-state.js";
 import { toast } from "../components/toast.js";
 import { devAuth } from "../lib/dev-auth.js";
 import { photosDashboardCard } from "./photo-requests.js";
-import { storefrontsDashboardCard, storefrontsCatalogsLink } from "./storefronts.js";   // Chat 6 (Desk #778)
+import { storefrontsDashboardCard, openWebsiteLink } from "./storefronts.js";   // Chat 6 (Desk #778)
+import { registerOfferRoutes } from "./offers.js";   // Desk #937
+import { myStorefronts, storefrontsOf, productStorefronts, setProductStorefronts } from "../data/storefronts.js";   // 174 (Desk #937)
 import { whatsappDashboardCard, waProductsLink, orderWhatsappCard } from "./whatsapp.js";   // Chat 9 (Desk #778)
 // (import from "../data/catalog.js" removed — every symbol it brought in was only used by renderRatioSection, deleted in CR-0001)
 import { getWholesalerOrders, getWholesalerOrder, advanceOrderStatus, nextStatus, setFulfilNote } from "../data/wholesaler-orders.js";
@@ -12,7 +14,7 @@ import { getWholesalerOrders, getWholesalerOrder, advanceOrderStatus, nextStatus
 import { DESKS, AUTO_LABEL, deskStatesForOrder, sendOrderToDesk,
          getDeskRouting, setDeskRouting, recentRoutingFailures } from "../data/desk-admin.js";
 import { listStaffAccounts, createStaffAccount, setStaffActive } from "../data/staff-auth.js";
-import { listProductsForAdmin, toggleArchived, bulkUpdatePrice, duplicateAsTemplate, setCatalogOnly, setProductPublic, getStockStates } from "../data/products-admin.js";
+import { listProductsForAdmin, toggleArchived, bulkUpdatePrice, duplicateAsTemplate, setCatalogOnly, setProductPublic } from "../data/products-admin.js";
 import { getStockTable, getStockByProduct, getSalesByProduct, receiveStock, receiveProductDelivery, getLocations } from "../data/inventory-admin.js";
 // CNT-00. The whole-product receive screen. receive-dialog.js stays exactly
 // where it is and keeps doing what it is good at -- ONE variant, one number,
@@ -70,14 +72,7 @@ import { listKits, createKit, archiveKit, assembleKit } from "../data/kits.js";
 import { getClientsByRecency, deactivateClient, coverageSnapshot } from "../data/clients.js";
 import { banClient, unbanClient, BAN_REASONS, banReasonLabel, getLiveBansByClient } from "../data/client-bans.js";
 import { renderClientForm } from "../components/client-form.js";
-import { updateCatalogSettings, addProductsToCatalog, DISCOUNT_MODES,
-         catalogLink, setCatalogPublic, rotateCatalogLink,
-         setBillboard, setHighlightLabel, setProductHighlighted,
-         listCatalogs, getCatalogProducts, createCatalog, getDefaultCatalog,
-         addProductToCatalog, removeProductFromCatalog } from "../data/catalogs.js";
-// Chat 5 (145): offers, and which catalogs a product is in.
-import { updateCatalogOffer, setProductOfferPct, offerStatus, beirutToday,
-         catalogMembership, isOnDisplay } from "../data/catalogs.js";
+import { listCatalogs, catalogMembership } from "../data/catalogs.js";
 import { createProduct, getProductForEdit, getProductDetail, updateProduct, galleryUrls } from "../data/products-admin.js";
 import { sellingModelBadge } from "../lib/selling-model.js";
 import { openModal, closeModal } from "../lib/modal-stack.js";
@@ -92,9 +87,6 @@ import { router } from "../lib/router.js";
 import { renderProductForm } from "../components/product-form.js";
 import { renderProductTile, productGrid } from "../components/admin-product-tile.js";
 import { renderProductDetail } from "../components/product-detail.js";
-import { renderProductPicker } from "../components/product-picker.js";
-import { renderBillboard } from "../components/billboard.js";
-import { uploadCatalogBillboard } from "../data/uploads.js";
 import { renderCardFactsPicker } from "../components/card-facts-picker.js";
 // Batch 6: Inventory holds three panes now -- Stock, Products, Pricing rules.
 import { renderSubTabs } from "../components/sub-tabs.js";
@@ -281,7 +273,7 @@ async function paintCommercial(host, wid, range, session) {
       title: `No orders in ${range.label.toLowerCase()}`,
       body: summary.clientsTotal
         ? `You have ${summary.clientsTotal} client${summary.clientsTotal === 1 ? "" : "s"} set up. Nothing was ordered in this period — try a wider time frame.`
-        : "Once buyers start ordering from your catalogue, revenue and top products appear here.",
+        : "Once buyers start ordering from your website, revenue and top products appear here.",
     }));
     return;
   }
@@ -401,7 +393,7 @@ async function ordersView(outlet) {
 
   const orders = await getWholesalerOrders(wid);
   if (!orders.length) {
-    outlet.appendChild(emptyState({ icon: "📥", title: "No orders yet", body: "Orders placed against this wholesaler's catalog will show up here." }));
+    outlet.appendChild(emptyState({ icon: "📥", title: "No orders yet", body: "Orders from your buyers will show up here." }));
     return;
   }
 
@@ -1077,7 +1069,7 @@ function openProductPanel(panelHost, title, product, painter) {
  * batch already fixed once.
  */
 function mountNewProductBar(outlet, { wid, locations = [], suppliers = [], location = null,
-                                      catalogName = "your main catalog", reload = () => {} }) {
+                                      reload = () => {} }) {
   const bar = document.createElement("div");
   bar.className = "pf-actions";
   bar.style.marginTop = "0";
@@ -1095,7 +1087,7 @@ function mountNewProductBar(outlet, { wid, locations = [], suppliers = [], locat
     if (formHost.firstChild) { formHost.innerHTML = ""; newBtn.textContent = "+ New product"; return; }
     newBtn.textContent = "Close the form";
     const form = renderProductForm({
-      catalogName,
+      loadStorefronts: () => productStorefronts(),   // 174: "Show in"
       locations,
       hasLocation: !!location,
       locationName: location?.name || "",
@@ -1109,6 +1101,7 @@ function mountNewProductBar(outlet, { wid, locations = [], suppliers = [], locat
       onSubmit: async (draft) => {
         const res = await createProduct(wid, { ...draft, locationId: draft.locationId || location?.id || null });
         if (res.ok) {
+          await saveShowIn(res.productId, draft);
           toast(res.message, { type: res.variantsFailed?.length ? "warning" : "success" });
           // Batch 8D. Repainting here destroys the form -- and with it the
           // "Set ratios" button that has just appeared on it. For a model that
@@ -1144,9 +1137,7 @@ async function productsPane(outlet) {
   // only create button was on the STOCK pane. Same bar, same form, same
   // createProduct() -- mounted BEFORE the empty-state return below, because
   // the state with no products is precisely when you most need to make one.
-  const [prodSuppliers, prodDefaultCatalog] = await Promise.all([
-    listSuppliers(wid), getDefaultCatalog(wid),
-  ]);
+  const prodSuppliers = await listSuppliers(wid);
   // Chat 4: type a code to open it, ⚡ Quick add, 📷 read a label, and the
   // first-time guide — above the long "+ New product" builder, which stays.
   mountQuickBar(outlet, {
@@ -1156,20 +1147,20 @@ async function productsPane(outlet) {
     openSellingSetup: (pid, model) => openSellingSetup(pid, model),
     reload: () => { outlet.innerHTML = ""; productsPane(outlet); },
   });
+  outlet.appendChild(openWebsiteLink());   // Desk #937: one button to the real website
   outlet.appendChild(waProductsLink());   // Chat 9 (Desk #778): pick products, send their photos on WhatsApp
   mountNewProductBar(outlet, {
     wid,
     locations: prodLocations,
     suppliers: prodSuppliers,
     location: prodLocations[0] || null,
-    catalogName: prodDefaultCatalog?.name || "your main catalog",
     reload: () => { outlet.innerHTML = ""; productsPane(outlet); },
   });
 
   if (!products.length) {
     outlet.appendChild(emptyState({
       icon: "📦", title: "No products yet",
-      body: "Add one with the button above, or import a catalog. Anything migrated from your existing catalog appears here too.",
+      body: "Add one with the button above, or import your products. Anything brought over from your old list appears here too.",
     }));
     return;
   }
@@ -1191,7 +1182,7 @@ async function productsPane(outlet) {
   // copy-pasted into two places is a bug waiting for one copy to be fixed.
   const openPanel = (title, product, painter) => openProductPanel(panelHost, title, product, painter);
 
-  const prodMembership = await catalogMembership(wid);
+  const prodDisplay = await displayInfo(wid);
   products.forEach((p) => {
     const badges = [];
     if (p.archived) badges.push({ text: "Archived", kind: "badge-neutral" });
@@ -1234,7 +1225,7 @@ async function productsPane(outlet) {
         // store is filtered out at read time regardless of this flag.
         { label: p.is_public ? "Take off the marketplace" : "Put on the marketplace",
           title: p.is_public
-            ? "Stop showing this product to buyers browsing the OGGI marketplace. It stays in your catalogs and your approved customers still see it."
+            ? "Stop showing this product to buyers browsing the OGGI marketplace. It stays on your storefronts and your approved customers still see it."
             : "Show this product to every buyer browsing the OGGI marketplace. Your prices and your customers are unaffected — and it still needs your store to be active and the product not archived to actually appear.",
           onClick: async () => {
             const goingPublic = !p.is_public;
@@ -1246,6 +1237,14 @@ async function productsPane(outlet) {
               { type: "success" });
             reload();
           } },
+        // 173: counting starts by itself with the first delivery. This is the way back, for a line that is made to
+        // order and should sell with no number.
+        ...(p.catalog_only ? [] : [{ label: "Stop counting stock", title: "Sell it with no quantity. Buyers can always order it, and it never shows as out of stock.", onClick: async () => {
+            const { error } = await setCatalogOnly(p.id, true);
+            if (error) { toast("Could not change this", { type: "danger" }); return; }
+            toast(`${p.name} sells without a quantity now. Receive stock to count it again.`, { type: "success" });
+            reload();
+          } }]),
         { label: "Duplicate as template", title: "Creates an archived, zero-stock copy you can edit and publish", onClick: async () => {
             const result = await duplicateAsTemplate(p.id);
             toast(result.ok ? "Template created (archived, zero stock — edit and publish when ready)" : "Duplicate failed",
@@ -1257,8 +1256,8 @@ async function productsPane(outlet) {
     }));
   });
 
-  // Chat 5: which catalogs each product is in; red when it is in none.
-  [...grid.children].forEach((tile, i) => { if (products[i]) markCatalogs(tile, prodMembership.get(products[i].id)); });
+  // Chat 5 / 174: where each product is shown; red when it is nowhere.
+  [...grid.children].forEach((tile, i) => { if (products[i]) markDisplay(tile, prodDisplay(products[i].id)); });
   outlet.appendChild(notOnDisplayFilter(grid));
   outlet.appendChild(grid);
   outlet.appendChild(panelHost);
@@ -1612,7 +1611,6 @@ async function stockPane(outlet) {
   // the product is filed in the wholesaler's default one. Hadi asked for both:
   // "you can either create a product inside the inventory, or you can create a
   // product inside the actual catalogs".
-  const defaultCatalog = await getDefaultCatalog(wid);
   doneSkeleton();
 
   // Chat 4: the same quick bar on Stock, where a delivery is counted in.
@@ -1626,14 +1624,13 @@ async function stockPane(outlet) {
 
   mountNewProductBar(outlet, {
     wid, locations, suppliers, location,
-    catalogName: defaultCatalog?.name || "your main catalog",
     reload: () => { outlet.innerHTML = ""; stockPane(outlet); },
   });
 
   if (!stock.length) {
     outlet.appendChild(emptyState({
       icon: "📊", title: "Nothing in stock yet",
-      body: "Add a product with the button above, or import a catalog. Every variant you create shows up here — including ones you have not received stock into yet.",
+      body: "Add a product with the button above, or import your products. Every variant you create shows up here — including ones you have not received stock into yet.",
     }));
     return;
   }
@@ -1643,7 +1640,7 @@ async function stockPane(outlet) {
   // filled seven near-identical text rows -- a ledger, when what a wholesaler
   // needs to find a garment is a catalogue.
   const [products, invStatusByVariant] = await Promise.all([getStockByProduct(wid), getVariantStatuses(wid)]);
-  const stockMembership = await catalogMembership(wid);
+  const stockDisplay = await displayInfo(wid);
   const grid = productGrid();
   const reload = () => { outlet.innerHTML = ""; stockPane(outlet); };
 
@@ -1701,7 +1698,7 @@ async function stockPane(outlet) {
       onOpen: () => openProductDetail(p),
     });
     // Chat 5: which catalogs it is in; red "Not on display" when none.
-    markCatalogs(tile, stockMembership.get(p.productId));
+    markDisplay(tile, stockDisplay(p.productId));
     grid.appendChild(tile);
   });
   outlet.appendChild(notOnDisplayFilter(grid));
@@ -2927,7 +2924,7 @@ async function intelligenceView(outlet, { embedded = false } = {}) {
 async function settingsView(outlet) {
   const session = devAuth.getSession();
   const wid = session.wid;
-  outlet.appendChild(pageHeader("Settings", "Catalog filters and buyer-facing trust messaging."));
+  outlet.appendChild(pageHeader("Settings", "Shop filters and the trust messages buyers see."));
 
   const settings = await getWholesalerSettings(wid);
 
@@ -2969,7 +2966,7 @@ async function settingsView(outlet) {
   returnInput.value = settings.return_policy || "";
   returnInput.placeholder = "e.g. Defects reported within 14 days replaced free of charge.";
 
-  card.appendChild(field("Low MOQ threshold", "Products at or under this minimum-order-quantity show under the buyer catalog's \"Low MOQ only\" filter.", moqInput));
+  card.appendChild(field("Low MOQ threshold", "Products at or under this minimum-order-quantity show under the shop's \"Low MOQ only\" filter.", moqInput));
   card.appendChild(field("Trust message", "Shown on the buyer's cart alongside the platform's generic trust badges. Optional — leave blank to show only the generic badges.", trustInput));
   card.appendChild(field("Payment terms", "Shown on the buyer's cart. Optional.", paymentInput));
   card.appendChild(field("Return policy", "Shown on the buyer's cart. Optional.", returnInput));
@@ -3777,83 +3774,72 @@ async function renderDeskAdmin(outlet, wid) {
 
 
 // =============================================================================
-// CATALOGS  (built 18 Aug 2026 — was a "scheduled later" stub)
+// WHERE IS IT SHOWN?   (Chat 5 of Desk #778, 145; storefronts since 174)
 // =============================================================================
-// Hadi: "there's an actual catalog, and inside of the actual catalog builder,
-// create new products. And when you create these new products, you
-// automatically have them be put into the inventory."
+// Hadi, Recording 162: the inventory must show where each product is, mark in
+// red the ones shown nowhere, and filter for "not on display". Catalogues were
+// the answer then; since 18 Dec 2026 (Desk #937) it is storefronts: "on
+// display" = on at least one storefront that is switched on. Two queries for
+// the whole screen, never one per tile.
 //
-// Before this, /wholesaler/catalogs rendered a literal placeholder and there
-// was no catalog table in the schema at all. Migration 045 added
-// v2_catalogs + v2_catalog_products and back-filled a "Main Catalog" per
-// wholesaler holding everything they already had, so this screen is never
-// empty on first open -- a blank "no catalogs" page for a wholesaler with 64
-// live variants would read as their products having gone missing.
-//
-// The "New product" button here and the one on Inventory call the SAME
-// createProduct() with the SAME form component. The only difference is which
-// catalog id goes along.
-// =============================================================================
+// The Catalogs screen that stood here is gone, by Hadi's word: "I want to scrap
+// the concept of a catalogue completely." What it did is in
+// js/views/storefronts.js (what is shown, what comes first, the picture on top,
+// the link) and js/views/offers.js (dated discounts). See REMOVALS-APPROVED.md.
+async function displayInfo(wid) {
+  const [memberships, storefronts] = await Promise.all([catalogMembership(wid), myStorefronts()]);
+  const on = storefrontsOf(storefronts, memberships);
+  return (productId) => ({
+    known: storefronts.length > 0,
+    stores: on(productId).filter((s) => s.active),
+    offers: (memberships.get(productId) || []).filter((c) => c.kind === "offer" && c.active),
+  });
+}
 
-/**
- * CATALOGS.
- *
- * Batch 8A, 23 Aug 2026 — which catalog you are looking at now lives in the
- * URL instead of in a variable.
- *
- * THE BUG THIS FIXES, precisely. Hadi: "I created a catalog and got sent back
- * to the dashboard." It never went to the dashboard. `activeId` was a local
- * variable seeded from the DEFAULT catalog, and creating one re-ran this whole
- * function -- so the new catalog was created, the screen redrew, and the
- * redraw re-seeded activeId back to Main Catalog. From the outside, being
- * silently returned to the first tab and being thrown out of the screen look
- * identical.
- *
- * The same variable was also wiped by a reload, by the back button, and by any
- * re-render from anywhere else. Patching the create path would have fixed one
- * of four symptoms and left the class alive. A route fixes all four by
- * construction, and gives away a share link to a single catalog for free.
- *
- * @param {object} [params]
- * @param {string} [params.id]   Catalog id from the route. Absent on the bare
- *                               /wholesaler/catalogs path, which still works
- *                               because it is what everyone has bookmarked.
- * @param {string} [params.pid]  Product id, when the packs drawer is itself
- *                               the route.
- */
-// =============================================================================
-// WHICH CATALOGS IS IT IN?  (Chat 5 of Desk #778, migration 145)
-// =============================================================================
-// Hadi, Recording 162: the inventory must show which catalogs each product is
-// in, mark in red the ones shown nowhere, and filter for "not on display".
-// "On display" = in at least one catalog that is switched on. One query for
-// the whole screen (catalogMembership), never one per tile.
-function catalogChipsFor(memberships) {
+function displayChips({ stores, offers }) {
   const row = document.createElement("div");
   row.className = "inv-cat-chips";
-  const live = (memberships || []).filter((c) => c.active);
-  if (!live.length) {
-    row.innerHTML = `<span class="inv-not-shown" title="Buyers cannot see this product: it is in no catalog that is switched on. Open Catalogs and add it to one.">Not on display</span>`;
-    return row;
-  }
-  row.innerHTML = live.slice(0, 4).map((c) =>
-    `<span class="inv-cat-chip${c.kind === "offer" ? " is-offer" : ""}">${c.kind === "offer" ? "🏷️ " : ""}${esc(c.name)}</span>`).join("")
-    + (live.length > 4 ? `<span class="inv-cat-chip">+${live.length - 4}</span>` : "");
+  row.innerHTML = (stores.length
+    ? stores.slice(0, 4).map((c) => `<span class="inv-cat-chip">${esc(c.name)}</span>`).join("")
+      + (stores.length > 4 ? `<span class="inv-cat-chip">+${stores.length - 4}</span>` : "")
+    : `<span class="inv-not-shown" title="Buyers cannot see this product: it is on no storefront that is switched on. Open Edit and tick one under Show in.">Not on display</span>`)
+    + offers.map((c) => `<span class="inv-cat-chip is-offer">🏷️ ${esc(c.name)}</span>`).join("");
   return row;
 }
 
 /** Adds the chips to a tile and marks it red when it is shown nowhere.
  *  Returns whether the product is on display, for the filter. */
-function markCatalogs(tile, memberships) {
-  const shown = isOnDisplay(memberships);
+function markDisplay(tile, info) {
+  if (!info.known) return true;      // the storefronts could not be read: say nothing rather than something wrong
+  const shown = info.stores.length > 0;
   const body = tile.querySelector(".pcard-body") || tile;
-  const chips = catalogChipsFor(memberships);
+  const chips = displayChips(info);
   const actions = body.querySelector(".pcard-actions");
   if (actions && actions.parentNode === body) body.insertBefore(chips, actions);
   else body.appendChild(chips);
   tile.dataset.onDisplay = shown ? "1" : "0";
   if (!shown) tile.classList.add("inv-tile-not-shown");
   return shown;
+}
+
+/** "Show in", from the product form. null = the person did not touch it. */
+async function saveShowIn(productId, draft) {
+  if (!productId || !draft.showIn) return;
+  const r = await setProductStorefronts(productId, draft.showIn);
+  if (!r.ok) toast("The product is saved, but where it shows could not be changed. Open it and try again.", { type: "warning" });
+}
+
+/** An old catalogue address still lands somewhere real: the storefront or the offer that list became. */
+async function oldCatalogAddress(params = {}) {
+  let to = "/wholesaler/storefronts";
+  if (params.pid) to = "/wholesaler/inventory/products";
+  else if (params.id) {
+    const [{ rows }, sfs] = await Promise.all([listCatalogs(devAuth.getSession()?.wid), myStorefronts()]);
+    const sf = sfs.find((x) => x.catalogIds.includes(params.id));
+    if (sf) to = `/wholesaler/storefronts/${sf.id}`;
+    else if (rows.some((c) => c.id === params.id && c.kind === "offer")) to = `/wholesaler/offers/${params.id}`;
+  }
+  window.location.replace(`#${to}`);
 }
 
 /** "Not on display (N)" — one tap hides everything that buyers CAN see. */
@@ -3868,7 +3854,7 @@ function notOnDisplayFilter(grid) {
   btn.style.minHeight = "44px";
   btn.setAttribute("aria-pressed", "false");
   btn.textContent = `Not on display (${hidden})`;
-  btn.title = "Show only products buyers cannot see — in no catalog that is switched on";
+  btn.title = "Show only products buyers cannot see — on no storefront that is switched on";
   btn.addEventListener("click", () => {
     const on = btn.getAttribute("aria-pressed") !== "true";
     btn.setAttribute("aria-pressed", String(on));
@@ -3879,902 +3865,6 @@ function notOnDisplayFilter(grid) {
   bar.appendChild(btn);
   return bar;
 }
-
-async function catalogsView(outlet, params = {}) {
-  const session = devAuth.getSession();
-  const wid = session.wid;
-  let catPanelHost = null;
-  outlet.appendChild(pageHeader(
-    "Catalogs",
-    "Group your products into catalogs. New products land in the one you are looking at."
-  ));
-  outlet.appendChild(storefrontsCatalogsLink());   // Chat 6 (Desk #778): which catalogues each storefront shows
-
-  const { ok, rows: catalogs, error } = await listCatalogs(wid);
-  if (!ok) {
-    outlet.appendChild(emptyState({ icon: "⚠️", title: "Could not load your catalogs", body: error }));
-    return;
-  }
-  if (!catalogs.length) {
-    // Migration 045 back-fills one per wholesaler, so this is genuinely
-    // unexpected rather than a normal empty state -- and says so.
-    outlet.appendChild(emptyState({
-      icon: "🗂", title: "No catalogs found",
-      body: "Every wholesaler should have a Main Catalog. If you are seeing this, tell OGGI — it means one was not created for you.",
-    }));
-    return;
-  }
-
-  // From the URL when the URL names one, otherwise the default. An id in the
-  // URL that no longer exists (a deleted catalog, a stale bookmark) falls back
-  // rather than showing an error: the person wanted their catalogs, and they
-  // are looking at the list of them.
-  const fromRoute = params.id && catalogs.some((c) => c.id === params.id) ? params.id : null;
-  if (params.id && !fromRoute) {
-    toast("That catalog no longer exists — showing your main one instead.", { type: "warning" });
-  }
-  let activeId = fromRoute || catalogs.find((c) => c.isDefault)?.id || catalogs[0].id;
-
-  const tabs = document.createElement("div");
-  tabs.className = "date-range-row";
-  tabs.style.marginBottom = "var(--space-4)";
-  tabs.setAttribute("role", "group");
-  tabs.setAttribute("aria-label", "Your catalogs");
-  outlet.appendChild(tabs);
-
-  const panel = document.createElement("div");
-  outlet.appendChild(panel);
-
-  // A real reference, set when the panel is built. It used to be re-found with
-  // panel.querySelector("div:last-child"), which is a description of a shape
-  // rather than an identity -- and the shape matched the OPEN FORM's body
-  // (the last child of its section) before it reached the list. Refreshing the
-  // list therefore emptied the form, including the line that had just
-  // confirmed what was created. Selectors that describe position are fine for
-  // reading and dangerous for writing.
-  let listHost = null;
-
-  function paintTabs() {
-    tabs.innerHTML = "";
-    catalogs.forEach((c) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "btn btn-sm " + (c.id === activeId ? "btn-primary" : "btn-secondary");
-      b.textContent = c.name + (c.isDefault ? " ★" : "");
-      if (c.kind === "offer") b.textContent += " 🏷️";
-      b.setAttribute("aria-pressed", String(c.id === activeId));
-      // Navigating rather than swapping in place. Same rule as the Inventory
-      // sub-tabs (js/components/sub-tabs.js): the tab is in the URL, so a
-      // reload lands where the reader was instead of silently resetting to
-      // the default and letting them think they lost their place.
-      b.addEventListener("click", () => {
-        if (c.id === activeId) return;
-        router.go(`/wholesaler/catalogs/${encodeURIComponent(c.id)}`);
-      });
-      tabs.appendChild(b);
-    });
-
-    const add = document.createElement("button");
-    add.type = "button";
-    add.className = "btn btn-ghost btn-sm";
-    add.textContent = "+ New catalog";
-    add.addEventListener("click", async () => {
-      const name = await ask({
-        title: "New catalog",
-        body: "A catalog is a link you send to a buyer. You choose who can open it and what discount it carries.",
-        label: "What is this catalog called?",
-        placeholder: "Summer 26, Outlet, Wholesale only…",
-        confirmLabel: "Create catalog",
-        validate: (v) => (v.trim().length >= 2 ? null : "Give it a name — it is what you will pick it out by, and buyers see it on the link."),
-      });
-      if (!name) return;
-      const res = await createCatalog(wid, { name });
-      if (!res.ok) { toast(res.error, { type: "danger" }); return; }
-      // A new catalog opens at tier 1 with no discount, which is deliberately
-      // the harmless setting -- visible to everyone, prices exactly as set.
-      // Saying where to change that is the difference between a catalog that
-      // gets configured and one that quietly stays at the default forever.
-      toast(`"${res.name}" created — set its tier and discount at the top of the page.`, { type: "success" });
-      // THE FIX, in one line. This used to re-run catalogsView(), which
-      // re-seeded activeId from the default catalog and dropped the person
-      // straight back onto Main Catalog with their brand-new catalog nowhere
-      // in sight. Navigating to the new catalog's own route lands them in the
-      // thing they just made -- and a reload keeps them there.
-      if (res.id) router.go(`/wholesaler/catalogs/${encodeURIComponent(res.id)}`);
-      else { outlet.innerHTML = ""; catalogsView(outlet); }
-    });
-    tabs.appendChild(add);
-
-    // 145: an offer is a catalog with a discount and dates. Its own button,
-    // because "make a catalog, then find the switch" is two steps a phone user
-    // should not have to discover.
-    const addOffer = document.createElement("button");
-    addOffer.type = "button";
-    addOffer.className = "btn btn-ghost btn-sm";
-    addOffer.textContent = "+ New offer 🏷️";
-    addOffer.addEventListener("click", async () => {
-      const name = await ask({
-        title: "New offer",
-        body: "An offer puts a discount on the items you pick, between two dates. Every buyer who can see those items gets it.",
-        label: "What is this offer called?",
-        placeholder: "Eid offer, Winter clearance, Weekend −10%…",
-        confirmLabel: "Create offer",
-        validate: (v) => (v.trim().length >= 2 ? null : "Give it a name — buyers see it next to the price."),
-      });
-      if (!name) return;
-      const res = await createCatalog(wid, { name, kind: "offer" });
-      if (!res.ok) { toast(res.error, { type: "danger" }); return; }
-      toast(`"${res.name}" created — set the % and the dates, then pick the items.`, { type: "success" });
-      if (res.id) router.go(`/wholesaler/catalogs/${encodeURIComponent(res.id)}`);
-      else { outlet.innerHTML = ""; catalogsView(outlet); }
-    });
-    tabs.appendChild(addOffer);
-  }
-
-  async function paintPanel() {
-    const catalog = catalogs.find((c) => c.id === activeId);
-    panel.innerHTML = `<div class="card" style="padding:16px;font-size:13px;color:var(--text-tertiary);">Loading ${esc(catalog.name)}…</div>`;
-
-    const [{ rows: products }, allLocations, suppliers] = await Promise.all([
-      getCatalogProducts(activeId),
-      getLocations(wid),
-      listSuppliers(wid),
-    ]);
-    const location = allLocations[0] || null;
-
-    panel.innerHTML = "";
-
-    // ---- who can see this catalog, and what it does to the price ----
-    // Above the products on purpose. These three decide what every product
-    // below is worth and who is allowed to look at it, so reading them after
-    // scrolling past forty garments is the wrong way round.
-    panel.appendChild(catalogSettingsCard(catalog, products));
-
-    const bar = document.createElement("div");
-    bar.className = "pf-actions";
-    bar.style.marginTop = "0";
-    const newBtn = document.createElement("button");
-    newBtn.type = "button";
-    newBtn.className = "btn btn-primary";
-    newBtn.textContent = "+ Create new product";
-    const pickBtn = document.createElement("button");
-    pickBtn.type = "button";
-    pickBtn.className = "btn btn-secondary";
-    pickBtn.textContent = "Pick from inventory";
-    bar.appendChild(newBtn);
-    bar.appendChild(pickBtn);
-    panel.appendChild(bar);
-
-    pickBtn.addEventListener("click", async () => {
-      pickBtn.disabled = true;
-      pickBtn.textContent = "Loading your products…";
-      const all = await listProductsForAdmin(wid);
-      const inHere = new Set((await getCatalogProducts(activeId)).rows.map((p) => p.id));
-      pickBtn.disabled = false;
-      pickBtn.textContent = "Pick from inventory";
-
-      const pickerLocations = await getLocations(wid);
-      const picker = renderProductPicker({
-        products: all.filter((p) => !p.archived),
-        alreadyIn: inHere,
-        catalogName: catalog.name,
-        cardFacts: normaliseFacts((await getWholesalerSettings(wid)).card_facts, pickerLocations),
-        locations: pickerLocations,
-        onClose: () => picker.close(),
-        onAdd: async (ids) => {
-          const res = await addProductsToCatalog(activeId, ids);
-          if (!res.ok) { toast(res.error, { type: "danger" }); return; }
-          picker.close();
-          toast(
-            res.added
-              ? `Added ${res.added} product${res.added === 1 ? "" : "s"} to ${catalog.name}.`
-              : "Those were already in this catalog.",
-            { type: res.added ? "success" : "warning" }
-          );
-          await paintList();
-        },
-      });
-      // Batch 8A. The picker is a full-screen dialog; before this it was the
-      // only way to add products to a catalog and it survived navigation.
-      openModal(picker.el, { label: `Add products to ${catalog.name}` });
-      picker.focus();
-    });
-
-    const formHost = document.createElement("div");
-    panel.appendChild(formHost);
-
-    // The list gets its own container so a refresh after a save repaints ONLY
-    // the list. Repainting the whole panel wiped the open form -- including
-    // the line confirming what had just been created, which the operator then
-    // never saw. Adding one product almost always means adding the next.
-    listHost = document.createElement("div");
-    panel.appendChild(listHost);
-
-    newBtn.addEventListener("click", () => {
-      if (formHost.firstChild) { formHost.innerHTML = ""; newBtn.textContent = "+ Create new product"; return; }
-      newBtn.textContent = "Close the form";
-      const form = renderProductForm({
-        catalogName: catalog.name,
-        locations: allLocations,
-        hasLocation: !!location,
-        locationName: location?.name || "",
-        suppliers,
-        onCreateSupplier: (draft) => createSupplier(wid, draft),
-        onCancel: () => { formHost.innerHTML = ""; newBtn.textContent = "+ Create new product"; },
-        // Batch 8D. This form stays open after a successful create, so the
-        // drawer opens over it and closing the drawer returns you to the form
-        // you were in -- no navigation, nothing lost.
-        onOpenSellingSetup: (pid, model) => openSellingSetup(pid, model),
-        onSubmit: async (draft) => {
-          const res = await createProduct(wid, {
-            ...draft,
-            catalogId: activeId,
-            // The form now offers a location picker, so its choice wins; the
-            // default is only the fallback for a wholesaler with one location.
-            locationId: draft.locationId || location?.id || null,
-          });
-          if (res.ok) {
-            toast(res.message, { type: res.variantsFailed?.length ? "warning" : "success" });
-            await paintList();   // the list only -- the form stays open
-          }
-          return res;
-        },
-      });
-      formHost.appendChild(form.el);
-      form.focus();
-    });
-
-    await paintList(products);
-  }
-
-  /**
-   * Tier, discount and mode for the catalog on screen.
-   *
-   * The discount is stated in plain words underneath as it is typed --
-   * "customers pay 5% less than the price on each product" -- because a number
-   * in a box called "Discount %" is ambiguous in exactly the way that costs
-   * money: -10 could reasonably be read as "ten percent off" by someone in a
-   * hurry. Saying what it will DO removes the guess.
-   */
-  /**
-   * THE OFFER. Migration 145, Chat 5 of Desk #778.
-   *
-   * Hadi, Recording 162: "A catalog can be an offer: a discount on chosen
-   * items, from one date to another." Customer 10% + catalog 6% -- "is it 16,
-   * 10 or 6?" -- "there must be a combine choice." The brief decided the
-   * switch: OFF (default) the bigger discount wins, ON they add up.
-   *
-   * Phone first: two big buttons (Normal / Offer), then four controls, one
-   * line saying where the offer stands, and one save. The example under the
-   * switch uses Haj Zahed's own numbers so the choice is read, not guessed.
-   */
-  function offerPanel(catalog) {
-    const box = document.createElement("div");
-    box.className = "offer-panel";
-    let kind = catalog.kind === "offer" ? "offer" : "normal";
-    const today = beirutToday();
-
-    function render() {
-      const isOffer = kind === "offer";
-      const st = offerStatus({ ...catalog, kind });
-      box.innerHTML = `
-        <div class="offer-kind" role="group" aria-label="What kind of catalog is this?">
-          <button type="button" data-kind="normal" aria-pressed="${!isOffer}">Normal catalog</button>
-          <button type="button" data-kind="offer" aria-pressed="${isOffer}">Offer 🏷️</button>
-        </div>
-        ${isOffer ? `
-          <label class="offer-pct-label">% off every item
-            <input class="input" id="offer-pct" type="number" inputmode="decimal" min="0" max="100" step="0.5" value="${catalog.offerPct || ""}" placeholder="6">
-          </label>
-          <div class="offer-templates" role="group" aria-label="Quick dates">
-            <button type="button" data-days="3">3 days</button>
-            <button type="button" data-days="7">1 week</button>
-            <button type="button" data-days="month">To month end</button>
-          </div>
-          <div class="offer-row">
-            <label>First day
-              <input class="input" id="offer-start" type="date" value="${catalog.startsOn || ""}">
-            </label>
-            <label>Last day
-              <input class="input" id="offer-end" type="date" value="${catalog.endsOn || ""}">
-            </label>
-          </div>
-          <label class="offer-switch">
-            <input type="checkbox" id="offer-combine" ${catalog.offerCombine ? "checked" : ""}>
-            <div>
-              <b>Combine with customer discounts</b>
-              <span id="offer-combine-hint"></span>
-            </div>
-          </label>
-          <p class="cat-hint">You can give single items a different % in the list below. Leave a date empty for "from today" or "until I switch it off".</p>
-          <div class="offer-status ${st.state === "live" ? "" : "is-off"}" id="offer-status">${esc(st.text || "")}</div>
-        ` : `<p class="cat-hint">A normal catalog groups products (Summer, Winter, Men…). It does not change prices. Choose <b>Offer</b> to put a dated discount on the products in it.</p>`}
-        <div class="pf-actions">
-          <button type="button" class="btn btn-primary btn-sm" id="offer-save">${isOffer ? "Save offer" : "Save"}</button>
-          <span class="cat-hint" id="offer-saved"></span>
-        </div>
-      `;
-
-      box.querySelectorAll(".offer-kind button").forEach((b) => b.addEventListener("click", () => {
-        kind = b.dataset.kind;
-        render();
-      }));
-      if (isOffer) {
-        const pct = box.querySelector("#offer-pct");
-        const start = box.querySelector("#offer-start");
-        const end = box.querySelector("#offer-end");
-        const comb = box.querySelector("#offer-combine");
-        const hint = () => {
-          const o = Number(pct.value) || 6;
-          box.querySelector("#offer-combine-hint").textContent = comb.checked
-            ? `On: they add up. A customer with 5% pays ${5 + o}% less.`
-            : `Off: the bigger one wins. A customer with 5% pays ${Math.max(5, o)}% less, not ${5 + o}%.`;
-          const s2 = offerStatus({ ...catalog, kind, offerPct: Number(pct.value) || 0, startsOn: start.value || null, endsOn: end.value || null });
-          const el = box.querySelector("#offer-status");
-          el.textContent = s2.text;
-          el.classList.toggle("is-off", s2.state !== "live");
-        };
-        [pct, start, end, comb].forEach((x) => x.addEventListener("input", hint));
-        hint();
-        box.querySelectorAll(".offer-templates button").forEach((b) => b.addEventListener("click", () => {
-          const from = start.value && start.value > today ? start.value : today;
-          start.value = from;
-          let last;
-          if (b.dataset.days === "month") {
-            const [y, m] = from.split("-").map(Number);
-            last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
-          } else {
-            last = new Date(Date.parse(`${from}T00:00:00Z`) + (Number(b.dataset.days) - 1) * 86400e3).toISOString().slice(0, 10);
-          }
-          end.value = last;
-          hint();
-        }));
-      }
-
-      box.querySelector("#offer-save").addEventListener("click", async (ev) => {
-        const btn = ev.currentTarget;
-        const draft = kind === "offer" ? {
-          kind, offerPct: Number(box.querySelector("#offer-pct").value) || 0,
-          startsOn: box.querySelector("#offer-start").value || null,
-          endsOn: box.querySelector("#offer-end").value || null,
-          combine: box.querySelector("#offer-combine").checked,
-        } : { kind: "normal", offerPct: catalog.offerPct, startsOn: catalog.startsOn, endsOn: catalog.endsOn, combine: catalog.offerCombine };
-        btn.disabled = true;
-        const res = await updateCatalogOffer(catalog.id, draft);
-        btn.disabled = false;
-        if (!res.ok) { box.querySelector("#offer-saved").textContent = res.error; toast(res.error, { type: "danger" }); return; }
-        Object.assign(catalog, { kind: draft.kind, offerPct: draft.offerPct, startsOn: draft.startsOn, endsOn: draft.endsOn, offerCombine: draft.combine });
-        toast(draft.kind === "offer"
-          ? `${catalog.name}: ${offerStatus(catalog).text}`
-          : `${catalog.name} is a normal catalog — it does not change prices.`, { type: "success" });
-        render();
-        paintTabs();
-        await paintList();
-      });
-    }
-    render();
-    return box;
-  }
-
-  function catalogSettingsCard(catalog, products = []) {
-    const card = document.createElement("div");
-    card.className = "card cat-settings";
-
-    card.innerHTML = `
-      <div class="cat-settings-head">
-        <h4>${esc(catalog.name)}${catalog.isDefault ? ' <span class="badge badge-neutral">Default</span>' : ""}</h4>
-        <p>Who can see this catalog, and what it does to every price in it.</p>
-      </div>
-      <div class="offer-host"></div>
-      <details class="cat-legacy-discount">
-        <summary>Old catalog discount (kept, but it no longer changes any price)</summary>
-        <p class="cat-hint">Since 7 Sep 2026 every buyer pays one price whichever link they open, so this box is stored but does not price anything. To put a discount on these products, switch this catalog to <b>Offer</b> above.</p>
-      <div class="cat-settings-grid">
-        <div>
-          <label for="cat-discount">Discount %</label>
-          <input class="input" id="cat-discount" type="number" step="0.5" min="-100" max="100" value="${catalog.discountPct}">
-          <p class="cat-hint" id="cat-discount-hint"></p>
-        </div>
-        <div class="cat-settings-mode">
-          <label for="cat-mode">When the customer has their own discount</label>
-          <select class="input" id="cat-mode">
-            ${DISCOUNT_MODES.map((m) => `<option value="${m.value}"${m.value === catalog.discountMode ? " selected" : ""}>${esc(m.label)}</option>`).join("")}
-          </select>
-          <p class="cat-hint" id="cat-mode-hint"></p>
-        </div>
-      </div>
-      <p class="cat-hint cat-silent">Buyers never see this discount as a discount — the adjusted number is simply the price on the product. Only a customer's own rate is shown to them, struck through.</p>
-      </details>
-    `;
-    card.querySelector(".offer-host").appendChild(offerPanel(catalog));
-
-    const pctInput = card.querySelector("#cat-discount");
-    const modeSel = card.querySelector("#cat-mode");
-
-    function describe() {
-      const pct = Number(pctInput.value);
-      const d = card.querySelector("#cat-discount-hint");
-      if (!Number.isFinite(pct) || pct === 0) d.textContent = "Prices are exactly as set on each product.";
-      else if (pct > 0) d.textContent = `Customers pay ${pct}% LESS than the price on each product.`;
-      else d.textContent = `Customers pay ${Math.abs(pct)}% MORE than the price on each product.`;
-
-      card.querySelector("#cat-mode-hint").textContent =
-        DISCOUNT_MODES.find((m) => m.value === modeSel.value)?.help || "";
-    }
-    [pctInput, modeSel].forEach((el) => el.addEventListener("input", describe));
-    describe();
-
-    // ---- the link ----
-    // This is how a catalog reaches anyone. Hadi: "he then gets the ability to
-    // copy the link of that catalog and send it to his customers... There is no
-    // website for the actual buyer. That's never going to happen."
-    const linkBox = document.createElement("div");
-    linkBox.className = "cat-link";
-    linkBox.innerHTML = `
-      <h5>The link you send</h5>
-      <p class="cat-hint">Copy this and send it to your customers. It stops working the moment you switch this catalog off.</p>
-    `;
-    const row = document.createElement("div");
-    row.className = "cat-link-row";
-    const linkInput = document.createElement("input");
-    linkInput.className = "input cat-link-input";
-    linkInput.readOnly = true;
-    linkInput.value = catalogLink(catalog.shareToken);
-    linkInput.setAttribute("aria-label", `Link for ${catalog.name}`);
-    linkInput.addEventListener("focus", () => linkInput.select());
-    const copy = document.createElement("button");
-    copy.type = "button";
-    copy.className = "btn btn-secondary btn-sm cat-link-copy";
-    copy.textContent = "Copy link";
-    copy.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(linkInput.value);
-        copy.textContent = "Copied";
-        setTimeout(() => { copy.textContent = "Copy link"; }, 1600);
-      } catch {
-        // Clipboard access is refused in plenty of ordinary situations -- an
-        // insecure origin, a browser that wants a fresher gesture. Selecting
-        // the text means the person can still copy it themselves, which is a
-        // far better answer than a button that silently does nothing.
-        linkInput.focus();
-        linkInput.select();
-        copy.textContent = "Press Ctrl+C";
-        setTimeout(() => { copy.textContent = "Copy link"; }, 2600);
-      }
-    });
-    row.appendChild(linkInput);
-    row.appendChild(copy);
-    linkBox.appendChild(row);
-
-    const pubLabel = document.createElement("label");
-    pubLabel.className = "cat-public";
-    const pub = document.createElement("input");
-    pub.type = "checkbox";
-    pub.id = "cat-public";
-    pub.checked = !!catalog.isPublic;
-    const pubText = document.createElement("span");
-    const describePublic = () => {
-      // MOD-08. The sentence about the marketplace is the point of this
-      // change. This checkbox controls ONE thing -- whether the share link
-      // opens without a login -- and until MOD-03 it silently controlled a
-      // second: every product on this shelf was published to the OGGI
-      // marketplace through it. That is fixed, and the label now says so,
-      // because a wholesaler who learned the old behaviour will otherwise
-      // keep using this box to do a job it no longer does.
-      pubText.innerHTML = (pub.checked
-        ? "<strong>Open to anyone with the link.</strong> No login. They give a name and phone number when they order."
-        : "<strong>Login required.</strong> Only customers you have approved for " +
-          "your store. A stranger with the link sees nothing.")
-        + " <span class=\"cat-public-note\">This does not put anything on the OGGI marketplace \u2014 that is a switch on each product, under Products.</span>";
-    };
-    pub.addEventListener("change", async () => {
-      pub.disabled = true;
-      const res = await setCatalogPublic(activeId, pub.checked);
-      pub.disabled = false;
-      if (!res.ok) { pub.checked = !pub.checked; toast(res.error, { type: "danger" }); return; }
-      catalog.isPublic = pub.checked;
-      describePublic();
-      toast(pub.checked ? "Anyone with the link can now open this catalog." : "This catalog now needs a login.",
-            { type: "success" });
-    });
-    describePublic();
-    pubLabel.appendChild(pub);
-    pubLabel.appendChild(pubText);
-    linkBox.appendChild(pubLabel);
-
-    const rotate = document.createElement("button");
-    rotate.type = "button";
-    rotate.className = "btn btn-ghost btn-sm cat-link-rotate";
-    rotate.textContent = "Get a new link";
-    rotate.title = "Use this if the link reached someone it should not have. Every link you have already sent stops working.";
-    rotate.addEventListener("click", async () => {
-      // Irreversible for everyone already holding the old link, so it asks.
-      const yes = await confirmAction({
-        title: `Get a new link for "${catalog.name}"?`,
-        body: "Every link you have already sent stops working immediately, and you will need to send the new one to everybody who should still have access.",
-        confirmLabel: "Replace the link",
-        danger: true,
-      });
-      if (!yes) return;
-      rotate.disabled = true;
-      const res = await rotateCatalogLink(activeId);
-      rotate.disabled = false;
-      if (!res.ok) { toast(res.error, { type: "danger" }); return; }
-      catalog.shareToken = res.shareToken;
-      linkInput.value = catalogLink(res.shareToken);
-      toast("New link ready. The old one no longer works.", { type: "success" });
-    });
-    linkBox.appendChild(rotate);
-    card.appendChild(linkBox);
-
-    // ---- the billboard ----
-    const bbBox = document.createElement("div");
-    bbBox.className = "cat-billboard";
-    bbBox.innerHTML = `
-      <h5>Billboard</h5>
-      <p class="cat-hint">A poster, GIF or short clip at the top of this catalog. Point it at one product with a button, or leave it as a plain poster.</p>
-    `;
-
-    const bbOnLabel = document.createElement("label");
-    bbOnLabel.className = "cat-public";
-    const bbOn = document.createElement("input");
-    bbOn.type = "checkbox";
-    bbOn.id = "cat-bb-on";
-    bbOn.checked = !!catalog.billboardEnabled;
-    const bbOnText = document.createElement("span");
-    bbOnText.textContent = "Show the billboard on this catalog";
-    bbOnLabel.appendChild(bbOn);
-    bbOnLabel.appendChild(bbOnText);
-    bbBox.appendChild(bbOnLabel);
-
-    const bbBody = document.createElement("div");
-    bbBody.className = "cat-billboard-body";
-    bbBox.appendChild(bbBody);
-
-    function paintBillboard() {
-      bbBody.innerHTML = "";
-      bbBody.hidden = !bbOn.checked;
-      if (!bbOn.checked) return;
-
-      if (catalog.billboardUrl) {
-        const preview = renderBillboard({
-          url: catalog.billboardUrl,
-          mediaType: catalog.billboardMediaType,
-          cta: catalog.billboardCta,
-          label: catalog.name,
-          onGo: catalog.billboardProductId ? () => {} : null,
-        });
-        preview.classList.add("cat-billboard-preview");
-        bbBody.appendChild(preview);
-      } else {
-        const none = document.createElement("p");
-        none.className = "pdet-none";
-        none.textContent = "No artwork yet — upload a poster, GIF or clip below.";
-        bbBody.appendChild(none);
-      }
-
-      const pick = document.createElement("label");
-      pick.className = "btn btn-secondary btn-sm cat-bb-upload";
-      pick.innerHTML = `<span>${catalog.billboardUrl ? "Replace artwork" : "Upload artwork"}</span>`;
-      const file = document.createElement("input");
-      file.type = "file";
-      file.accept = "image/jpeg,image/png,image/webp,image/avif,image/gif,video/mp4,video/webm";
-      file.hidden = true;
-      const status = document.createElement("span");
-      status.className = "cat-hint";
-      file.addEventListener("change", async () => {
-        const f = file.files?.[0];
-        if (!f) return;
-        status.textContent = "Uploading…";
-        const up = await uploadCatalogBillboard({
-          file: f, wid, catalogId: activeId,
-          onProgress: (m) => { status.textContent = m; },
-        });
-        file.value = "";
-        if (!up.ok) { status.textContent = up.error; toast(up.error, { type: "danger" }); return; }
-        const saved = await setBillboard(activeId, { url: up.url, mediaType: up.mediaType, enabled: true });
-        if (!saved.ok) { status.textContent = saved.error; return; }
-        catalog.billboardUrl = up.url;
-        catalog.billboardMediaType = up.mediaType;
-        catalog.billboardEnabled = true;
-        bbOn.checked = true;
-        status.textContent = up.mediaType === "video" ? "Clip uploaded." : "Artwork uploaded.";
-        toast("Billboard updated.", { type: "success" });
-        paintBillboard();
-      });
-      pick.appendChild(file);
-
-      const row = document.createElement("div");
-      row.className = "cat-link-row";
-      row.appendChild(pick);
-      row.appendChild(status);
-      bbBody.appendChild(row);
-
-      // Which product the button goes to. Only products already in this
-      // catalog are offered -- pointing a billboard at something the buyer
-      // cannot reach from here is a button to nowhere.
-      const target = document.createElement("div");
-      target.className = "cat-bb-target";
-      const sel = document.createElement("select");
-      sel.className = "input";
-      sel.id = "cat-bb-product";
-      sel.innerHTML = `<option value="">Just a poster — no button</option>` +
-        products.map((p) => `<option value="${esc(p.id)}"${p.id === catalog.billboardProductId ? " selected" : ""}>${esc(p.name)}</option>`).join("");
-      const ctaInput = document.createElement("input");
-      ctaInput.className = "input";
-      ctaInput.id = "cat-bb-cta";
-      ctaInput.placeholder = "See this product";
-      ctaInput.value = catalog.billboardCta || "";
-      ctaInput.setAttribute("aria-label", "Button label");
-
-      const syncCta = () => { ctaInput.hidden = !sel.value; };
-      sel.addEventListener("change", syncCta);
-      syncCta();
-
-      const bbSave = document.createElement("button");
-      bbSave.type = "button";
-      bbSave.className = "btn btn-secondary btn-sm";
-      bbSave.textContent = "Save billboard";
-      bbSave.addEventListener("click", async () => {
-        bbSave.disabled = true;
-        const res = await setBillboard(activeId, {
-          productId: sel.value || null,
-          cta: ctaInput.value,
-          enabled: bbOn.checked,
-        });
-        bbSave.disabled = false;
-        if (!res.ok) { toast(res.error, { type: "danger" }); return; }
-        catalog.billboardProductId = sel.value || null;
-        catalog.billboardCta = ctaInput.value.trim();
-        toast("Billboard saved.", { type: "success" });
-        paintBillboard();
-      });
-
-      target.appendChild(sel);
-      target.appendChild(ctaInput);
-      target.appendChild(bbSave);
-      bbBody.appendChild(target);
-    }
-
-    bbOn.addEventListener("change", async () => {
-      const res = await setBillboard(activeId, { enabled: bbOn.checked });
-      if (!res.ok) { bbOn.checked = !bbOn.checked; toast(res.error, { type: "danger" }); return; }
-      catalog.billboardEnabled = bbOn.checked;
-      paintBillboard();
-    });
-    paintBillboard();
-    card.appendChild(bbBox);
-
-    // ---- what the pinned group is called ----
-    const hlBox = document.createElement("div");
-    hlBox.className = "cat-billboard";
-    hlBox.innerHTML = `<h5>Highlighted group</h5>
-      <p class="cat-hint">Products you highlight always sit at the top of this catalog, under this heading. Highlight them with the star on each card below.</p>`;
-    const hlRow = document.createElement("div");
-    hlRow.className = "cat-link-row";
-    const hlInput = document.createElement("input");
-    hlInput.className = "input";
-    hlInput.id = "cat-highlight-label";
-    hlInput.value = catalog.highlightLabel || "Featured";
-    hlInput.placeholder = "New Arrivals";
-    hlInput.setAttribute("aria-label", "What to call the highlighted group");
-    const hlSave = document.createElement("button");
-    hlSave.type = "button";
-    hlSave.className = "btn btn-secondary btn-sm";
-    hlSave.textContent = "Save name";
-    hlSave.addEventListener("click", async () => {
-      hlSave.disabled = true;
-      const res = await setHighlightLabel(activeId, hlInput.value);
-      hlSave.disabled = false;
-      if (!res.ok) { toast(res.error, { type: "danger" }); return; }
-      catalog.highlightLabel = res.label;
-      hlInput.value = res.label;
-      toast(`Highlighted products will show under "${res.label}".`, { type: "success" });
-    });
-    hlRow.appendChild(hlInput);
-    hlRow.appendChild(hlSave);
-    hlBox.appendChild(hlRow);
-    card.appendChild(hlBox);
-
-    const actions = document.createElement("div");
-    actions.className = "pf-actions";
-    const save = document.createElement("button");
-    save.type = "button";
-    save.className = "btn btn-primary btn-sm";
-    save.id = "cat-save";
-    save.textContent = "Save catalog settings";
-    const status = document.createElement("span");
-    status.className = "cat-hint";
-    actions.appendChild(save);
-    actions.appendChild(status);
-    card.appendChild(actions);
-
-    save.addEventListener("click", async () => {
-      save.disabled = true;
-      const res = await updateCatalogSettings(activeId, {
-        // MOD-07: the tier no longer gates anything and has no control on this
-        // screen. It is passed through unchanged rather than defaulted, so
-        // saving a discount cannot silently rewrite a column 8 catalogues still
-        // carry a non-default value in.
-        accessTier: catalog.accessTier,
-        discountPct: Number(pctInput.value),
-        discountMode: modeSel.value,
-      });
-      save.disabled = false;
-      if (!res.ok) { status.textContent = res.error; toast(res.error, { type: "danger" }); return; }
-      // Keep the in-memory catalog in step, or switching tabs and back would
-      // show the old numbers and look like the save had not worked.
-      catalog.discountPct = Number(pctInput.value);
-      catalog.discountMode = modeSel.value;
-      status.textContent = "Saved.";
-      toast(`${catalog.name} updated.`, { type: "success" });
-    });
-
-    return card;
-  }
-
-  /** Renders just the product list. Called on first paint and after a save. */
-  async function paintList(preloaded) {
-    const catalog = catalogs.find((c) => c.id === activeId);
-    if (!listHost) return;
-    const products = preloaded || (await getCatalogProducts(activeId)).rows;
-    listHost.innerHTML = "";
-
-    if (!products.length) {
-      listHost.appendChild(emptyState({
-        icon: "🗂", title: `${catalog.name} is empty`,
-        body: "Add a product with the button above. It will appear here and in Inventory straight away.",
-      }));
-      return;
-    }
-
-    // Same card grid as Inventory and Products. A catalog is the most
-    // catalogue-like screen in the app -- it is literally a wholesaler showing
-    // a buyer what they make -- so it would be the strangest place to keep a
-    // list of text rows with a stamp-sized photo.
-    const grid = productGrid();
-    const catFacts = normaliseFacts((await getWholesalerSettings(wid)).card_facts, []);
-    // One call for the whole screen. Per-tile would be a query per product
-    // on a catalog that can hold hundreds.
-    const stockStates = await getStockStates(wid);
-    products.forEach((p) => {
-      const badges = [];
-      if (p.archived) badges.push({ text: "Archived", kind: "badge-neutral" });
-      // Batch 8, C4. The catalog is where you decide how a thing is sold, so
-      // it is the screen that most needs to show it. NOTE the field is
-      // camelCase here and snake_case in the Products pane -- two different
-      // queries, one shared badge helper, which is the point of the helper.
-      const smB = sellingModelBadge(p.sellingModel);
-      if (smB) badges.push(smB);
-
-      // Stock state, migration 062. THREE states, not two: a catalog-only
-      // product is never "out of stock" -- it is not stock-controlled at
-      // all, and saying "out" about it would be a lie that also drags it
-      // into every low-stock report.
-      const st = stockStates.get(p.id);
-      if (st?.state === "out") {
-        badges.push({ text: "OUT OF STOCK", kind: "badge-danger" });
-      } else if (st?.state === "not_tracked") {
-        badges.push({ text: "Catalog only", kind: "badge-neutral" });
-      }
-
-      if (p.highlighted) badges.push({ text: catalog.highlightLabel || "Featured", kind: "badge-success" });
-      // 145: in an offer, every tile says what this item is discounted by.
-      if (catalog.kind === "offer") {
-        const itemPct = p.offerPct != null ? p.offerPct : catalog.offerPct;
-        badges.push({ text: itemPct > 0 ? `−${itemPct}%${p.offerPct != null ? " (own)" : ""}` : "No % yet", kind: "badge-danger" });
-      }
-      p.colors.slice(0, 6).forEach((c) => badges.push({ text: c.name, kind: "badge-neutral" }));
-
-      const tile = renderProductTile({
-        id: p.id,
-        name: p.name,
-        images: p.images || [],
-        badges,
-        facts: factsFor(p, catFacts, {}),
-        actions: [
-          { label: "View", variant: "btn-primary", onClick: () => openProductView(p.id, () => paintList()) },
-          { label: "Edit", onClick: () => openProductEditor(p.id, () => paintList()) },
-          // Hadi, 20 Aug 2026: the ratio editor belongs here as well as on
-          // Products, because the catalog is where you decide what you are
-          // actually selling and how it is sold. Deliberately NOT added to
-          // Inventory: that tab is about stock movements, and selling rules
-          // are a different job -- mixing them is how a screen stops having
-          // one answer to "what is this for".
-          { label: "Packs & ratios",
-            title: "Size ratios, prepacks and how this product is sold",
-            onClick: () => openProductPanel(catPanelHost, "Prepacks and ratios", p,
-                                            (body) => renderPacksPanel(body, wid, p)) },
-          // Hadi, 20 Aug 2026: "create a toggle... hey, this is a
-          // catalog-only product, don't put it in the inventory."
-          //
-          // The label states the RESULT of pressing it, not the current
-          // state -- a button called "Catalog only" leaves you working out
-          // whether that is what it is or what it will become.
-          { label: st?.state === "not_tracked" ? "Start tracking stock" : "Make catalog-only",
-            title: st?.state === "not_tracked"
-              ? "Put this back in Inventory and start counting stock for it"
-              : "Sell it from catalogs but keep it out of Inventory — for made-to-order, drop-ship or service lines that should never appear in a low-stock report",
-            onClick: async () => {
-              const goingCatalogOnly = st?.state !== "not_tracked";
-              const { error } = await setCatalogOnly(p.id, goingCatalogOnly);
-              if (error) { toast("Could not change this", { type: "danger" }); return; }
-              toast(goingCatalogOnly
-                ? `${p.name} is catalog-only — it will not appear in Inventory`
-                : `${p.name} is back in Inventory and stock-controlled`,
-                { type: "success" });
-              paintList();
-            } },
-          // Hadi: "I want them to be able to highlight as many items as they
-          // want... no matter what order they put them in, always the
-          // highlighted items will be on the top." The label says which way
-          // the click goes, rather than naming a state you have to work out.
-          { label: p.highlighted ? "★ Remove highlight" : "☆ Highlight",
-            title: `Highlighted products sit at the top of this catalog under "${catalog.highlightLabel || "Featured"}"`,
-            onClick: async () => {
-              const res = await setProductHighlighted(activeId, p.id, !p.highlighted);
-              if (!res.ok) { toast(res.error, { type: "danger" }); return; }
-              toast(p.highlighted
-                ? `"${p.name}" is no longer highlighted.`
-                : `"${p.name}" now sits at the top under "${catalog.highlightLabel || "Featured"}".`,
-                { type: "success" });
-              await paintList();
-            } },
-          // Wording matters: this unfiles, it does not delete. "Remove" alone
-          // reads as destructive and would stop people using catalogs at all.
-          { label: "Remove from catalog", onClick: async () => {
-              const res = await removeProductFromCatalog(activeId, p.id);
-              if (!res.ok) { toast(res.error, { type: "danger" }); return; }
-              toast(`"${p.name}" removed from ${catalog.name}. The product itself is untouched.`, { type: "success" });
-              await paintList();
-            } },
-        ],
-        onOpen: () => openProductView(p.id, () => paintList()),
-      });
-      // The same glow the customer sees. Arranging a catalog and reading it
-      // should look like the same catalog.
-      if (p.highlighted) tile.classList.add("pcard-highlighted");
-      // 145: "a discount on chosen items" -- one box per item, blank = the
-      // offer's own %. Saved the moment the number changes.
-      if (catalog.kind === "offer") {
-        const row = document.createElement("label");
-        row.className = "offer-item-row";
-        row.style.cssText = "display:flex;align-items:center;gap:8px;padding:8px 12px;font-size:12px;font-weight:600;color:var(--text-secondary);";
-        row.innerHTML = `This item's % off <input class="input offer-item-pct" type="number" inputmode="decimal" min="0" max="100" step="0.5" value="${p.offerPct ?? ""}" placeholder="${catalog.offerPct || 0}">`;
-        const inp = row.querySelector("input");
-        inp.addEventListener("change", async () => {
-          const res = await setProductOfferPct(activeId, p.id, inp.value);
-          if (!res.ok) { toast(res.error, { type: "danger" }); inp.value = p.offerPct ?? ""; return; }
-          p.offerPct = res.pct;
-          toast(res.pct == null
-            ? `"${p.name}" follows the offer's ${catalog.offerPct}%.`
-            : `"${p.name}" is now ${res.pct}% off in ${catalog.name}.`, { type: "success" });
-        });
-        tile.appendChild(row);
-      }
-      grid.appendChild(tile);
-    });
-    listHost.appendChild(grid);
-    // Where "Packs & ratios" opens, for the same reason Products has one:
-    // the panel lands under the grid rather than over it, so the product
-    // you clicked stays on screen while you edit how it is sold.
-    // Recreated on every paint because listHost is cleared above -- a host
-    // held from an earlier paint would be detached and the panel would
-    // open into nothing, which looks exactly like the button not working.
-    catPanelHost = document.createElement("div");
-    listHost.appendChild(catPanelHost);
-  }
-
-  paintTabs();
-  await paintPanel();
-}
-
-// Currently unused: /wholesaler/catalogs was its last caller and now has a
-// real screen. Kept rather than deleted because every remaining stub in the
-// app should look identical when it is written, and because deleting a shared
-// helper the moment its last caller goes is how the next person ends up
-// writing a seventh slightly-different version of it. If nothing calls it by
-// the time the wholesaler batch is finished, it goes then, deliberately.
 
 // =============================================================================
 // LOCATIONS  (built 18 Aug 2026)
@@ -5113,6 +4203,7 @@ async function openProductEditor(productId, onSaved) {
   const { overlay, close, mount } = overlayHost(`Edit ${loaded.product.name}`);
 
   const form = renderProductForm({
+    loadStorefronts: () => productStorefronts(productId),   // 174: "Show in"
     suppliers,
     locations,
     initial,
@@ -5173,6 +4264,7 @@ async function openProductEditor(productId, onSaved) {
     onSubmit: async (draft) => {
       const res = await updateProduct(productId, { ...draft, locationId: draft.locationId || locations[0]?.id || null });
       if (res.ok) {
+        await saveShowIn(productId, draft);
         toast(res.message, { type: res.failed?.length ? "warning" : "success" });
         close();
         keepPlace(() => onSaved?.(), productId);   // Desk #937: back to the same item in the list, not the top of it
@@ -6004,16 +5096,12 @@ export function registerWholesalerRoutes(router) {
   // AC-01: the wholesaler's own access-request queue.
   router.register("/wholesaler/requests", (outlet) => requestsView(outlet));
   router.register("/wholesaler/team", (outlet) => teamView(outlet));
-  router.register("/wholesaler/catalogs", (outlet) => catalogsView(outlet));
-  // Batch 8A. One catalog, by id. The OLD bare path above is deliberately kept
-  // and deliberately listed FIRST: it is what every existing bookmark and
-  // every installed PWA's cached navigation points at, and it must keep
-  // landing somewhere real rather than on "Page not found".
-  router.register("/wholesaler/catalogs/:id", (outlet, params) => catalogsView(outlet, params));
-  // Batch 8A. The packs & ratios drawer as a PLACE rather than a transient
-  // state. Reload with it open and it comes back open, which is the whole
-  // difference between a dialog and a screen.
-  router.register("/wholesaler/catalogs/:id/product/:pid/packs", (outlet, params) => catalogsView(outlet, params));
+  // 174 (Desk #937): no catalogues any more. The three old addresses are kept because bookmarks and installed phones
+  // hold them; each lands on what took its place.
+  router.register("/wholesaler/catalogs", () => oldCatalogAddress());
+  router.register("/wholesaler/catalogs/:id", (outlet, params) => oldCatalogAddress(params));
+  router.register("/wholesaler/catalogs/:id/product/:pid/packs", (outlet, params) => oldCatalogAddress(params));
+  registerOfferRoutes(router);
   router.register("/wholesaler/inventory", (outlet) => inventoryView(outlet, { tab: "stock" }));
   router.register("/wholesaler/inventory/products", (outlet) => inventoryView(outlet, { tab: "products" }));
   router.register("/wholesaler/inventory/pricing", (outlet) => inventoryView(outlet, { tab: "pricing" }));

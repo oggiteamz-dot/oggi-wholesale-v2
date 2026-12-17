@@ -43,6 +43,7 @@ export const NAV_ICONS = {
   "/wholesaler/orders":     S('<path d="M4 7h16l-1.2 11.2A2 2 0 0116.8 20H7.2a2 2 0 01-2-1.8z"/><path d="M9 7V5.5a3 3 0 016 0V7"/>'),
   "/wholesaler/clients":    S('<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19a5.5 5.5 0 0111 0"/><path d="M16 6.2a3 3 0 010 5.6M17.5 19a5.6 5.6 0 00-2-4"/>'),
   "/wholesaler/catalogs":   S('<path d="M4 5.5A1.5 1.5 0 015.5 4H10l1.5 2H19a1 1 0 011 1v11a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 18z"/>'),
+  "/wholesaler/storefronts": S('<path d="M4 10v9a1 1 0 001 1h14a1 1 0 001-1v-9"/><path d="M3 10l2-6h14l2 6a3 3 0 01-6 0 3 3 0 01-6 0 3 3 0 01-6 0z"/><path d="M10 20v-5h4v5"/>'),
   "/wholesaler/team":       S('<circle cx="8.5" cy="14.5" r="3.5"/><path d="M11.4 12.6L19 5m-2 0h3v3"/>'),
   "/wholesaler/inventory":  S('<path d="M3.5 8.5L12 4l8.5 4.5v7L12 20l-8.5-4.5z"/><path d="M3.5 8.5L12 13l8.5-4.5M12 13v7"/>'),
   "/wholesaler/import":     S('<path d="M12 20V9m0 0l-4 4m4-4l4 4M5 7V5a2 2 0 012-2h10a2 2 0 012 2v2"/>'),

@@ -27,7 +27,7 @@ export const BAN_REASONS = [
   { code: "non_payment",    label: "Did not pay",              hint: "Owes money or repeatedly pays late." },
   { code: "bad_conduct",    label: "Bad business conduct",     hint: "Not someone I want to do business with anymore." },
   { code: "abusive",        label: "Abusive to staff",         hint: "Rude, threatening or harassing." },
-  { code: "price_leakage",  label: "Sharing my prices",        hint: "Passing my catalogue or prices to competitors." },
+  { code: "price_leakage",  label: "Sharing my prices",        hint: "Passing my products or prices to competitors." },
   { code: "duplicate",      label: "Duplicate account",        hint: "Same person, second account." },
   { code: "not_a_business", label: "Not a real business",      hint: "Not an actual shop." },
   { code: "other",          label: "Other (say why)",          hint: "Requires an explanation." },

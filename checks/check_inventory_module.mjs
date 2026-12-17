@@ -77,7 +77,7 @@ const ABSORBED = [
 // failure even though the count would still be nine if something else was
 // added in the same commit.
 const EXPECTED_NAV = [
-  "/wholesaler", "/wholesaler/orders", "/wholesaler/clients", "/wholesaler/catalogs",
+  "/wholesaler", "/wholesaler/orders", "/wholesaler/clients", "/wholesaler/storefronts",   // 18 Dec 2026, Desk #937: in the place Catalogs had
   "/wholesaler/team", "/wholesaler/inventory", "/wholesaler/import",
   "/wholesaler/integrations", "/wholesaler/settings",
 ];

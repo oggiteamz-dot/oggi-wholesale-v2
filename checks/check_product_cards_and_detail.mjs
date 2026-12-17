@@ -220,7 +220,6 @@ function viewBody(src, marker) {
 for (const [view, marker] of [
   ["Inventory (Stock pane)", "async function stockPane"],
   ["Inventory (Products pane)", "async function productsPane"],
-  ["Catalogs", "async function catalogsView"],
 ]) {
   const start = wsrc.indexOf(marker);
   const body = viewBody(wsrc, marker);

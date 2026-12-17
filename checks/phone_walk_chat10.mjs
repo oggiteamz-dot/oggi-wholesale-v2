@@ -102,7 +102,7 @@ async function wire(page, role) {
 const WALK = {
   owner: ["/owner/wholesalers", "/owner/plans"],
   wholesaler: ["/wholesaler", "/wholesaler/plan", "/wholesaler/photos", "/wholesaler/storefronts", "/wholesaler/orders",
-               "/wholesaler/clients", "/wholesaler/catalogs", "/wholesaler/inventory", "/wholesaler/team", "/wholesaler/settings"],
+               "/wholesaler/clients", "/wholesaler/storefronts", "/wholesaler/inventory", "/wholesaler/team", "/wholesaler/settings"],
   sales: ["/sales", "/sales/clients", "/sales/orders"],
   buyer: ["/buyer", "/buyer/cart", "/buyer/orders", "/buyer/favourites"],
 };

@@ -45,9 +45,10 @@ import { mountBackChip } from "../components/r164-switch.js";   // Desk #828: ba
 
 const CLASSIC_KEY = "v2:store-classic";
 
-/** Should the buyer's store open as the app? Yes, unless this tab asked for the classic list. */
+/** Should the buyer's store open as the app? Always, since 18 Dec 2026 (Desk #937): "Square Wholesale is the main thing,
+ *  no old pages". The "Classic list" button that could turn it off for a tab is gone from the Me menu. */
 export function storeAppWanted() {
-  try { return sessionStorage.getItem(CLASSIC_KEY) !== "1"; } catch { return true; }
+  return true;
 }
 
 /** Back to the app from the classic list (the link at the top of the classic list). */
@@ -959,7 +960,6 @@ export async function mountStoreApp(outlet, ctx) {
         <a href="#/buyer/favourites">${esc(t("Saved"))}</a>
         <a href="#/buyer/account">${esc(t("My account"))}</a>
         <button type="button" data-lang>${esc(lang() === "ar" ? "English" : "العربية")}</button>
-        <button type="button" data-classic>${esc(t("Classic list"))}</button>
         <button type="button" data-out class="is-danger">${esc(t("Sign out"))}</button>
       </div></div>`;
     const close = () => { back.classList.add("is-out"); setTimeout(() => back.remove(), 200); };
@@ -967,10 +967,6 @@ export async function mountStoreApp(outlet, ctx) {
     back.addEventListener("click", (e) => { if (e.target === back) close(); });
     back.querySelectorAll(".sa-menu a").forEach((a) => a.addEventListener("click", close));
     back.querySelector("[data-lang]").addEventListener("click", () => { setLang(lang() === "ar" ? "en" : "ar"); close(); applyDir(root); paintTop(); paintTabs(); paintPill(); render(false); });
-    back.querySelector("[data-classic]").addEventListener("click", () => {
-      try { sessionStorage.setItem(CLASSIC_KEY, "1"); } catch { /* private mode */ }
-      close(); teardown(); window.location.hash = "#/buyer"; window.location.reload();
-    });
     back.querySelector("[data-out]").addEventListener("click", async () => {
       close(); teardown();
       try { await devAuth.logout(); } catch { /* signed out anyway */ }

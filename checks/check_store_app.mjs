@@ -116,7 +116,8 @@ ok(/priceCart\(lines, pricingCtx\)/.test(app), "5c the order pill totals through
 
 console.log("\n6. nothing removed");
 ok(branch > 0 && buyer.indexOf("renderCatalogToolbar({", branch) > branch, "6a the classic list is still built after the app branch");
-ok(/data-classic/.test(app) && /sessionStorage\.setItem\(CLASSIC_KEY, "1"\)/.test(app), "6b Me → Classic list switches the tab back to it");
+// 18 Dec 2026, Desk #937: "no old pages" — the way back to the classic list is gone (REMOVALS-APPROVED.md).
+ok(!/data-classic/.test(app) && /export function storeAppWanted\(\) \{\s*return true;/.test(app), "6b the store always opens as the app; no Classic list button");
 ok(/Back to the store app/.test(buyer), "6c the classic list has a way back to the app");
 const sf = read("js/views/storefronts.js");
 ok(sf.indexOf("if (storeAppWanted()) {") > 0 && sf.indexOf("renderStorefrontHero({ facts, actions })") > sf.indexOf("if (storeAppWanted()) {"), "6d the visitor page is kept behind the app branch");

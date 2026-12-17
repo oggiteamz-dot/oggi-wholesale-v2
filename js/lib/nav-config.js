@@ -43,7 +43,9 @@ export const NAV_BY_ROLE = {
     // live count of who is waiting, so a request cannot sit unseen. The route
     // /wholesaler/requests still exists and is asserted by
     // checks/check_wholesaler_onboarding.mjs.
-    { icon: "🗂", label: "Catalogs", path: "/wholesaler/catalogs" },
+    // 18 Dec 2026 (Desk #937). Catalogs stood here. Hadi: "I want to scrap the concept of a catalogue completely. It's a
+    // storefront. It's a website." Same slot, so the menu is still nine.
+    { icon: "🏬", label: "Storefronts", path: "/wholesaler/storefronts" },
     { icon: "🔑", label: "Team & Buyers", path: "/wholesaler/team" },
     { icon: "📊", label: "Inventory", path: "/wholesaler/inventory" },
     //
@@ -73,7 +75,7 @@ export const NAV_BY_ROLE = {
     //
     // The same precedent, set by Batch 6 for /wholesaler/products, is why this
     // is safe to do at all.
-    { icon: "⬆️", label: "Import Catalog", path: "/wholesaler/import" },
+    { icon: "⬆️", label: "Import products", path: "/wholesaler/import" },
     { icon: "🔌", label: "Integrations", path: "/wholesaler/integrations" },
     { icon: "⚙️", label: "Settings", path: "/wholesaler/settings" },
   ],
@@ -110,7 +112,7 @@ export const NAV_BY_ROLE = {
     // tiers live. Marketplace is how you find a product; Catalog is where you
     // buy it. Two screens, two jobs.
     { icon: "🏪", label: "Marketplace", path: "/buyer/market" },
-    { icon: "◆", label: "Catalog", path: "/buyer" },
+    { icon: "◆", label: "Shop", path: "/buyer" },
     { icon: "🧺", label: "Cart", path: "/buyer/cart" },
     { icon: "📦", label: "My Orders", path: "/buyer/orders" },
     { icon: "★", label: "Favourites", path: "/buyer/favourites" },
@@ -216,7 +218,8 @@ export const SHORT_LABEL = {
   // 11 characters, and it ellipsises in a 5-slot bar at 375px like the others.
   "/buyer/market": "Market",
   "/buyer/search": "Search",
-  "/buyer": "Catalog",
+  "/buyer": "Shop",
+  "/wholesaler/storefronts": "Website",   // "Storefronts" ellipsises in a 5-slot bar at 375px
   // "Dashboard" ellipsises in a 5-slot bar at 375px once the active tab
   // takes its heavier weight. Measured, not guessed.
   "/owner": "Home",

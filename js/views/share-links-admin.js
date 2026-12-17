@@ -65,7 +65,7 @@ import { emptyState } from "../components/empty-state.js";
 import { toast } from "../components/toast.js";
 import { confirmAction } from "../components/ask.js";
 import { devAuth } from "../lib/dev-auth.js";
-import { listCatalogs } from "../data/catalogs.js";
+import { storefrontLists } from "../data/storefronts.js";
 // One line per import on purpose: checks/check_share_link_screen.mjs loads this
 // file with its imports stripped by `startsWith("import ")`, and a continuation
 // line survives that filter and then fails to parse. join.js has the same
@@ -160,14 +160,8 @@ export async function shareLinksView(outlet) {
   // The shelf list is optional and its absence must not stop a link being
   // made, so a failure here leaves the picker empty rather than throwing.
   let catalogs = [];
-  // `listCatalogs` returns { ok, rows }, NOT an array. `|| []` cannot save a
-  // truthy object, so `catalogs.map(...)` threw "catalogs.map is not a
-  // function" and took the whole Share links screen down with it -- and the
-  // try/catch above only covers the AWAIT, not the render below, so the
-  // failure surfaced as a blank page rather than as the empty list this line
-  // was clearly trying to fall back to. Broken since the screen shipped.
-  try { catalogs = (await listCatalogs(session.wid))?.rows || []; } catch { catalogs = []; }
-  if (!Array.isArray(catalogs)) catalogs = [];
+  // 174 (Desk #937): storefronts, not catalogues. One that shows everything is "Your main website" already.
+  try { catalogs = (await storefrontLists(session.wid)).filter((x) => !x.whole); } catch { catalogs = []; }
 
   let kind = "one_time";
 
@@ -220,12 +214,12 @@ export async function shareLinksView(outlet) {
       </div>
 
       <details style="margin-top:10px;">
-        <summary style="cursor:pointer;font-size:12.5px;font-weight:600;padding:4px 0;">Add a catalogue or a note</summary>
+        <summary style="cursor:pointer;font-size:12.5px;font-weight:600;padding:4px 0;">Add a storefront or a note</summary>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:8px;">
           <label style="flex:1 1 200px;min-width:0;">
-            <span style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:2px;">Land them on a catalogue</span>
+            <span style="display:block;font-size:11px;color:var(--text-secondary);margin-bottom:2px;">Which storefront it is for</span>
             <select class="input" data-f="catalog">
-              <option value="">Your whole store</option>
+              <option value="">Your main website</option>
               ${catalogs.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}
             </select>
           </label>

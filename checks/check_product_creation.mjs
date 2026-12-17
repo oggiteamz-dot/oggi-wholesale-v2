@@ -91,11 +91,11 @@ await page.click("#signin-btn");
 await page.waitForFunction(() => location.hash.includes("/wholesaler"), { timeout: 60000 }).catch(() => {});
 await page.waitForTimeout(2000);
 
-await page.goto(`http://127.0.0.1:${PORT}/index.html#/wholesaler/catalogs`, { waitUntil: "load" });
+await page.goto(`http://127.0.0.1:${PORT}/index.html#/wholesaler/inventory/products`, { waitUntil: "load" });
 await page.waitForTimeout(4500);
 await page.click('button:has-text("+ New product")');
 await page.waitForSelector(".product-builder", { timeout: 10000 });
-ok(true, "the builder opens from the catalog screen");
+ok(true, "the builder opens from the products screen");
 
 await page.fill(".product-builder .pf-grid input", PRODUCT);
 await page.fill("#pb-photos ~ * , .product-builder .pf-grid input", PRODUCT).catch(() => {});

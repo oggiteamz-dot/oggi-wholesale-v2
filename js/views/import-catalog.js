@@ -77,7 +77,7 @@ function renderPreview({ wid, defaultLocationId, planned, container, onCommitted
 async function importCatalogView(outlet) {
   const session = devAuth.getSession();
   const wid = session.wid;
-  outlet.appendChild(pageHeader("Import Catalog", "Bulk-load or update your catalog from a spreadsheet, or extract one from a photo/PDF."));
+  outlet.appendChild(pageHeader("Import products", "Bulk-load or update your products from a spreadsheet, or extract one from a photo/PDF."));
 
   const locations = await getLocations(wid);
   const defaultLocation = locations.find((l) => l.is_default) || locations[0];
@@ -133,7 +133,7 @@ async function importCatalogView(outlet) {
   aiSection.innerHTML = `
     <h4 style="margin-bottom:4px;">Import from a photo or PDF (AI-assisted)</h4>
     <div style="font-size:12px;color:var(--text-tertiary);margin-bottom:10px;">
-      Upload a photo of a price list or a PDF catalog page. The same preview/review step below applies before anything is written — nothing is imported automatically.
+      Upload a photo of a price list or a page of a PDF price list. The same preview/review step below applies before anything is written — nothing is imported automatically.
     </div>
   `;
   const aiFileInput = document.createElement("input");
