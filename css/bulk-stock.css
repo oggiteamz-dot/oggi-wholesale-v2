@@ -30,3 +30,5 @@
 .pb-cell-add{display:flex;align-items:center;gap:4px}
 .pb-cell-add span{font-weight:700;color:var(--text-secondary)}
 .pb-inv-warn{margin:10px 0;padding:10px 12px;border-radius:10px;background:#fffbeb;border:1px solid #f59e0b;color:#7c4a03;font-size:13.5px}
+/* the attribute alone lost to .pf-field{display} (Desk #937) */
+.pb-product-barcode[hidden],#pb-make-codes[hidden]{display:none!important}

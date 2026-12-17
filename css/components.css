@@ -2073,6 +2073,10 @@ textarea.input { height: auto; padding: var(--space-3); min-height: 88px; resize
   animation: pdrawer-in-right 180ms cubic-bezier(.22,.61,.36,1);
 }
 
+/* Desk #937 (17 Dec 2026): v3.css gives every .card `position: relative`, which unpinned this window — it opened at the
+   top left, grew past the screen, and scrolling moved the page behind it instead. */
+.pdrawer.card { position: absolute; overflow: hidden; }
+
 /* The head must not scroll away -- Close is the way out and it stays put. */
 .pdrawer-head {
   position: sticky; top: 0; z-index: 1;
