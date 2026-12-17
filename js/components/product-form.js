@@ -71,6 +71,9 @@ import { renderScanBar } from "./scan-bar.js";
 import { uniqueNameForHex } from "../lib/colour-names.js";
 import { createCutState, seedCuts, sortByColourRank, decorateColourRow, allCutsButton, applyPendingCuts } from "./pf-colour-cuts.js";   // 13 Dec 2026, Desk #823
 import { seedColourPhotos } from "./pf-colour-cuts.js";   // 13 Dec 2026, Desk #823: an edit keeps each colour's photos
+import { createBulkStock } from "./bulk-stock.js";   // 17 Dec 2026, Desk #937: series × boxes, copied colour to colour, checked against the invoice
+import { KIND_LABEL, kindOf } from "../lib/product-pictures.js";   // Desk #937 (173): pictures belong to the product
+import { hexForName } from "../lib/colour-names.js";
 import { mountMainPhoto, mainPhotoHost } from "./r164-main-photo.js";   // 13 Dec 2026, Desk #826 (Recording 164): the main photo + 360° add-on
 import { mountBestTick, bestTickHost } from "./r829-best-tick.js";   // Desk #829 (fix D): the "Best seller" tick
 
@@ -146,6 +149,7 @@ export function renderProductForm({
   // The host supplies it, for the same reason it supplies onOpenSellingSetup:
   // a component must not reach into a view. Signature: (variant) => void.
   onOpenStock = null,
+  onMakeBarcodes = null,   // Desk #937: () => [{ variantId, barcode }]
   onSubmit = async () => ({ ok: true }), onCancel = () => {},
 } = {}) {
   const isEdit = !!initial;
@@ -154,7 +158,9 @@ export function renderProductForm({
   if (!locations.length && hasLocation) locations = [{ id: null, name: locationName || "your warehouse", is_default: true }];
 
   // ---- state ----
-  const photos = [];            // { file, url, id }
+  const photos = [];            // { file, url, id, kind }
+  let hideCloseups = !!initial?.hideCloseups;   // 173 (Desk #937)
+  let invoiceWarned = false;                    // Desk #937: the first Save warns, the second saves
   // CR-0004. `photoIds` is the real answer to "which photographs are this
   // colour's", and `photoId` is kept as its FIRST entry rather than deleted --
   // the eyedropper, openColourPicker() and the swatch preview all read
@@ -272,7 +278,7 @@ export function renderProductForm({
       <div class="pf-section-head"><h4>Sizes and stock</h4>
         <p>Set the sizes once; any colour that differs can have its own.</p></div>
       <div class="pb-sizes" id="pb-sizes"></div>
-      <div class="pf-field pf-span-2 pb-product-barcode">
+      <div class="pf-field pf-span-2 pb-product-barcode" hidden><!-- Desk #937 (Recording 168, 01:00): the model number is the product's code, so this is not asked any more. A code saved here before is kept and still scans. -->
         <label class="pf-label" for="${ids.barcode}">Barcode for the whole product <span class="pf-optional">optional</span></label>
         <div class="pb-cell-bc">
           <input class="input" id="${ids.barcode}" autocomplete="off" placeholder="One code for every colour and size">
@@ -282,7 +288,9 @@ export function renderProductForm({
         <p class="pf-error" data-for="${ids.barcode}" hidden></p>
       </div>
 
+      <div id="pb-bulk"></div>
       <div class="pb-scan" id="pb-scan"></div>
+      <button type="button" class="btn btn-secondary btn-sm" id="pb-make-codes" hidden>Make barcodes for the sizes that have none</button>
       <div class="pb-grid" id="pb-grid"></div>
 
       <!-- CR-0006. AFTER the grid, never before it. Hadi: "at the end, when
@@ -336,6 +344,21 @@ export function renderProductForm({
   // "colourId|size" -> [{ locationId, qty }]. Sparse on purpose: a cell with no
   // entry means "not split", which is different from "split into nothing".
   const stockSplit = {};
+  // Desk #937: series × boxes. On a new product it fills the opening stock; on an existing one, pieces to ADD — both are
+  // saved with the form, so entering stock never closes it.
+  const bulk = createBulkStock({ colours: () => colours, field: isEdit ? "add" : "qty", onFill: () => { invoiceWarned = false; syncCells(); } });
+  $("#pb-bulk").appendChild(bulk.el);
+  if (!document.getElementById("bulk-stock-css")) {
+    const l = document.createElement("link"); l.id = "bulk-stock-css"; l.rel = "stylesheet"; l.href = "css/bulk-stock.css"; document.head.appendChild(l);
+  }
+  /** The series changed: put the new numbers in the cells below without redrawing them (the typing keeps its place). */
+  function syncCells() {
+    colours.forEach((c) => {
+      c.sizes.forEach((s) => { const n = gridHost.querySelector(`[data-cell-qty="${CSS.escape(`${c.id}|${s}`)}"]`); if (n) n.value = String(c.cells[s]?.[isEdit ? "add" : "qty"] || (isEdit ? "" : 0)); });
+      updateTotal(c);
+    });
+    paintWarehouses();
+  }
   const supplierHost = $("#pb-supplier");
   const scanHost = $("#pb-scan");
   const status = $(".pf-status");
@@ -353,6 +376,15 @@ export function renderProductForm({
         <img src="${p.url}" alt="Product photo ${i + 1}">
         ${i === 0 ? '<span class="pb-photo-primary">Main</span>' : ""}
       `;
+      // 173 (Desk #937): what this picture is — the colour it belongs to, or that it belongs to the whole item.
+      {
+        const on = colours.filter((c) => (c.photoIds || []).includes(p.id)).map((c) => c.name || "a colour");
+        const kind = document.createElement("span");
+        kind.className = "pb-photo-kind";
+        kind.textContent = on.length ? on.join(", ") : (p.kind && p.kind !== "photo" && p.kind !== "colour" && p.kind !== "main" ? KIND_LABEL[p.kind] : colours.length ? "No colour" : "");
+        if (!on.length && colours.length && kind.textContent === "No colour") kind.classList.add("is-free");
+        if (kind.textContent) cell.appendChild(kind);
+      }
       // Tapping a photo opens the colour picker on THAT photo. Picking colours
       // is what these thumbnails are for; reordering is the rarer act, so it
       // gets its own button below rather than owning the whole tile.
@@ -362,6 +394,7 @@ export function renderProductForm({
       del.type = "button";
       del.className = "pb-photo-del";
       del.setAttribute("aria-label", `Remove photo ${i + 1}`);
+      del.title = "Remove this picture from the item for good";
       del.textContent = "×";
       del.addEventListener("click", (ev) => {
         ev.stopPropagation();
@@ -401,12 +434,25 @@ export function renderProductForm({
     add.querySelector("input").addEventListener("change", (ev) => {
       [...ev.target.files].forEach((file) => {
         if (!file.type.startsWith("image/")) return;
-        photos.push({ file, url: URL.createObjectURL(file), id: nid() });
+        photos.push({ file, url: URL.createObjectURL(file), id: nid(), kind: "photo" });
       });
       ev.target.value = "";
       paintPhotos(); paintColours();
     });
     photosHost.appendChild(add);
+
+    // 173 (Desk #937). Hadi: "The second you de-link a picture from a colour, it's removed from the product. That's a
+    // bad thing." The rule is said where the pictures are, and the close-ups get their own switch.
+    let foot = el.querySelector("#pb-pics-foot");
+    if (!foot) { foot = document.createElement("div"); foot.id = "pb-pics-foot"; photosHost.after(foot); }
+    foot.innerHTML = photos.length ? `<p class="pb-pics-note">Only × removes a picture. Taking one off a colour keeps it here, on the item.</p>` : "";
+    if (photos.some((p) => p.kind === "closeup")) {
+      const lab = document.createElement("label");
+      lab.className = "pb-closeups";
+      lab.innerHTML = `<input type="checkbox" data-hide-closeups ${hideCloseups ? "checked" : ""}><span>Hide close-ups from the small pictures (buyers still see them full screen)</span>`;
+      lab.querySelector("input").addEventListener("change", (e) => { hideCloseups = e.target.checked; });
+      foot.appendChild(lab);
+    }
   }
 
   // =========================================================================
@@ -684,7 +730,7 @@ export function renderProductForm({
         label.className = "pb-colour-photos-label";
         label.textContent = tagged.length
           ? `${tagged.length} photo${tagged.length === 1 ? "" : "s"} for ${c.name || "this colour"}`
-          : `No photo for ${c.name || "this colour"} yet — buyers will see an empty frame`;
+          : `No picture on ${c.name || "this colour"} yet — tap the one that shows it`;
         if (!tagged.length) label.classList.add("pb-colour-photos-none");
         pickWrap.appendChild(label);
 
@@ -697,7 +743,7 @@ export function renderProductForm({
           btn.className = "pb-photo-tag" + (on ? " is-on" : "");
           btn.setAttribute("aria-pressed", on ? "true" : "false");
           btn.setAttribute("aria-label",
-            `${on ? "Remove" : "Use"} this photo for ${c.name || "this colour"}`);
+            `${on ? "Take this picture off" : "Put this picture on"} ${c.name || "this colour"} (it stays on the item)`);
           btn.title = btn.getAttribute("aria-label");
           btn.innerHTML = `<img src="${p.url}" alt="">`;
           btn.addEventListener("click", () => {
@@ -708,7 +754,7 @@ export function renderProductForm({
             else c.photoIds.push(p.id);
             c.photoId = c.photoIds[0] || null;
             syncPhotoIds(c);
-            paintColours();
+            paintColours(); paintPhotos();
           });
           strip.appendChild(btn);
         });
@@ -723,6 +769,7 @@ export function renderProductForm({
         // natural way to say "you choose" -- so this is not a one-way latch.
         c.nameTyped = ev.target.value.trim() !== "";
         paintGrid();   // the grid's row labels follow the name as it is typed
+        paintPhotos(); // and so do the pictures' labels (Desk #937)
       });
 
       const tools = document.createElement("div");
@@ -847,7 +894,7 @@ export function renderProductForm({
     field.innerHTML = `
       <label class="pf-label" for="${ids.sizes}">Sizes, comma separated</label>
       <input class="input" id="${ids.sizes}" value="${esc(defaultSizes.join(", "))}" autocomplete="off">
-      <p class="pf-hint">Applies to every colour that has not been given its own.</p>
+      <p class="pf-hint">${isEdit ? "Change them here and every colour changes with them. A colour with its own sizes keeps its own." : "Applies to every colour that has not been given its own."}</p>
     `;
     field.querySelector("input").addEventListener("change", (ev) => {
       defaultSizes = parseSizes(ev.target.value);
@@ -876,8 +923,13 @@ export function renderProductForm({
   }
 
   function autoSku(c, size) {
-    const base = tok(el.querySelector(`#${ids.name}`).value, 3);
-    return `${base}-${tok(c.name, 3)}-${tok(size, 3)}`;
+    // Desk #937 (Recording 168): the model number IS the product's code, so the codes under it start with it. Two
+    // colours that begin the same ("white / blue", "white / black") must not end up with one code.
+    const model = String(el.querySelector(`#${ids.code}`)?.value || "").trim().toUpperCase().replace(/[^A-Z0-9-]+/g, "");
+    const base = model || tok(el.querySelector(`#${ids.name}`).value, 3);
+    const t3 = tok(c.name, 3);
+    const twin = colours.slice(0, colours.indexOf(c)).filter((x) => tok(x.name, 3) === t3).length;
+    return `${base}-${t3}${twin ? twin + 1 : ""}-${tok(size, 6)}`;
   }
 
   // =========================================================================
@@ -1317,6 +1369,7 @@ export function renderProductForm({
     // Deferred: paintWarehouses reads the cells this function is about to
     // rebuild, so it runs after, not during.
     setTimeout(paintWarehouses, 0);
+    if (!bulk.hasFocus()) bulk.paint();   // Desk #937
     gridHost.innerHTML = "";
     if (!colours.length) {
       const p = document.createElement("p");
@@ -1446,6 +1499,7 @@ export function renderProductForm({
             ? "Stock changes through Receive & transfer so every movement is dated and explained. Tap to receive stock into this size without leaving this form."
             : "Stock changes through Receive & transfer so every movement is dated and explained. Close this form and open Inventory to change it.";
           held.style.cssText = "background:none;border:0;padding:2px 4px;font:inherit;color:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px;";
+          held.dataset.onhandFor = `${c.id}|${size}`;
           held.addEventListener("click", (e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -1470,6 +1524,20 @@ export function renderProductForm({
             toast("Stock is changed in Inventory → Stock, so every movement is dated and explained. Close this form to go there.", { type: "info" });
           });
           cell.appendChild(held);
+          const addWrap = document.createElement("span");
+          addWrap.className = "pb-cell-add";
+          addWrap.innerHTML = `<span aria-hidden="true">+</span>`;
+          const addIn = document.createElement("input");
+          addIn.className = "input"; addIn.inputMode = "numeric"; addIn.autocomplete = "off"; addIn.placeholder = "0";
+          addIn.dataset.cellQty = `${c.id}|${size}`;
+          addIn.value = String(c.cells[size]?.add || "");
+          addIn.setAttribute("aria-label", `Pieces to add to ${c.name || "colour"} ${size}`);
+          addIn.addEventListener("input", () => {
+            c.cells[size] = { ...(c.cells[size] || { qty: 0, sku: "", barcode: "" }), add: Math.max(0, parseInt(addIn.value.replace(/[^0-9]/g, ""), 10) || 0) };
+            invoiceWarned = false; updateTotal(c); bulk.paintCount();
+          });
+          addWrap.appendChild(addIn);
+          cell.appendChild(addWrap);
         } else {
           const qty = document.createElement("input");
           qty.className = "input";
@@ -1479,6 +1547,7 @@ export function renderProductForm({
           qty.inputMode = "numeric";
           qty.id = inputId;
           qty.value = String(c.cells[size]?.qty ?? 0);
+          qty.dataset.cellQty = `${c.id}|${size}`;
           qty.setAttribute("aria-label", `${c.name || "colour"} ${size} opening quantity`);
           qty.addEventListener("input", () => {
             c.cells[size] = c.cells[size] || { qty: 0, sku: "", barcode: "" };
@@ -1488,6 +1557,7 @@ export function renderProductForm({
             // a stale split pointing at a quantity that no longer exists.
             paintWarehouses();
             updateTotal(c);
+            invoiceWarned = false; bulk.paintCount();
           });
           qty.addEventListener("focus", () => aimScanner(c.id, size));
           cell.appendChild(qty);
@@ -1564,8 +1634,9 @@ export function renderProductForm({
 
   function updateTotal(c) {
     const t = Object.values(c.cells).reduce((a, v) => a + (v.qty || 0), 0);
+    const plus = Object.values(c.cells).reduce((a, v) => a + (v.add || 0), 0);   // Desk #937: pieces about to be added
     const node = el.querySelector(`[data-total="${c.id}"]`);
-    if (node) node.textContent = `${t} unit${t === 1 ? "" : "s"}`;
+    if (node) node.textContent = `${t} unit${t === 1 ? "" : "s"}${plus ? ` + ${plus} to add` : ""}`;
   }
 
   // =========================================================================
@@ -1596,6 +1667,8 @@ export function renderProductForm({
           size,
           barcode: cell.barcode || "",
           openingStock: cell.qty || 0,
+          addStock: isEdit ? cell.add || 0 : 0,   // Desk #937
+          variantId: cell.variantId || null,      // Desk #937: renaming a colour keeps the same item, its stock and its orders
         });
       });
     });
@@ -1625,7 +1698,10 @@ export function renderProductForm({
       // too -- "Make main" and the × button were doing nothing on save,
       // because a list of new files cannot express "this one was removed" or
       // "these two swapped places".
-      photoStrip: photos.map((p) => (p.file ? { file: p.file } : { url: p.url })),
+      photoStrip: photos.map((p) => (p.file ? { file: p.file, kind: p.kind || "photo" } : { url: p.url, kind: p.kind || kindOf(p.url) })),
+      photosOpened: isEdit ? (initial?.images || []) : undefined,   // 173: what this form opened with — a picture that arrived since is never counted as removed
+      hideCloseups,
+      stockNote: bulk.invoice() ? `Invoice of ${bulk.invoice()} pieces` : "",
       supplierId: selectedSupplierId || null,
       barcode: v(ids.barcode).trim(),
       // CR-0006. Keyed by SKU, because that is what the server matches on --
@@ -1863,6 +1939,19 @@ export function renderProductForm({
     const draft = readDraft();
     if (!validate(draft)) return { ok: false };
 
+    // Desk #937: the invoice check. It warns once and lets the second press through — sometimes the invoice is wrong.
+    const inv = bulk.check();
+    el.querySelector(".pb-inv-warn")?.remove();
+    if ((inv.state === "short" || inv.state === "over") && !invoiceWarned) {
+      invoiceWarned = true;
+      const w = document.createElement("p");
+      w.className = "pb-inv-warn";
+      w.setAttribute("role", "alert");
+      w.textContent = `${Math.abs(inv.diff)} piece${Math.abs(inv.diff) === 1 ? "" : "s"} ${inv.state === "short" ? "missing" : "too many"} compared with the invoice (${bulk.invoice()}). Check the sizes, or press save again to keep it like this.`;
+      $("#pb-save").parentElement.before(w);
+      return { ok: false };
+    }
+
     const save = $("#pb-save");
     save.disabled = true;
     save.textContent = "Creating…";
@@ -1898,7 +1987,7 @@ export function renderProductForm({
     // are visibly in the middle of.
     if (!savedProductId && result.productId) savedProductId = result.productId;
     await applyPendingCuts(cutState, colours, savedProductId);   // 13 Dec 2026, Desk #823: cut-outs made before the product existed
-    if (savedProductId) mountMainPhoto(mainPhotoHost(el, $("#pb-save")), savedProductId, { ask: !isEdit }).catch(() => {});   // Desk #826
+    if (savedProductId) mountMainPhoto(mainPhotoHost(el, $("#pb-save")), savedProductId, { strip: false }).catch(() => {});   // Desk #826
     if (savedProductId) mountBestTick(bestTickHost(el, $("#pb-save")), savedProductId).catch(() => {});   // Desk #829
     paintColours();
     const model = el.querySelector(`#${ids.model}`)?.value || "open";
@@ -1915,7 +2004,21 @@ export function renderProductForm({
   }
 
   $("#pb-save").addEventListener("click", () => { doSave(); });
-  if (isEdit && initial?.id) mountMainPhoto(mainPhotoHost(el, $("#pb-save")), initial.id).catch(() => {});   // Desk #826: pick the main photo
+  // Desk #937: each colour and size has its own barcode — typed, scanned, or made here. Only empty ones are filled.
+  if (isEdit && onMakeBarcodes) {
+    const mk = $("#pb-make-codes");
+    mk.hidden = false;
+    mk.addEventListener("click", async () => {
+      mk.disabled = true;
+      const made = new Map((await onMakeBarcodes() || []).map((r) => [r.variantId, r.barcode]));
+      let n = 0;
+      colours.forEach((c) => Object.values(c.cells).forEach((x) => { if (!x.barcode && made.has(x.variantId)) { x.barcode = made.get(x.variantId); n++; } }));
+      mk.disabled = false;
+      paintGrid();
+      toast(n ? `${n} barcode${n === 1 ? "" : "s"} made.` : "Every saved size already has a barcode.", { type: n ? "success" : "info" });
+    });
+  }
+  if (isEdit && initial?.id) mountMainPhoto(mainPhotoHost(el, $("#pb-save")), initial.id, { strip: false }).catch(() => {});   // Desk #826: pick the main photo
   if (isEdit && initial?.id) mountBestTick(bestTickHost(el, $("#pb-save")), initial.id).catch(() => {});   // Desk #829: tick it as a best seller
 
   el.querySelector("[data-scan-product]")?.addEventListener("click", () => {
@@ -1960,7 +2063,7 @@ export function renderProductForm({
     // picked files: they have a url but no File, so the save path must not
     // try to re-upload them.
     (initial.images || []).forEach((url) => {
-      photos.push({ file: null, url, id: nid(), existing: true });
+      photos.push({ file: null, url, id: nid(), existing: true, kind: (initial.imageKinds || {})[url] || kindOf(url) });
     });
 
     // 13 Dec 2026, Desk #823: in the wholesaler's colour order — saving writes the form's order back as colorRank,
@@ -1974,7 +2077,7 @@ export function renderProductForm({
       let c = byColour.get(cname.toLowerCase());
       if (!c) {
         c = {
-          id: nid(), name: cname, hex: v.colorHex || "#111827",
+          id: nid(), name: cname, hex: v.colorHex || hexForName(cname) || "#111827",
           photoId: null, sizes: [], cells: {},
           nameTyped: true,     // a name that already shipped is not a guess
           custom: true,        // its sizes are its own, not the shared run
@@ -1993,6 +2096,15 @@ export function renderProductForm({
         variantId: v.id,
       };
     });
+    // Desk #937: when the colours share one size run, that run is the form's — so a size added by mistake (the 35 that
+    // came in from Estalon) is taken off every colour in one edit instead of five.
+    const runs = new Map();
+    colours.forEach((c) => { const k = c.sizes.join("|"); runs.set(k, (runs.get(k) || 0) + 1); });
+    const common = [...runs.entries()].sort((a, b) => b[1] - a[1])[0];
+    if (common) {
+      defaultSizes = common[0].split("|").filter(Boolean);
+      colours.forEach((c) => { c.custom = c.sizes.join("|") !== common[0]; });
+    }
   }
 
   seedCuts(cutState, colours, initial?.variants);   // 13 Dec 2026, Desk #823: the cut-outs it already has
@@ -2010,6 +2122,15 @@ export function renderProductForm({
 
   return {
     el,
+    /** Desk #937: stock received while this form is open — only the number changes, nothing typed here is lost. */
+    setOnHand(colourName, size, n) {
+      const c = colours.find((x) => x.name.trim().toLowerCase() === String(colourName || "").trim().toLowerCase());
+      if (!c || !c.sizes.includes(size)) return;
+      c.cells[size] = { ...(c.cells[size] || { sku: "", barcode: "" }), qty: n };
+      const b = gridHost.querySelector(`[data-onhand-for="${CSS.escape(`${c.id}|${size}`)}"]`);
+      if (b) b.textContent = `${n} on hand`;
+      updateTotal(c);
+    },
     focus: () => el.querySelector(`#${ids.name}`)?.focus(),
     reset: () => {
       photos.splice(0).forEach((p) => URL.revokeObjectURL(p.url));

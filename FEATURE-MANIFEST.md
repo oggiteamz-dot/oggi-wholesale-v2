@@ -1147,6 +1147,10 @@ broke · ❌ not built
 | 817 | **demo-square shows Best sellers today** — 8 products ticked across shirts, trousers, chinos and tees | migration 154 (data) | walked live at 390 px (Desk #829) | ⚠️ |
 | 818 | **Fewer banners on the tile photo** — the "how it's sold" chip (Series 1-2-1-1-1, By colour · 5 pcs, Min 6 per colour) leaves the photo and sits in the tile's text right under the model code; only the flags stay on the photo (Hadi, 13 Dec 22:51) | `js/lib/r831-tiles.js`, `css/r831.css`; `r164-store.js` flagTiles (inserted line) | `check_r831_tiles.mjs` 1a–3, 4d | ✅ |
 | 819 | **Two flag looks for Baba to pick** — corner ribbons (first flag top-left, second top-right) or two thin ribbons on the left; switched by `.sa[data-flags]`, neither on until chosen | `css/r831.css`, `r831-tiles.js` `setFlagLook()` | `check_r831_tiles.mjs` 4a–4b | ✅ |
+| 820 | **Pictures belong to the product** — taking one off a colour keeps it on the item; only × removes it, and × is remembered; a picture that arrives while the form is open is kept; close-ups can be hidden from the small pictures | `js/lib/product-pictures.js`, `js/data/products-admin.js` (`saveGallery`), `js/components/product-form.js`, migration 173 | `check_pictures_stay.mjs` (21) — drives the real editor at phone width and reads what is written | ✅ |
+| 821 | **Stock never throws you out** — receiving or adding pieces keeps the editor open with everything unsaved, and saving returns to the same place in the list | `js/views/wholesaler.js` (`keepPlace`), `js/components/product-form.js` (`setOnHand`) | `check_pictures_stay.mjs` (21) — drives the real editor at phone width and reads what is written | ✅ |
+| 822 | **Series × boxes** — one box per colour times the number of boxes, copied to the next colour with one tap, counted against the invoice (warns once, never blocks); selling without any quantity works | `js/components/bulk-stock.js`, `css/bulk-stock.css` | `check_pictures_stay.mjs` (21) — drives the real editor at phone width and reads what is written | ✅ |
+| 823 | **A renamed colour is the same goods** — same items, stock, orders and boxes | `js/data/products-admin.js` (`updateProduct`) | `check_pictures_stay.mjs` (21) — drives the real editor at phone width and reads what is written | ✅ |
 
 
 
@@ -1154,8 +1158,8 @@ broke · ❌ not built
 
 | | |
 |---|---|
-| Features listed | **819** |
-| Enforced and proven (✅) | **756** |
+| Features listed | **823** |
+| Enforced and proven (✅) | **760** |
 | Present but unproven (⚠️) | **63** |
 | Not built (❌) | **0** |
 | **Features lost since the last count** | **0** |

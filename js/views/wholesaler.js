@@ -78,7 +78,7 @@ import { updateCatalogSettings, addProductsToCatalog, DISCOUNT_MODES,
 // Chat 5 (145): offers, and which catalogs a product is in.
 import { updateCatalogOffer, setProductOfferPct, offerStatus, beirutToday,
          catalogMembership, isOnDisplay } from "../data/catalogs.js";
-import { createProduct, getProductForEdit, getProductDetail, updateProduct } from "../data/products-admin.js";
+import { createProduct, getProductForEdit, getProductDetail, updateProduct, galleryUrls } from "../data/products-admin.js";
 import { sellingModelBadge } from "../lib/selling-model.js";
 import { openModal, closeModal } from "../lib/modal-stack.js";
 import { openReceiveDialog } from "../components/receive-dialog.js";
@@ -5027,6 +5027,20 @@ async function openProductView(productId, onEdited) {
 // object drift: the edit one always ends up missing the field the create one
 // gained last week, and then a wholesaler cannot fix the thing they just
 // created. Same component, same validation, same grid, filled in.
+/** Desk #937 (Recording 168, 17:30: "when I press create, take me straight back to my place"). A list that redraws itself
+ *  after a save starts again at the top; this puts the page back where it was once the list is tall enough again. */
+function keepPlace(redraw, productId = null) {
+  const y = window.scrollY;
+  redraw();
+  let tries = 0;
+  const back = () => {
+    const tile = productId && document.querySelector(`[data-product-id="${CSS.escape(productId)}"]`);
+    if (document.documentElement.scrollHeight - window.innerHeight >= y) { window.scrollTo(0, y); if (tile || tries > 4) return; }
+    if (tries++ < 40) setTimeout(back, 100);
+  };
+  setTimeout(back, 60);
+}
+
 async function openProductEditor(productId, onSaved) {
   if (!productId) { toast("That product could not be identified.", { type: "danger" }); return; }
   const session = devAuth.getSession();
@@ -5050,13 +5064,11 @@ async function openProductEditor(productId, onSaved) {
   const colourBarcodes = {};
   loaded.colourBarcodes.forEach((cb) => { colourBarcodes[String(cb.color).toLowerCase()] = cb.barcode; });
 
-  const images = [];
-  loaded.variants.forEach((v) => {
-    [v.image_url, ...(Array.isArray(v.images) ? v.images : [])].forEach((u) => {
-      const url = String(u || "").trim();
-      if (url && !images.includes(url)) images.push(url);
-    });
-  });
+  // 173 (Desk #937): the product's own pictures, the main one first, then anything a colour has that the list does not.
+  const images = galleryUrls(loaded.product, loaded.variants);
+  const imageKinds = Object.fromEntries((loaded.product.gallery || []).map((g) => [g.url, g.kind]));
+  const heroUrl = loaded.variants.find((v) => !v.archived && v.extra_attrs?.heroImage)?.extra_attrs.heroImage;
+  if (heroUrl && images.includes(heroUrl)) images.unshift(...images.splice(images.indexOf(heroUrl), 1));
 
   const initial = {
     // id added 23 Aug 2026 (Batch 8D): the form needs it to know whether the
@@ -5072,6 +5084,8 @@ async function openProductEditor(productId, onSaved) {
     barcode: loaded.product.barcode,
     supplierId: loaded.product.supplier_id,
     images,
+    imageKinds,                                        // 173
+    hideCloseups: !!loaded.product.hide_closeups,      // 173
     colourBarcodes,
     variants: loaded.variants
       .filter((v) => !v.archived)
@@ -5113,6 +5127,11 @@ async function openProductEditor(productId, onSaved) {
     // the modal stack supports two deep, so the editor is still underneath,
     // still holding every unsaved photo and every grid cell, when the receipt
     // finishes.
+    onMakeBarcodes: async () => {   // Desk #937
+      const { assigned, error } = await assignInternalBarcodes(wid, { productId });
+      if (error) toast("The barcodes could not be made. Try again.", { type: "danger" });
+      return assigned;
+    },
     onOpenStock: (v) => {
       const variant = loaded.variants.find(
         (x) => !x.archived && x.extra_attrs?.color === v.colourName && x.extra_attrs?.size === v.size
@@ -5140,22 +5159,23 @@ async function openProductEditor(productId, onSaved) {
             baseCost: variant.cost, freightCost: freight, dutyCost: duty, otherCost: other,
           });
         }
-        // Reopen the editor on fresh data so the figure the person just
-        // changed is the figure they see. Refetching rather than adding qty
-        // to what is on screen: another device may have moved the same stock.
         toast(`Received ${qty} units`, { type: "success" });
-        close();
-        openProductEditor(productId, onSaved);
+        // Desk #937 (17 Dec 2026). This used to close the editor and open it again on fresh data. Recording 168, 17:09:
+        // "every time I put in a size it throws me out of the product and brings me back at the top". Worse: everything
+        // not saved yet went with it — Hadi's unlinked pictures came back linked, and the next Save wrote that down.
+        // The editor stays; only this number changes, read back from the server.
+        const now = (await getStockTable(wid)).filter((r) => r.variantId === variant.id).reduce((n, r) => n + r.onHand, 0);
+        form.setOnHand(v.colourName, v.size, now || (v.onHand || 0) + qty);
         return { ok: true };
       });
     },
     onCancel: close,
     onSubmit: async (draft) => {
-      const res = await updateProduct(productId, draft);
+      const res = await updateProduct(productId, { ...draft, locationId: draft.locationId || locations[0]?.id || null });
       if (res.ok) {
         toast(res.message, { type: res.failed?.length ? "warning" : "success" });
         close();
-        onSaved?.();
+        keepPlace(() => onSaved?.(), productId);   // Desk #937: back to the same item in the list, not the top of it
       }
       return res;
     },

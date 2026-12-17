@@ -18,6 +18,7 @@ import { esc, money } from "../lib/utils.js";
 import { sortSizes } from "../lib/size-order.js";
 import { packBreakdown } from "../lib/pack-breakdown.js";
 import { t } from "../lib/i18n.js";   // Chat 7 (Desk #778): new words on this card in English + Arabic
+import { picturesFor } from "../lib/product-pictures.js";   // 173 (Desk #937): a colour's own pictures, then the product's
 import { openPhotoViewer } from "../lib/photo-viewer.js";   // Chat 7: "tap again and it opens big"
 import { orderColours, orderPacks, packPhotos } from "../lib/colour-order.js";   // 13 Dec 2026: colour order + a photo per pack
 import { cutoutOf, packCutouts } from "../lib/colour-order.js";   // 13 Dec 2026, 00:40: colours as see-through cut-outs
@@ -151,40 +152,56 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
     photo.appendChild(ph);
   }
 
+  // 173 (17 Dec 2026, Desk #937): the big picture, and the other pictures of this colour and of the item itself small
+  // underneath it. Tap a small one to see it big; tap the big one for full screen. Close-ups belong to the item, so
+  // they show for every colour — unless the wholesaler hid them from the small row; full screen always has them all.
+  let shownUrl = null;
   function renderPhoto() {
-    const urls = photosFor(selectedColor);
-    if (!urls.length) { renderPlaceholder(); return; }
-    photo.innerHTML = "";
-    const img = document.createElement("img");
-    // setAttribute, not the IDL properties: jsdom does not implement
-    // HTMLImageElement.loading/decoding, so assigning the property leaves no
-    // attribute for checks/check_buyer_product_card.mjs to see -- and a
-    // lazy-loading promise nothing can verify is a promise that quietly stops
-    // being true. The attribute form behaves identically in every browser.
-    img.setAttribute("loading", "lazy");
-    img.setAttribute("decoding", "async");
-    img.alt = `${product.name}${selectedColor ? ` in ${selectedColor}` : ""}`;
-    img.style.cssText = "width:100%;height:100%;object-fit:cover;display:block;";
-    // A storage object can be deleted, made private, or simply 404. Whatever
-    // the reason, the reader gets the placeholder, not a torn-page icon.
-    img.addEventListener("error", renderPlaceholder, { once: true });
-    img.src = urls[0];
-    photo.appendChild(img);
-
-    // More than one photo for this colour: say how many, and let the count
-    // open the viewer that already exists rather than building a second one.
-    if (urls.length > 1) {
-      const more = document.createElement("button");
-      more.type = "button";
-      more.className = "btn btn-sm";
-      more.style.cssText = "position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.62);color:#fff;border:0;border-radius:999px;padding:3px 10px;font-size:11px;";
-      more.textContent = `+${urls.length - 1} more`;
-      more.setAttribute("aria-label", `View all ${urls.length} photos of ${product.name}`);
-      more.addEventListener("click", () => {
-        const source = product.variants.find((v) => v.color === selectedColor) || product.variants[0];
-        openHologramModal({ images: urls, colorHex: source?.colorHex, productName: product.name });
+    const own = photosFor(selectedColor);
+    const small = picturesFor(product, selectedColor, { small: true });
+    const all = picturesFor(product, selectedColor);
+    if (!small.includes(shownUrl) || !own.length) shownUrl = own[0] || null;
+    if (!own.length) renderPlaceholder(); else photo.innerHTML = "";
+    if (shownUrl) {
+      const img = document.createElement("img");
+      // setAttribute, not the IDL properties: jsdom does not implement
+      // HTMLImageElement.loading/decoding, so assigning the property leaves no
+      // attribute for checks/check_buyer_product_card.mjs to see -- and a
+      // lazy-loading promise nothing can verify is a promise that quietly stops
+      // being true. The attribute form behaves identically in every browser.
+      img.setAttribute("loading", "lazy");
+      img.setAttribute("decoding", "async");
+      img.alt = `${product.name}${selectedColor ? ` in ${selectedColor}` : ""}`;
+      img.style.cssText = "width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in;";
+      // A storage object can be deleted, made private, or simply 404. Whatever
+      // the reason, the reader gets the placeholder, not a torn-page icon.
+      img.addEventListener("error", renderPlaceholder, { once: true });
+      img.src = shownUrl;
+      img.addEventListener("click", () => openPhotoViewer(all, { label: product.name, start: Math.max(0, all.indexOf(shownUrl)) }));
+      photo.appendChild(img);
+    }
+    if (small.length > 1 || (!own.length && small.length)) {
+      const row = document.createElement("div");
+      row.className = "pc-thumbs";
+      row.setAttribute("data-testid", "pc-thumbs");
+      row.style.cssText = "position:absolute;inset-inline:8px;bottom:8px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;";
+      small.forEach((u, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.setAttribute("aria-label", `Photo ${i + 1} of ${small.length}`);
+        b.setAttribute("aria-pressed", String(u === shownUrl));
+        b.style.cssText = `flex:0 0 auto;width:44px;height:54px;padding:0;border-radius:8px;overflow:hidden;cursor:pointer;background:#fff;border:2px solid ${u === shownUrl ? "#111" : "rgba(255,255,255,.9)"};box-shadow:0 1px 4px rgba(0,0,0,.18);`;
+        const im = document.createElement("img");
+        im.setAttribute("loading", "lazy");
+        im.alt = "";
+        im.style.cssText = "width:100%;height:100%;object-fit:cover;display:block;";
+        im.addEventListener("error", () => b.remove(), { once: true });
+        im.src = u;
+        b.appendChild(im);
+        b.addEventListener("click", () => { if (!own.length) { openPhotoViewer(all, { label: product.name, start: Math.max(0, all.indexOf(u)) }); return; } shownUrl = u; renderPhoto(); });
+        row.appendChild(b);
       });
-      photo.appendChild(more);
+      photo.appendChild(row);
     }
   }
 
@@ -1053,7 +1070,7 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
       // how a colourless product used to read here. The colour is printed only
       // when there is one.
       what.innerHTML = `<b>${variant.color ? `${esc(variant.color)} · ` : ""}size ${esc(variant.size || "")}</b>` +
-        `<span>${baseUnit > 1 ? `each press is ${baseUnit} pieces · ` : ""}${variant.available} available${
+        `<span>${baseUnit > 1 ? `each press is ${baseUnit} pieces · ` : ""}${product.stockCounted === false ? "" : `${variant.available} available`}${
           variant.retailPrice ? ` · MSRP ${money(variant.retailPrice, currency)}${
             marginPct(variant.price, variant.retailPrice) != null ? ` (${marginPct(variant.price, variant.retailPrice)}% margin)` : ""}` : ""}</span>`;
       val.textContent = String(draft);
@@ -1131,7 +1148,7 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
       }, draft);
       commit.disabled = false;
       if (!result.ok) {
-        toast(`Only ${variant.available} available in ${[variant.color, variant.size].filter(Boolean).join(" / ")}`, { type: "danger" });
+        toast(product.stockCounted === false ? "Could not add that. Try again." : `Only ${variant.available} available in ${[variant.color, variant.size].filter(Boolean).join(" / ")}`, { type: "danger" });
         return;
       }
       toast(draft > 0 ? `Cart updated — ${product.name} (${[variant.color, variant.size].filter(Boolean).join(", ")})` : "Removed from cart", { type: "success" });

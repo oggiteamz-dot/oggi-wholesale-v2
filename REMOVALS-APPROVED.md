@@ -1005,3 +1005,18 @@ in `js/lib/archived.js`.
 
 **Added in the same change:** `/wholesaler/photos` — Product photos by Estalon (Snap & request, approve, auto-fill the store),
 reached from a card at the top of the wholesaler Dashboard, which also shows the wholesaler's storefront link.
+
+---
+
+## 2026-12-17 · Desk #937 · pictures, stock and the product form (Recording 168)
+
+**Approved by:** Hadi, 17 Dec 2026, on the call and in Recording 168, then "Go." on the written plan.
+
+| Gone | Why, and what replaced it |
+|---|---|
+| The editor closing and reopening after stock is received | "It throws me out of the product." The editor stays; only that number changes (`setOnHand`) |
+| "Barcode for the whole product" on the form | The model number is the product's code. A code saved before is kept in the database and still scans |
+| The "+N more" pill on the buyer's picture | The pictures themselves, small, under the big one; tap the big one for full screen |
+| The second photo strip with stars (Desk #826) inside the full form | One strip: the first picture is the main photo ("Make main"). Quick add still asks with the star |
+| The little picture beside the series in "How it's sold" | "Remove the small picture" — the series reads as it is: dot, colour, sizes |
+| Matching variants to the form by colour + size only | Matched by the variant itself first, so a renamed colour keeps its stock and orders |

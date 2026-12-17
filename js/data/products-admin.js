@@ -4,6 +4,8 @@ import { selectIn } from "../lib/chunked-in.js";
 import { imagesForVariants } from "../components/image-gallery.js";
 import { getDefaultCatalog, addProductToCatalog } from "./catalogs.js";
 import { uploadProductImage } from "./uploads.js";
+import { setMainPhoto } from "./r164-hero.js";   // 173 (Desk #937)
+import { kindOf } from "../lib/product-pictures.js";   // 173
 import { getSupplier } from "./suppliers.js";
 import { rankFor } from "../lib/colour-order.js";   // 13 Dec 2026: the colour order on a new product
 
@@ -69,7 +71,7 @@ export async function listProductsForAdmin(wid) {
       priceRange: vs.length ? [Math.min(...prices), Math.max(...prices)] : [0, 0],
       // Batch 18: the distinct photos across this product's variants, so the
       // Products list can show the garment instead of only naming it.
-      images: imagesForVariants(vs),
+      images: galleryUrls({ gallery: p.gallery }, vs.map((v) => ({ ...v, archived: false }))),   // 173: the product's own pictures, main first
     };
   });
 }
@@ -358,7 +360,38 @@ export function allocationsFor(variant, stockSplit, fallbackLocationId) {
 // @param {Array}  coloursPhotos     [{ colour, photoIndexes:[] }] or undefined
 // @returns {Promise<string[]>}      human-readable problems, never throws
 // =============================================================================
-export async function attachPhotos({ created = [], uploadedByIndex = [], coloursPhotos }) {
+/** Every picture of a product: its own list first (173), then anything a colour carries that the list does not have yet. */
+export function galleryUrls(product, variants) {
+  const out = (Array.isArray(product?.gallery) ? product.gallery : []).map((g) => g?.url).filter(Boolean);
+  imagesForVariants((variants || []).filter((v) => !v.archived)).forEach((u) => { if (!out.includes(u)) out.push(u); });
+  return out;
+}
+
+/**
+ * Writes the product's own pictures (173, Desk #937): the strip in its order, the first one as the main photo
+ * everywhere, and the ones taken out with X remembered so Estalon never puts one back.
+ * @returns {Promise<string|null>} a sentence when it failed, else null
+ */
+export async function saveGallery(productId, { strip = [], urls = [], hideCloseups, before = [], removedBefore = [] }) {
+  const gallery = [];
+  strip.forEach((item, i) => {
+    const url = urls[i];
+    if (url && !gallery.some((g) => g.url === url)) gallery.push({ url, kind: item?.kind || kindOf(url) });
+  });
+  const kept = new Set(gallery.map((g) => g.url));
+  const gone = [...new Set([...removedBefore, ...before])].filter((u) => !kept.has(u));
+  const patch = { gallery, gallery_removed: gone };
+  if (hideCloseups !== undefined) patch.hide_closeups = !!hideCloseups;
+  const { error } = await sbCall(supabase.from("v2_products").update(patch).eq("id", productId));
+  if (error) return `The pictures were not saved: ${error.message}`;
+  if (gallery.length) {
+    const r = await setMainPhoto(productId, gallery[0].url);
+    if (!r.ok) return `The main photo was not saved: ${r.error}`;
+  }
+  return null;
+}
+
+export async function attachPhotos({ created = [], uploadedByIndex = [], coloursPhotos, keep = new Map() }) {
   const problems = [];
   const liveUrls = uploadedByIndex.filter(Boolean);
   if (!created.length) return problems;
@@ -399,7 +432,7 @@ export async function attachPhotos({ created = [], uploadedByIndex = [], colours
     // Clearing it would let one edit of one colour wipe photography off a
     // colour nobody touched.
     if (!wanted.has(k)) continue;
-    const urls = wanted.get(k);
+    const urls = [...wanted.get(k), ...(keep.get(k) || []).filter((u) => !wanted.get(k).includes(u))];
     // An empty list is written as empty ON PURPOSE. This is the half of Hadi's
     // sentence that is easy to miss: "if it's not available, then it's not
     // available from my client's side." A colour with no photograph must end
@@ -468,6 +501,8 @@ export async function createProduct(wid, draft = {}, { uploader = uploadProductI
       // the box, label or invoice — and what it is made of.
       source_ref: String(draft.code || "").trim() || null,
       material: String(draft.material || "").trim() || null,
+      // 173 (Desk #937): no quantities typed = the item is sold without counting. The first receipt turns counting on.
+      catalog_only: !variants.some((v) => Number(v.openingStock) > 0),
     }).select("id, name").single()
   );
   if (pErr && String(pErr.message || "").includes("v2_products_code_per_store_uq")) {
@@ -597,6 +632,9 @@ export async function createProduct(wid, draft = {}, { uploader = uploadProductI
     created, uploadedByIndex, coloursPhotos: draft.coloursPhotos,
   });
   photoErrors.push(...attachErrs);
+  // 173: every picture lives on the product itself, so unlinking one from a colour can never lose it.
+  const galErr = await saveGallery(product.id, { strip: photos.map((f, i) => ({ file: f, kind: draft.photoStrip?.[i]?.kind })), urls: uploadedByIndex, hideCloseups: draft.hideCloseups });
+  if (galErr) photoErrors.push(galErr);
 
   // File it. A product in no catalog is a product nobody can find.
   //
@@ -662,7 +700,7 @@ export async function getProductForEdit(productId) {
       // refetches through here -- without the column the base-unit box came
       // back blank and would have silently reset a product sold in 12s to
       // being sold by the single piece.
-      .select("id, wid, name, description, category, selling_model, base_unit, moq_qty, barcode, supplier_id, archived")
+      .select("id, wid, name, description, category, selling_model, base_unit, moq_qty, barcode, supplier_id, archived, gallery, gallery_removed, hide_closeups, catalog_only")
       .eq("id", productId).maybeSingle()),
     sbCall(supabase.from("v2_product_variants")
       .select("id, sku, price, cost, retail_price, moq_qty, barcode, extra_attrs, image_url, images, archived")
@@ -732,10 +770,15 @@ export async function updateProduct(productId, draft = {}, { uploader = uploadPr
     current.variants.map((v) => [key(v.extra_attrs?.color, v.extra_attrs?.size), v])
   );
   const wantedKeys = new Set(wanted.map((v) => key(v.color, v.size)));
+  // Desk #937 (17 Dec 2026): the form knows WHICH variant each cell is. A colour renamed in the form is the same goods
+  // under a new name — matched by pair alone it was "remove Crimson, add Red", refused the moment Crimson had stock.
+  const byId = new Map(current.variants.map((v) => [v.id, v]));
+  const wantedIds = new Set(wanted.map((v) => v.variantId).filter((id) => byId.has(id)));
+  const renamed = new Map();
 
   // ---- refuse to destroy history -------------------------------------
   const dropped = current.variants.filter(
-    (v) => !v.archived && !wantedKeys.has(key(v.extra_attrs?.color, v.extra_attrs?.size))
+    (v) => !v.archived && !wantedIds.has(v.id) && !wantedKeys.has(key(v.extra_attrs?.color, v.extra_attrs?.size))
   );
   if (dropped.length) {
     const usage = await variantUsage(dropped.map((v) => v.id));
@@ -788,7 +831,9 @@ export async function updateProduct(productId, draft = {}, { uploader = uploadPr
   const updated = [], added = [], archived = [], failed = [];
 
   for (const v of wanted) {
-    const existing = existingByKey.get(key(v.color, v.size));
+    const existing = byId.get(v.variantId) || existingByKey.get(key(v.color, v.size));
+    const oldColour = String(existing?.extra_attrs?.color || "");
+    if (existing && oldColour && key(oldColour, "") !== key(v.color, "")) renamed.set(oldColour, String(v.color).trim());
     const payload = {
       sku: String(v.sku).trim(),
       price: v.price === "" || v.price == null ? null : Number(v.price),
@@ -820,6 +865,10 @@ export async function updateProduct(productId, draft = {}, { uploader = uploadPr
       if (error) failed.push({ sku: payload.sku, error: error.message });
       else added.push(payload.sku);
     }
+  }
+
+  for (const [from, to] of renamed) {      // boxes set up for that colour follow its new name (a label; contents are by item)
+    await sbCall(supabase.from("v2_pack_definitions").update({ color: to }).eq("product_id", productId).eq("color", from));
   }
 
   for (const v of dropped) {
@@ -874,12 +923,45 @@ export async function updateProduct(productId, draft = {}, { uploader = uploadPr
       id: v.id, color: v.extra_attrs?.color || null,
     }));
 
-    const attachErrs = await attachPhotos({
-      created, uploadedByIndex: urlsByIndex, coloursPhotos: draft.coloursPhotos,
+    // 173: a picture Estalon delivered WHILE this form was open is on the product and on its colour already, and this
+    // form has never seen it. It is kept, not wiped by an older list.
+    const opened = new Set(draft.photosOpened || galleryUrls(current.product, current.variants));
+    const arrived = galleryUrls(current.product, current.variants).filter((u) => !opened.has(u) && !urlsByIndex.includes(u));
+    const keep = new Map();
+    current.variants.filter((v) => !v.archived).forEach((v) => {
+      const mine = [v.image_url, ...(Array.isArray(v.images) ? v.images : [])].filter((u) => arrived.includes(u));
+      if (mine.length) keep.set(String(v.extra_attrs?.color || "").trim().toLowerCase(), [...new Set(mine)]);
     });
+    const attachErrs = await attachPhotos({
+      created, uploadedByIndex: urlsByIndex, coloursPhotos: draft.coloursPhotos, keep,
+    });
+    // 173 (Desk #937): the strip IS the product's pictures. What is no longer in it was removed with X, and stays removed.
+    const galErr = await saveGallery(productId, {
+      strip: [...draft.photoStrip, ...arrived.map((url) => ({ url }))], urls: [...urlsByIndex, ...arrived], hideCloseups: draft.hideCloseups,
+      before: [...opened], removedBefore: current.product.gallery_removed || [],
+    });
+    if (galErr) attachErrs.push(galErr);
     if (attachErrs.length) photoProblem = attachErrs.join(" ");
     else if (failedPhotos) {
       photoProblem = `${failedPhotos} photo${failedPhotos === 1 ? "" : "s"} did not upload — everything else saved.`;
+    }
+  }
+
+  // ---- stock entered in this form (173, Desk #937) ----------------------
+  // Series × boxes, typed while editing, received in one go through the same RPC as a delivery — after the variants
+  // exist, so a colour added a moment ago can be filled in the same save.
+  let stockNote = "";
+  const toAdd = wanted.filter((v) => Number(v.addStock) > 0);
+  if (toAdd.length) {
+    const { data: live } = await sbCall(supabase.from("v2_product_variants").select("id, extra_attrs").eq("product_id", productId).eq("archived", false));
+    const idOf = new Map((live || []).map((v) => [key(v.extra_attrs?.color, v.extra_attrs?.size), v.id]));
+    const lines = toAdd.map((v) => ({ variant_id: idOf.get(key(v.color, v.size)), qty: Math.round(Number(v.addStock)) })).filter((l) => l.variant_id);
+    const pieces = lines.reduce((n, l) => n + l.qty, 0);
+    if (!draft.locationId) stockNote = "The quantities were not saved: this store has no warehouse set up.";
+    else {
+      const { error } = await sbCall(supabase.rpc("v2_receive_product", { p_location_id: draft.locationId, p_lines: lines, p_billed_pieces: pieces, p_note: draft.stockNote || null }));
+      stockNote = error ? `The quantities were not saved: ${error.message}` : `${pieces} pieces added to stock.`;
+      if (error) failed.push({ sku: "stock", error: error.message });
     }
   }
 
@@ -916,6 +998,7 @@ export async function updateProduct(productId, draft = {}, { uploader = uploadPr
       added.length ? `${added.length} new variant${added.length === 1 ? "" : "s"}.` : "",
       archived.length ? `${archived.length} removed (${archived.join(", ")}) — archived, not deleted.` : "",
       failed.length ? `${failed.length} variant${failed.length === 1 ? "" : "s"} failed: ${failed[0].error}` : "",
+      stockNote,
       photoProblem || "",
       barcodeProblem || "",
     ].filter(Boolean).join(" "),
@@ -1006,7 +1089,7 @@ export async function getProductDetail(productId) {
     ok: true,
     product: base.product,
     supplier: supplier || null,
-    images: imagesForVariants(base.variants),
+    images: galleryUrls(base.product, base.variants),
     colourBarcodes: base.colourBarcodes,
     variants,
     archivedVariantCount: base.variants.filter((v) => v.archived).length,

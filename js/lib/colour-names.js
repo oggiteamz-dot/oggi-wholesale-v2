@@ -110,3 +110,28 @@ export function uniqueNameForHex(hex, takenNames) {
   }
   return base;
 }
+
+/**
+ * The other direction (17 Dec 2026, Desk #937): a colour that arrived as WORDS ("burgundy", "light grey with white
+ * sole") gets a real colour for its dot. Estalon names colours and sends no value, so every dot was black.
+ * Longest known name in the first words wins; "light" and "dark" shift it. Returns null when nothing is recognised.
+ */
+export function hexForName(name) {
+  const s = ` ${String(name || "").toLowerCase().replace(/[^a-z]+/g, " ").trim()} `;
+  if (s.trim() === "") return null;
+  const extra = [["blue", "#2563EB"], ["green", "#2E7D32"], ["gray", "#808080"], ["bordeaux", "#5F0F20"], ["bordo", "#5F0F20"], ["burgundy", "#6D1A2D"], ["navy", "#1F2A4D"], ["beige", "#D9C7A7"], ["cream", "#F1E4C8"], ["black", "#151515"], ["olive", "#5B6236"], ["maroon", "#5C1A1F"], ["brown", "#6B4A35"], ["red", "#C0262D"], ["yellow", "#F2C230"]];
+  const all = [...extra, ...NAMED.map(([n, h]) => [n.toLowerCase(), h])];
+  let best = null;
+  for (const [n, h] of all) {
+    const at = s.indexOf(` ${n} `);
+    if (at < 0) continue;
+    if (!best || at < best.at || (at === best.at && n.length > best.n.length)) best = { at, n, h };
+  }
+  if (!best) return null;
+  const before = s.slice(0, best.at + 1);
+  const shift = / (light|pale) $/.test(before) ? 0.45 : / dark $/.test(before) ? -0.35 : 0;
+  if (!shift) return best.h;
+  const [r, g, b] = hexToRgb(best.h);
+  const f = (v) => Math.round(shift > 0 ? v + (255 - v) * shift : v * (1 + shift));
+  return "#" + [f(r), f(g), f(b)].map((v) => ("0" + v.toString(16)).slice(-2)).join("").toUpperCase();
+}

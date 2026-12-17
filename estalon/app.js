@@ -182,7 +182,7 @@ const activeProduct = (d) => d?.products.find((p) => p.phase === "editing") || n
 
 function newProduct(prev) {
   return {
-    key: uid(), code: "", price: "", colours: [], missing: [], sizes: prev ? [...prev.sizes] : [], gender: prev?.gender || "", dept: "",
+    key: uid(), code: "", price: "", colours: [], missing: [], sizes: prev ? [...prev.sizes] : [], sizesFrom: prev?.sizes?.length ? (prev.code || "the last product") : "", gender: prev?.gender || "", dept: "",
     note: "", styles: prev ? [...prev.styles] : [...DEFAULT_KINDS], photos: [], phase: "editing", error: "", sent: null,
   };
 }
@@ -939,8 +939,13 @@ function renderSizes() {
   const all = [...base, ...p.sizes.filter((s) => !base.includes(s))];
   box.replaceChildren(...all.map((s) => h("button", { type: "button", class: `chip ${p.sizes.includes(s) ? "on" : ""}`, onclick: () => {
     p.sizes = p.sizes.includes(s) ? p.sizes.filter((x) => x !== s) : [...p.sizes, s];
-    saveDrafts(); renderSizes();
+    p.sizesFrom = ""; saveDrafts(); renderSizes();
   } }, s)));
+  // Desk #937 (17 Dec 2026): a 35 typed on one shoe was carried quietly onto the next two. Copying stays — it saves typing — but it says so.
+  document.getElementById("sizesFrom")?.remove();
+  if (p.sizesFrom && p.sizes.length) box.after(h("div", { id: "sizesFrom", class: "hint", role: "status", style: { display: "flex", gap: "10px", alignItems: "center", margin: "8px 0", padding: "10px 12px", borderRadius: "10px", background: "#fff7ed", color: "#9a3412", fontSize: "13.5px" } },
+    h("span", { class: "grow" }, `Sizes copied from ${p.sizesFrom}: ${p.sizes.join(", ")}. Check them.`),
+    h("button", { type: "button", class: "btn ghost", onclick: () => { p.sizes = []; p.sizesFrom = ""; saveDrafts(); renderSizes(); } }, "Clear")));
 }
 function renderKinds() {
   const p = formProduct, box = $("#kinds");

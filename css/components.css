@@ -2083,11 +2083,15 @@ textarea.input { height: auto; padding: var(--space-3); min-height: 88px; resize
 
 .pdrawer-body {
   flex: 1 1 auto;
+  min-height: 0;                 /* Desk #937 (Recording 168): without this the window grew past the screen and could not be scrolled down */
+  overscroll-behavior: contain;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   padding: var(--space-4);
   display: flex; flex-direction: column; gap: var(--space-4);
 }
+
+.pdrawer-body > * { flex-shrink: 0; }   /* Desk #937: rows keep their height and the window scrolls, instead of squashing them */
 
 @keyframes pdrawer-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes pdrawer-in-right { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }

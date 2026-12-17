@@ -130,10 +130,25 @@ export async function getFabrics(accountId, token = null) {
   } catch { return new Map(); }
 }
 
+/** product id -> { gallery: [{url, kind}], hideCloseups }. 173: gated like the fabric; a failure just means no extra pictures. */
+export async function getMedia(accountId, token = null) {
+  if (!accountId && !token) return new Map();
+  try {
+    const { data } = await sbCall(supabase.rpc("v2_buyer_product_media", { p_account_id: accountId || null, p_token: token || null }));
+    return new Map((data || []).map((r) => [r.product_id, {
+      gallery: (Array.isArray(r.gallery) ? r.gallery : []).filter((g) => g && g.url), hideCloseups: !!r.hide_closeups }]));
+  } catch { return new Map(); }
+}
+
 /** Sets product.material on already-shaped products. Returns the same array. */
 export async function attachFabrics(products, { accountId = null, token = null } = {}) {
   if (!Array.isArray(products) || !products.length) return products;
-  const byId = await getFabrics(accountId, token);
+  const [byId, media] = await Promise.all([getFabrics(accountId, token), getMedia(accountId, token)]);
+  for (const p of products) {      // 173 (Desk #937): pictures that belong to the product, not to one colour
+    const m = media.get(p.id);
+    p.gallery = m?.gallery || [];
+    p.hideCloseups = !!m?.hideCloseups;
+  }
   if (byId.size) for (const p of products) if (byId.has(p.id)) p.material = byId.get(p.id);
   return products;
 }
