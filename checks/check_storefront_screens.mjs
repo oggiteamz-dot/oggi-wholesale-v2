@@ -165,6 +165,11 @@ try {
   }
   page = await open("/c/tok12345678"); await page.waitForTimeout(2000);
   ok(await page.evaluate(() => location.hash) === "#/shop/w1", "a catalogue link already sent to a buyer opens the storefront");
+  await page.evaluate(() => { location.hash = "#/wholesaler/offers"; });
+  await page.locator('[data-testid="offer-new"]').waitFor({ timeout: 8000 }).catch(() => {});
+  ok(await page.locator('[data-testid="offer-new"]').count() === 1, "from a shop back to your own screens in the same tab: the screen, not 'Page not found'");
+  ok(/Storefronts|Website/.test(await page.locator('[aria-current="page"]').first().textContent()), "and on Offers the menu lights Storefronts");
+  await page.evaluate(() => { location.hash = "#/shop/"; });
   await page.context().close();
 
   console.log("\n5. offers");

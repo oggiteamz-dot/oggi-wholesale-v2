@@ -44,6 +44,15 @@ import { storefrontByHost } from "./data/storefronts.js";
 
 const root = document.getElementById("app-root");
 
+// Desk #937 (18 Dec): a public page (a shop, an order link) opens bare, with only its own addresses known. Press Back
+// from it to one of your own screens in the same tab and that screen was "Page not found" until a refresh. So refresh.
+// Only when the new address is not itself public: that one would come straight back here, for ever.
+function leftThePublicPage(o) {
+  const p = router.currentPath();
+  if (!isStoreAccessPublicPath(p) && !isStorefrontPath(p) && !isPublicPath(p)) { window.location.reload(); return; }
+  o.innerHTML = `<div class="empty-state card"><h4>Page not found</h4><p>That link doesn't exist.</p></div>`;
+}
+
 function mountShell(established) {
   // `established` is a session handed over by a login flow that has just
   // succeeded. It wins over the cache for exactly one render, because a tier
@@ -91,9 +100,7 @@ function mountShell(established) {
     outlet.id = "public-outlet";
     root.appendChild(outlet);
     registerStoreAccessPublicRoutes(router);
-    router.notFound((o) => {
-      o.innerHTML = `<div class="empty-state card"><h4>Page not found</h4><p>That link doesn't exist.</p></div>`;
-    });
+    router.notFound(leftThePublicPage);
     router.init(outlet);
     return;
   }
@@ -106,9 +113,7 @@ function mountShell(established) {
     outlet.id = "public-outlet";
     root.appendChild(outlet);
     registerStorefrontPublicRoutes(router);
-    router.notFound((o) => {
-      o.innerHTML = `<div class="empty-state card"><h4>Page not found</h4><p>That link doesn't exist.</p></div>`;
-    });
+    router.notFound(leftThePublicPage);
     router.init(outlet);
     return;
   }
@@ -126,9 +131,7 @@ function mountShell(established) {
     // without their files being edited (translateDom swaps known English).
     router.register("/j/:token", (o, params) => { bilingualise(o, () => window.location.reload()); return joinView(o, params); });
     router.register("/i/:token", (o, params) => { bilingualise(o, () => window.location.reload()); return inviteView(o, params); });
-    router.notFound((o) => {
-      o.innerHTML = `<div class="empty-state card"><h4>Page not found</h4><p>That link doesn't exist.</p></div>`;
-    });
+    router.notFound(leftThePublicPage);
     router.init(outlet);
     return;
   }

@@ -47,7 +47,7 @@
 // bottom toolbar sits on top of the last row of tap targets.
 // =============================================================================
 
-import { NAV_BY_ROLE, splitNav, shortLabel } from "../lib/nav-config.js";
+import { NAV_BY_ROLE, menuPathOf, splitNav, shortLabel } from "../lib/nav-config.js";
 import { navIcon } from "../lib/icons.js";
 import { router } from "../lib/router.js";
 import { esc } from "../lib/utils.js";
@@ -111,7 +111,7 @@ function renderMoreHub(items, role) {
 
   const list = document.createElement("div");
   list.className = "bottomnav-hub-list";
-  const current = router.currentPath();
+  const current = menuPathOf(router.currentPath());
 
   items.forEach((item) => {
     const a = document.createElement("a");
@@ -200,7 +200,7 @@ export function renderBottomNav(container, role) {
 
   /** Repaints the active state. Runs on every navigation, same as sidenav. */
   function highlightActive() {
-    const current = router.currentPath();
+    const current = menuPathOf(router.currentPath());
     // Is the user inside one of the overflow destinations? If so, "More"
     // is the active tab -- otherwise a wholesaler on the Inventory screen
     // would see no tab highlighted at all and feel lost.
