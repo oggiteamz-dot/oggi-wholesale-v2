@@ -171,7 +171,7 @@ export async function createCatalog(wid, {
   kind = "normal",
 } = {}) {
   const clean = String(name || "").trim();
-  if (!clean) return { ok: false, error: "Give the catalog a name." };
+  if (!clean) return { ok: false, error: "Give it a name." };
   const bad = settingsProblem({ accessTier, discountPct, discountMode });
   if (bad) return { ok: false, error: bad };
   const { data, error } = await sbCall(
@@ -189,7 +189,7 @@ export async function createCatalog(wid, {
     // 23505 is the (wid, lower(name)) unique index from 045. Saying so beats
     // "duplicate key value violates unique constraint v2_catalogs_unique_name".
     if (/duplicate key|23505/i.test(error.message)) {
-      return { ok: false, error: `You already have a catalog called "${clean}".` };
+      return { ok: false, error: `You already have one called "${clean}". Pick another name.` };
     }
     return { ok: false, error: error.message };
   }
@@ -357,13 +357,13 @@ export async function addProductsToCatalog(catalogId, productIds = []) {
 
 export async function renameCatalog(catalogId, name) {
   const clean = String(name || "").trim();
-  if (!clean) return { ok: false, error: "A catalog needs a name." };
+  if (!clean) return { ok: false, error: "Give it a name." };
   const { error } = await sbCall(
     supabase.from("v2_catalogs").update({ name: clean }).eq("id", catalogId)
   );
   if (error) {
     if (/duplicate key|23505/i.test(error.message)) {
-      return { ok: false, error: `You already have a catalog called "${clean}".` };
+      return { ok: false, error: `You already have one called "${clean}". Pick another name.` };
     }
     return { ok: false, error: error.message };
   }

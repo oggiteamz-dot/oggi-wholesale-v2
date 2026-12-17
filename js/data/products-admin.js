@@ -657,7 +657,7 @@ export async function createProduct(wid, draft = {}, { uploader = uploadProductI
     if (res.ok) filedIn = catalogId;
     else fileError = res.error;
   } else {
-    fileError = "no catalog to file it in";
+    fileError = "no product list to file it in";
   }
 
   return {
@@ -683,7 +683,7 @@ export async function createProduct(wid, draft = {}, { uploader = uploadProductI
         : "",
       barcodeProblems.length ? barcodeProblems.join(" ") : "",
       fileError
-        ? `It is in Inventory, but could not be added to the catalog (${fileError}) — add it from the catalog screen.`
+        ? `It is in Inventory, but could not be put on your website (${fileError}) — open Edit and tick it under Show in.`
         : "",
     ].filter(Boolean).join(" "),
   };

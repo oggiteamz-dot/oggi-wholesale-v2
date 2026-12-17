@@ -2,8 +2,8 @@
 // OGGI Wholesale v2 — STOREFRONTS (data)            Chat 6, Desk #778, 12 Dec 2026
 // =============================================================================
 // Brief section B. A wholesaler runs several storefronts (one per brand, or
-// women-only / men-only). Each one is a shop window over catalogues the
-// wholesaler picks; none picked = the whole store. Migration 146.
+// women-only / men-only). Migration 146. Since 174 (Desk #937) each one has its
+// OWN products: everything in the store, or the ones the wholesaler picked.
 //
 //   #/shop/<slug>   the storefront. The MAIN one's slug is the wholesaler code,
 //                   so #/shop/sq opens Square.
@@ -14,6 +14,7 @@
 // =============================================================================
 
 import { supabase, sbCall } from "../lib/supabase-client.js";
+import { listCatalogs } from "./catalogs.js";
 
 /** The storefront's own address inside this app. */
 export function storefrontHash(slug) {
@@ -135,6 +136,79 @@ export async function setMainStorefront(id) {
   const r = Array.isArray(data) ? data[0] : null;
   if (error || !r) return { ok: false, msg: error?.message || "Could not change the main storefront." };
   return { ok: !!r.ok, msg: r.msg };
+}
+
+// ------------------------------------------------ what a storefront shows (174)
+
+/** { whole, products: [ids in order], pinned: [ids] }. whole = everything in the store. */
+export async function storefrontPicks(id) {
+  const { data } = await sbCall(supabase.rpc("v2_storefront_picks", { p_id: id }));
+  return { whole: data?.whole !== false, products: data?.products || [], pinned: data?.pinned || [] };
+}
+
+export async function setStorefrontProducts(id, { whole, products = [], pinned = [] }) {
+  const { data, error } = await sbCall(supabase.rpc("v2_set_storefront_products", {
+    p_id: id, p_whole: !!whole, p_products: products, p_pinned: pinned,
+  }));
+  const r = Array.isArray(data) ? data[0] : null;
+  if (error || !r) return { ok: false, msg: error?.message || "Could not save. Check your connection and try again." };
+  return { ok: !!r.ok, msg: r.msg, count: Number(r.product_count) || 0 };
+}
+
+/** On or off. Any storefront, the main one too. */
+export async function setStorefrontActive(id, active) {
+  const { data, error } = await sbCall(supabase.rpc("v2_set_storefront_active", { p_id: id, p_active: !!active }));
+  const r = Array.isArray(data) ? data[0] : null;
+  if (error || !r) return { ok: false, msg: error?.message || "Could not save. Check your connection and try again." };
+  return { ok: !!r.ok, msg: r.msg };
+}
+
+/** "Show in": every storefront, and whether this product is on it. productId null = a product not made yet. */
+export async function productStorefronts(productId = null) {
+  const { data } = await sbCall(supabase.rpc("v2_product_storefronts", { p_product: productId }));
+  return (data || []).map((r) => ({ id: r.id, name: r.name, slug: r.slug, isMain: !!r.is_main, active: !!r.active, whole: !!r.whole, shown: !!r.shown }));
+}
+
+export async function setProductStorefronts(productId, ids) {
+  const { data, error } = await sbCall(supabase.rpc("v2_set_product_storefronts", { p_product: productId, p_ids: ids }));
+  return { ok: !error && data === true };
+}
+
+/** Where a store opens: its main storefront, or the first one that is on. null = none. */
+export async function homeStorefront(wid) {
+  if (!wid) return null;
+  const { data } = await sbCall(supabase.rpc("v2_home_storefront", { p_wid: wid }));
+  return typeof data === "string" && data ? data : null;
+}
+
+/** The wholesaler switched every storefront off. */
+export async function storeClosed(wid) {
+  const { data } = await sbCall(supabase.rpc("v2_store_closed", { p_wid: wid }));
+  return data === true;
+}
+
+/** An old catalogue link (#/c/…) → the storefront that took its place. */
+export async function storefrontForToken(token) {
+  if (!token) return null;
+  const { data } = await sbCall(supabase.rpc("v2_storefront_for_token", { p_token: token }));
+  return typeof data === "string" && data ? data : null;
+}
+
+/** Storefronts as the product lists behind them: [{ id, name }] — for a price change or a share link that takes "a group
+ *  of products". One that shows everything is the store's full list. */
+export async function storefrontLists(wid) {
+  const [sfs, { rows }] = await Promise.all([myStorefronts(), listCatalogs(wid)]);
+  const all = rows.find((c) => c.isDefault)?.id || null;
+  return sfs.map((s) => ({ id: s.catalogIds[0] || all, name: s.name, whole: !s.catalogIds.length })).filter((x) => x.id);
+}
+
+/** Which storefronts each product is on, for a whole list of products at once: (productId) => [storefronts].
+ *  memberships is catalogMembership(wid) — a picked storefront keeps its products in a list of its own. */
+export function storefrontsOf(storefronts, memberships) {
+  return (productId) => {
+    const lists = new Set((memberships.get(productId) || []).map((c) => c.id));
+    return (storefronts || []).filter((s) => !s.catalogIds.length || s.catalogIds.some((id) => lists.has(id)));
+  };
 }
 
 // ------------------------------------------------------------ shop by category

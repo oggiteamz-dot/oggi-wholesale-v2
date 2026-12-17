@@ -47,7 +47,7 @@ export const MOVEMENT_TYPES = Object.freeze({
 export const REFERENCE_LABELS = Object.freeze({
   order: "an order", cart: "a buyer's cart", transfer: "a warehouse transfer",
   manual: "entered by hand", manual_receive: "entered by hand",
-  count_correction: "a stock count", catalog_import: "a catalog import",
+  count_correction: "a stock count", catalog_import: "a product import",
   kit: "a kit build", supplier_receipt: "a supplier receipt",
 });
 
