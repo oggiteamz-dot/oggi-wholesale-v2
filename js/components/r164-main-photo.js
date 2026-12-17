@@ -36,7 +36,7 @@ export function mainPhotoHost(root, before) {
  * @param {string} productId
  * @param {{ask?: boolean, upsell360?: boolean}} o  ask = it was just created and nothing is picked yet: say so loudly
  */
-export async function mountMainPhoto(host, productId, { ask = false, upsell360 = true } = {}) {
+export async function mountMainPhoto(host, productId, { ask = false, upsell360 = true, strip = true } = {}) {
   if (!host || !productId) return;
   ensureCss();
   const heroData = await import("../data/r164-hero.js");
@@ -45,7 +45,7 @@ export async function mountMainPhoto(host, productId, { ask = false, upsell360 =
   if (photos.length === 1 && !hero) { await heroData.setMainPhoto(productId, photos[0].url); current = photos[0].url; }
   const loud = ask && !current && photos.length > 1;
   function paint() {
-    host.innerHTML = photos.length ? `
+    host.innerHTML = photos.length && strip ? `   
       <div class="r164-mp${loud && !current ? " is-ask" : ""}">
         <b>${esc(loud && !current ? t("Which one is the main photo?") : t("Main photo"))}</b>
         <p>${esc(current ? t("Buyers see it first, on every tile and banner.") : t("Tap a photo to make it the main one."))}</p>
