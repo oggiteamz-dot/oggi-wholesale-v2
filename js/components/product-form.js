@@ -64,6 +64,7 @@
 // already covered. Stated rather than hidden, because it is a real limit.
 // =============================================================================
 
+import { ensurePicksCss } from "./product-picks.js";   // Desk #937
 import { esc } from "../lib/utils.js";
 import { toast } from "./toast.js";
 import { openModal, closeModal } from "../lib/modal-stack.js";
@@ -112,13 +113,12 @@ function tok(s, n = 3) {
 
 /**
  * @param {object} opts
- * @param {string} opts.catalogName
  * @param {Array}  [opts.locations]   [{id, name, is_default}]
  * @param {function} opts.onSubmit    async (draft) => { ok, error?, message? }
  * @param {function} opts.onCancel
  */
 export function renderProductForm({
-  catalogName = "your catalog", locations = [], hasLocation = true, locationName = "",
+  locations = [], hasLocation = true, locationName = "",
   suppliers = [], onCreateSupplier = null,
   // Batch 19: the same form reopened on an existing product. One component
   // for create and edit, because two forms for one object drift -- the edit
@@ -132,6 +132,7 @@ export function renderProductForm({
   // this component must not reach into a view, and the ratio/prepack builder
   // lives in js/views/wholesaler.js. Signature: (productId, model) => void.
   onOpenSellingSetup = null,
+  loadStorefronts = null,   // 174 (Desk #937): async () => [{ id, name, isMain, active, shown }]
   // Batch 8A, 23 Aug 2026. The "N on hand" figure on an existing product used
   // to be a button that changed the page route straight to Inventory. It was
   // added in good faith -- the form said "you cannot change stock here" and
@@ -206,7 +207,7 @@ export function renderProductForm({
       <h3>${isEdit ? "Edit product" : "New product"}</h3>
       <p>${isEdit
         ? "Change anything here and save. Removing a colour or size that already holds stock or sits on a past order is refused — that would rewrite what your orders say they contained."
-        : `Photos, then colours, then sizes. It goes into <strong>${esc(catalogName)}</strong> and appears in Inventory straight away.`}</p>
+        : `Photos, then colours, then sizes. It goes on your website and into Inventory straight away.`}</p>
     </header>
     <div class="detail-card-body">
       <div class="pf-grid">
@@ -305,6 +306,8 @@ export function renderProductForm({
       <div class="pf-section-head"><h4>Supplier <span class="pf-optional">optional</span></h4>
         <p>Who you buy this from. Pick one you already have, or add a new one without leaving this form.</p></div>
       <div class="pb-supplier" id="pb-supplier"></div>
+
+      <div class="showin" id="pb-showin" hidden></div>
 
       <div class="pf-selling-setup" id="pb-selling-setup" hidden></div>
 
@@ -1701,6 +1704,7 @@ export function renderProductForm({
       photoStrip: photos.map((p) => (p.file ? { file: p.file, kind: p.kind || "photo" } : { url: p.url, kind: p.kind || kindOf(p.url) })),
       photosOpened: isEdit ? (initial?.images || []) : undefined,   // 173: what this form opened with — a picture that arrived since is never counted as removed
       hideCloseups,
+      showIn: showIn.value(),   // 174: storefront ids, or null when nothing was changed
       stockNote: bulk.invoice() ? `Invoice of ${bulk.invoice()} pieces` : "",
       supplierId: selectedSupplierId || null,
       barcode: v(ids.barcode).trim(),
@@ -2003,6 +2007,21 @@ export function renderProductForm({
     return { ok: true, productId: savedProductId };
   }
 
+  // ---- Show in (174, Desk #937): which storefronts this product is on ----
+  const showIn = { value: () => null };
+  if (loadStorefronts) {
+    ensurePicksCss();
+    Promise.resolve(loadStorefronts()).then((list) => {
+      if (!list?.length) return;
+      const host = $("#pb-showin");
+      host.hidden = false;
+      host.innerHTML = `<div class="pf-section-head"><h4>Show in</h4><p>The websites this product is on.</p></div>`
+        + list.map((s) => `<label class="showin-row"><input type="checkbox" value="${esc(s.id)}"${s.shown ? " checked" : ""}><span><bdi>${esc(s.name)}</bdi>${s.active ? "" : " <small>Off</small>"}</span></label>`).join("");
+      const read = () => [...host.querySelectorAll("input:checked")].map((i) => i.value);
+      const start = read().join();
+      showIn.value = () => (read().join() === start ? null : read());
+    }).catch(() => { /* the product still saves; it stays where it was */ });
+  }
   $("#pb-save").addEventListener("click", () => { doSave(); });
   // Desk #937: each colour and size has its own barcode — typed, scanned, or made here. Only empty ones are filled.
   if (isEdit && onMakeBarcodes) {
