@@ -5011,6 +5011,11 @@ async function openProductView(productId, onEdited) {
   }));
   mount();
   overlay.querySelector(".pdet-close, .pdet-edit")?.focus();
+  // Desk #929: which colours have no image, and the way to ask Estalon for them. Comes in after the view, never holds it up.
+  Promise.all([import("../components/missing-colours.js"), getCodeAndMaterial(productId)])
+    .then(([m, c]) => m.missingColoursSection(c?.code || c?.source_ref))
+    .then((sec) => { if (sec && overlay.isConnected) (overlay.querySelector(".pdet-section") || overlay.querySelector(".pdet")).before(sec); })
+    .catch(() => {});
 }
 
 // ---------- Editing a product (Batch 19) ----------
