@@ -25,8 +25,8 @@ import { piecesInCart } from "../components/order-bar.js";
 import { categoriesOf, inCategory, storefrontSiblings, storefrontFacts } from "../data/storefronts.js";
 import { defaultCatalogFilters, distinctColorsAndSizes, filterAndSortCatalog } from "../data/catalog-filter.js";
 import { describeRule, rulesInUse } from "../lib/store-rules.js";
-import { orderColours, orderPacks, photoOfColour } from "../lib/colour-order.js";   // 13 Dec 2026, Desk #778
-import { colourPicture, cutoutOf, hasCutouts } from "../lib/colour-order.js";   // 13 Dec 2026, 00:40: colours as cut-outs
+import { orderColours, orderPacks } from "../lib/colour-order.js";   // 13 Dec 2026, Desk #778
+import { colourPicture, hasCutouts } from "../lib/colour-order.js";   // 13 Dec 2026, 00:40: colours as cut-outs
 import { mountPackingUnits } from "../components/sa-packing-units.js";   // 13 Dec 2026, 00:40: the "Packing unit" list
 import { openPhotoViewer } from "../lib/photo-viewer.js";
 import { devAuth } from "../lib/dev-auth.js";
@@ -80,6 +80,7 @@ export function photosOf(p) {
   if (p?.imagesByColor && typeof p.imagesByColor.forEach === "function") p.imagesByColor.forEach((urls) => (urls || []).forEach(add));
   add(p?.primaryImage);
   add(p?.imageUrl);
+  (p?.gallery || []).forEach((g) => { if (!(p.hideCloseups && g.kind === "closeup")) add(g.url); });   // 173: the item's own pictures
   return out;
 }
 
@@ -886,15 +887,8 @@ export async function mountStoreApp(outlet, ctx) {
       ruleBox.setAttribute("data-testid", "sa-howsold");
       ruleBox.innerHTML = `<div class="sa-howsold-head"><span>${esc(t("How it's sold"))}</span><span class="sa-rule" data-kind="${esc(rule.kind)}">${esc(rule.short)}</span></div>
         <p>${esc(rule.long)}</p>${rule.example ? packPicture(rule.example) : ""}`;
-      // 13 Dec 2026 (Desk #778): each colour in the pack picture as its own photo, where it has one.
-      ruleBox.querySelectorAll(".sa-pack tbody th").forEach((th) => {
-        const dot = th.querySelector("i");
-        const u = dot ? photoOfColour(p, (th.textContent || "").trim()) : null;
-        if (!u) return;
-        const im = document.createElement("img");
-        im.className = "sa-pack-ph"; im.src = u; im.alt = ""; im.loading = "lazy";
-        dot.replaceWith(im);
-      });
+      // 17 Dec 2026, Desk #937 (Recording 168): the little picture beside the series is gone — the series reads as it is,
+      // a dot, the colour's name and its sizes. The big pictures are right above.
       const hook = card.querySelector(".pc-swatch-hint");
       if (hook) hook.after(ruleBox); else card.insertBefore(ruleBox, card.children[2] || null);
       // The card's own one-line note ("Sold in ratio packs — …") says less than the box above; the app hides it.
@@ -907,16 +901,6 @@ export async function mountStoreApp(outlet, ctx) {
         c.textContent = code;
         card.querySelector("h4")?.before(c);
       }
-      // 13 Dec 2026, 00:40: in the "How it's sold" picture too, each colour as its cut-out where it has one.
-      ruleBox.querySelectorAll(".sa-pack tbody th").forEach((th) => {
-        const cut = cutoutOf(p, (th.textContent || "").trim());
-        const ph = th.querySelector("img.sa-pack-ph");
-        if (cut && ph) { ph.src = cut; ph.classList.add("is-cut"); }
-        else if (cut) {
-          const dot = th.querySelector("i");
-          if (dot) dot.replaceWith(Object.assign(document.createElement("img"), { className: "sa-pack-ph is-cut", src: cut, alt: "" }));
-        }
-      });
       // 13 Dec 2026, 00:40 (Hadi's Moow video): the packs as one "Packing unit" list — number, cut-out, colour, price,
       // − + — with a single "Add to order" at the bottom. It lays out the card's own rows; buying is unchanged.
       mountPackingUnits(card, orderPacks(p, packsByProduct.get(p.id) || []), { series: p.sellingModel === "ratio" || p.sellingModel === "series" });
