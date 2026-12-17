@@ -270,3 +270,7 @@ export function splitNav(items) {
     more: [...list.slice(MAX_BAR_ITEMS - 1)],
   };
 }
+
+/** A screen that has no menu entry of its own lights the entry it is reached from.
+ *  Desk #937: Offers is opened from Storefronts, and the menu was lighting Dashboard. */
+export const menuPathOf = (path) => (/^\/wholesaler\/offers(\/|$)/.test(path) ? "/wholesaler/storefronts" : path);
