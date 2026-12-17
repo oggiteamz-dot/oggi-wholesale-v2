@@ -38,7 +38,7 @@ import {
 
 const MODULE_TEXT = {
   desk: { icon: "📸", name: "Desk", what: "AI product photos by Estalon, approved by you, on WhatsApp" },
-  website: { icon: "🏬", name: "Website", what: "Your own store website: storefronts, catalogues, buyers order from their phone" },
+  website: { icon: "🏬", name: "Website", what: "Your own store website: storefronts, offers, buyers order from their phone" },
 };
 
 function planName(p) {

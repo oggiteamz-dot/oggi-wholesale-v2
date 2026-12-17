@@ -6,15 +6,14 @@ import { renderProductCard } from "../components/product-card.js";
 import { toast } from "../components/toast.js";
 import { devAuth } from "../lib/dev-auth.js";
 import { supabase, sbCall } from "../lib/supabase-client.js";
-import { getCatalogByToken, getBuyerCatalog, getBuyerStore, getBuyerVisibleProducts, getWholesaler, listWholesalers, getVariantListPrices } from "../data/catalog.js";
-import { buyerCatalogs, catalogByToken } from "../data/catalogs.js";
-import { renderBillboard, sectionHeader } from "../components/billboard.js";
+import { getBuyerCatalog, getBuyerStore, getBuyerVisibleProducts, getWholesaler, listWholesalers, getVariantListPrices } from "../data/catalog.js";
+import { buyerCatalogs } from "../data/catalogs.js";
 import { cart } from "../data/cart.js";
 import { getBuyerOrders, orderedTimesCount, getBuyerOrderedProductIds } from "../data/orders.js";
 import { getPricingContext, tierForQty, nextTier, effectivePrice, productMoqStatus, marginPct } from "../data/pricing.js";
 // Chat 5 (145): every cart line says which discount applied.
 import { appliedDiscountText } from "../data/pricing.js";
-import { listPacksByToken, listPacksForBuyerCatalog, getBuyerPack } from "../data/prepacks.js";
+import { listPacksForBuyerCatalog, getBuyerPack } from "../data/prepacks.js";
 // Batch 5: the one place a cart total is calculated. See js/data/line-pricing.js
 // for why the buyer app previously had two.
 import { priceCart, aggregateQtyByProduct } from "../data/line-pricing.js";
@@ -38,7 +37,7 @@ import { enterStore, marketplaceSession } from "../data/marketplace.js";
 import { registerMarketplaceRoutes } from "./marketplace.js";
 import { packBreakdown } from "../lib/pack-breakdown.js";
 // Chat 6 (Desk #778): storefronts — a storefront narrows the store; shop by category.
-import { storefrontProductIds, storefrontSiblings, categoriesOf, inCategory } from "../data/storefronts.js";
+import { storefrontProductIds, storefrontSiblings, categoriesOf, inCategory, homeStorefront, storefrontFacts, storefrontForToken, storefrontHash, storeClosed } from "../data/storefronts.js";
 import { renderStorefrontHero, renderCategoryChips, renderOtherShops } from "../components/storefront-hero.js";
 import { t } from "../lib/i18n.js";
 import { cartPhotoLookup, decorateCartRow, addCartStepper, groupCartLines, changingBanner, waitingOrdersSection, changeOrderButton, openOrderDetails } from "../components/cart-extras.js";   // Chat 7 (Desk #778)
@@ -100,7 +99,7 @@ async function dashboard(outlet) {
 
   // No "Switch supplier" action: switching implied a roster to switch
   // between, and that roster was the leak. See suppliers() below.
-  outlet.appendChild(pageHeader("Catalog", `Browsing ${session.wholesalerName || wid}`));
+  outlet.appendChild(pageHeader("Shop", `Browsing ${session.wholesalerName || wid}`));
   // Chat 6: a storefront shows its own name in the hero, so the plain header steps aside.
   if (storefront && outlet.lastElementChild) outlet.lastElementChild.style.display = "none";
 
@@ -500,7 +499,7 @@ async function dashboard(outlet) {
       // The honest outcome: they are in the right shop, and the thing they
       // tapped is not on sale any more. Saying so beats silently landing them
       // in a catalogue with no explanation of why.
-      toast("That product is no longer in this catalogue.", { type: "info" });
+      toast("That product is no longer in this shop.", { type: "info" });
     }
 
     // ------------------------------------------------------------- RC-03 --
@@ -631,7 +630,7 @@ async function cartView(outlet) {
 
   const lines = cart.get(wid);
   if (!lines.length) {
-    outlet.appendChild(emptyState({ icon: "🧺", title: "Your cart is empty", body: "Add products from the catalog to see them here." }));
+    outlet.appendChild(emptyState({ icon: "🧺", title: "Your cart is empty", body: "Add products from the shop to see them here." }));
     return;
   }
 
@@ -913,7 +912,7 @@ async function cartView(outlet) {
 
     if (!current.length) {
       outlet.querySelectorAll(".cart-summary,.card").forEach((n) => n.remove());
-      outlet.appendChild(emptyState({ icon: "🧺", title: "Your cart is empty", body: "Add products from the catalog to see them here." }));
+      outlet.appendChild(emptyState({ icon: "🧺", title: "Your cart is empty", body: "Add products from the shop to see them here." }));
     }
   }
 
@@ -1174,7 +1173,7 @@ async function favouritesView(outlet) {
 
   const favIds = JSON.parse(localStorage.getItem(favKey(wid)) || "[]");
   if (!favIds.length) {
-    outlet.appendChild(emptyState({ icon: "★", title: "No favourites yet", body: "Star products from the catalog to save them here." }));
+    outlet.appendChild(emptyState({ icon: "★", title: "No favourites yet", body: "Star products in the shop to save them here." }));
     return;
   }
   // Batch S / S2b: through the gate, across every catalog this buyer may see.
@@ -1196,177 +1195,49 @@ async function favouritesView(outlet) {
 }
 
 /**
- * A catalog link. This is the ONLY way into a catalog.
- *
- * Hadi: "There is no website for the actual buyer. That's never going to
- * happen. Instead, what they get is a link that they only get access to when
- * the catalog is active and the wholesaler sends them the link."
- *
- * Four outcomes, and each says only what the person is entitled to know:
- *
- *   not_found       the link is dead, or never existed. Same message for both,
- *                   because a dead link must not confirm it was ever alive.
- *   login_required  a real link to a private catalog. Names the WHOLESALER so
- *                   they know whose login to use, and does not name the
- *                   catalog -- a forwarded link should not tell a stranger
- *                   what this wholesaler sells.
- *   denied          signed in and still not allowed. Says so plainly rather
- *                   than pretending the link is broken, because the person is
- *                   a real customer and will otherwise ask why it is broken.
- *   ok              the catalog, priced through that catalog.
- *
- * The customer experience beyond this -- guest checkout on a public catalog,
- * what a returning customer lands on -- is deliberately still open. This page
- * exists so the link a wholesaler copies is not a link to nowhere.
+ * An old catalogue link (#/c/<token>). Catalogues are gone (174, Desk #937), the
+ * links are still in people's chats: each one opens the storefront that took its
+ * place, or the store's main one. The page that used to be here was a second,
+ * older shop — "no old pages" (Hadi, 17 Dec 2026).
  */
-async function catalogLinkView(outlet, params) {
-  const token = params?.token || "";
-  const session = devAuth.getSession() || {};
-
-  const resolved = await catalogByToken(token, session.accountId || null);
-
-  if (resolved.status === "not_found") {
+async function oldCatalogLink(outlet, params) {
+  const slug = await storefrontForToken(params?.token || "");
+  if (!slug) {
     outlet.appendChild(emptyState({
-      icon: "🔗", title: "This link is not available",
-      body: "It may have been switched off, or replaced with a newer one. Ask whoever sent it for the current link.",
+      icon: "🔗", title: t("This shop link is not available"),
+      body: t("It may have been switched off or renamed. Ask whoever sent it for the current link."),
     }));
     return;
   }
+  // Reload: a storefront opens bare for a visitor and inside the app for a buyer, and app.js decides that on start.
+  window.location.replace(storefrontHash(slug));
+  window.location.reload();
+}
 
-  if (resolved.status === "login_required") {
+/**
+ * The buyer's store (#/buyer). It opens the store's main storefront, or the
+ * first one that is on; when the wholesaler switched every one off, the shop is
+ * closed and says so. A store with no storefront at all opens whole, as before.
+ */
+async function homeView(outlet) {
+  const wid = devAuth.getSession()?.wid;
+  const slug = await homeStorefront(wid);
+  const facts = slug ? await storefrontFacts(slug) : null;
+  if (!facts && await storeClosed(wid)) {
     outlet.appendChild(emptyState({
-      icon: "🔒",
-      title: `${resolved.wholesalerName || "This wholesaler"} shared a catalog with you`,
-      body: "Sign in with the username and password they gave you to open it.",
-    }));
-    const go = document.createElement("button");
-    go.className = "btn btn-primary";
-    go.textContent = "Sign in";
-    // Come back here afterwards rather than dumping them on a dashboard --
-    // they clicked a link to see a catalog, not to arrive somewhere.
-    go.addEventListener("click", () => {
-      try { sessionStorage.setItem("v2:after-login", `/c/${token}`); } catch { /* private mode */ }
-      location.hash = "#/login";
-    });
-    const wrap = document.createElement("div");
-    wrap.className = "pf-actions";
-    wrap.appendChild(go);
-    outlet.appendChild(wrap);
-    return;
-  }
-
-  if (resolved.status === "denied") {
-    outlet.appendChild(emptyState({
-      icon: "🔒", title: "This catalog is not open to your account",
-      body: `You are signed in, but ${resolved.wholesalerName || "this wholesaler"} has not given your account access to this one. Ask them if you think that is wrong.`,
+      icon: "🏬", title: t("This shop is closed right now"),
+      body: t("They switched their website off for now. Your orders are still under My orders."),
     }));
     return;
   }
-
-  // ---- ok ----
-  activeCatalogId = resolved.id;
-  const wid = resolved.wid;
-  outlet.appendChild(pageHeader(resolved.name, resolved.description || `From ${resolved.wholesalerName || "your supplier"}`));
-
-  // Batch S / S2. One gated call, where there used to be an id list plus a
-  // whole-tenant table read that the gate had no say over. The ordering,
-  // the highlighted flag and the filtering to THIS catalog are all the
-  // database's now -- there is nothing left here to get them wrong.
-  const products = await getCatalogByToken(token, session.accountId || null);
-
-  if (!products.length) {
-    outlet.appendChild(emptyState({
-      icon: "🗂", title: "Nothing in this catalog yet",
-      body: "The products are on their way. Check the link again shortly.",
-    }));
-    return;
-  }
-
-  const { tiersByProduct, overridesByVariant, discountPct, offersByProduct } =
-    await getPricingContext(products.map((p) => p.id), session.accountId, {
-      // Batch S/S4: the link route passes its TOKEN, so the database can
-      // gate the tiers and the discount on the link the buyer actually holds.
-      clientId: session.clientId || null, catalogId: resolved.id, token,
-    });
-  const customerPct = Number(session.discountPct) || 0;
-  // Batch S / S3. `packs` used to be a hard-coded [] here, and that was a live
-  // bug, not a placeholder: a series/prepack/ratio product with no packs takes
-  // the card's dead-end branch and prints "This product has no bundles set up
-  // yet, so it cannot be ordered. Ask the wholesaler to add one." The
-  // wholesaler HAD set one up. On production, 26 Aug: 13 of 23 products, five
-  // of six wholesalers, un-orderable on the share link -- the one channel this
-  // product is built around -- and blamed on the wholesaler.
-  const [location, linkPacks] = await Promise.all([
-    defaultLocation(wid),
-    listPacksByToken(token, session.accountId || null),
-  ]);
-
-  const cardFor = (product) => renderProductCard({
-    product, wid, locationId: location?.id, currency: "$",
-    tiers: tiersByProduct.get(product.id) || [],
-    overridesByVariant, discountPct, customerPct,
-    offersByProduct,
-    packs: linkPacks.get(product.id) || [],
-    highlighted: !!product.highlighted,
-  });
-  // Same grid the buyer dashboard builds. Written inline there rather than as a
-  // class, so it is matched here rather than inventing a second one that would
-  // drift.
-  const newGrid = () => {
-    const g = document.createElement("div");
-    g.style.cssText = "display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;";
-    return g;
-  };
-
-  // ---- the billboard ----
-  if (resolved.billboardEnabled && resolved.billboardUrl) {
-    const target = resolved.billboardProductId;
-    // A billboard advertising a product that has since left the catalog
-    // becomes a plain poster rather than a button that scrolls to nothing.
-    const targetPresent = target && products.some((p) => p.id === target);
-    const bb = renderBillboard({
-      url: resolved.billboardUrl,
-      mediaType: resolved.billboardMediaType,
-      cta: resolved.billboardCta,
-      label: resolved.name,
-      onGo: targetPresent ? () => {
-        const card = outlet.querySelector(`[data-product-id="${CSS.escape(target)}"]`);
-        if (!card) return;
-        card.scrollIntoView({ behavior: "smooth", block: "center" });
-        card.classList.add("card-pointed-at");
-        setTimeout(() => card.classList.remove("card-pointed-at"), 2400);
-      } : null,
-    });
-    if (bb) outlet.appendChild(bb);
-  }
-
-  // ---- highlighted first, under the name the wholesaler chose ----
-  // Batch S: the flag rides on the product now, from the catalog's own row.
-  // It used to come from a separate id list fetched alongside a whole-tenant
-  // table read; that list is gone, and so is the chance of the two disagreeing.
-  const highlighted = products.filter((p) => p.highlighted);
-  const rest = products.filter((p) => !p.highlighted);
-
-  if (highlighted.length) {
-    outlet.appendChild(sectionHeader(resolved.highlightLabel || "Featured", highlighted.length));
-    const g = newGrid();
-    highlighted.forEach((p) => g.appendChild(cardFor(p)));
-    outlet.appendChild(g);
-    // Only worth naming the remainder when there IS a pinned group above it.
-    // "Everything else" over the whole catalog is a heading that says nothing.
-    if (rest.length) outlet.appendChild(sectionHeader("Everything else", rest.length));
-  }
-
-  const g = newGrid();
-  rest.forEach((p) => g.appendChild(cardFor(p)));
-  outlet.appendChild(g);
+  return facts ? openStorefront(outlet, facts) : dashboard(outlet);
 }
 
 export function registerBuyerRoutes(router) {
-  // The catalog link. Registered OUTSIDE /buyer on purpose: it is the entry
+  // The old catalogue link. Registered OUTSIDE /buyer on purpose: it is the entry
   // point for someone who may not have an account at all.
-  router.register("/c/:token", (outlet, params) => catalogLinkView(outlet, params));
-  router.register("/buyer", (outlet) => dashboard(outlet));
+  router.register("/c/:token", (outlet, params) => oldCatalogLink(outlet, params));
+  router.register("/buyer", (outlet) => homeView(outlet));
 
   // MK-01 — A PRODUCT IN A STORE THIS BUYER MAY NOT CURRENTLY BE IN.
   //

@@ -17,6 +17,7 @@
 import { supabase, sbCall } from "../lib/supabase-client.js";
 import { devAuth } from "../lib/dev-auth.js";
 import { esc, pageHeader } from "../lib/utils.js";
+import { homeStorefront, storefrontFacts, storefrontUrl } from "../data/storefronts.js";
 import { emptyState } from "../components/empty-state.js";
 import { toast } from "../components/toast.js";
 // 148 (Chat 8, Desk #778): the Desk's voice notes, notes thread and "Open my Desk" (inserted lines only)
@@ -472,15 +473,16 @@ export async function photosDashboardCard() {
   btns.innerHTML = `<a class="btn btn-primary" href="#/wholesaler/photos">New request</a><a class="btn" href="#/wholesaler/photos/mine">My requests</a>`;
   card.appendChild(btns);
   btns.appendChild(deskButton());   // 148: "Open my Desk"
-  // the storefront: the default catalogue's own link
+  // the store's own website: its main storefront, or the first one that is on (174)
   try {
     const wid = devAuth.getSession()?.wid;
-    const { data } = await sbCall(supabase.from("v2_catalogs").select("share_token, name").eq("wid", wid).eq("is_default", true).eq("active", true).maybeSingle());
-    if (data?.share_token) {
-      const url = `${location.origin}${location.pathname}#/c/${data.share_token}`;
+    const slug = await homeStorefront(wid);
+    const data = slug ? await storefrontFacts(slug) : null;
+    if (data) {
+      const url = storefrontUrl(slug);
       const row = document.createElement("div");
       row.style.cssText = "flex-basis:100%;display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--border,#e4e4e7);padding-top:12px";
-      row.innerHTML = `<span><strong>Your storefront:</strong> <a href="${esc(url)}" target="_blank" rel="noopener">${esc(data.name || "Open")}</a></span>`;
+      row.innerHTML = `<span><strong>Your website:</strong> <a href="${esc(url)}" target="_blank" rel="noopener">${esc(data.name || "Open")}</a></span>`;
       const copy = document.createElement("button");
       copy.className = "btn";
       copy.textContent = "Copy link";
