@@ -39,7 +39,7 @@ add({
   "Back to automatic": "رجوع إلى التلقائي",
   "Use a picture, not a video.": "استعمل صورة، لا فيديو.",
   "The offer banner": "بانر العرض",
-  "Shown while one of your catalogues has an offer.": "يظهر عندما يكون في أحد كتالوجاتك عرض.",
+  "Shown while an offer is running.": "يظهر ما دام هناك عرض يعمل.",
   "Your newest styles in a row.": "أحدث موديلاتك في صف واحد.",
   "Every style, with filters.": "كل الموديلات، مع الفلاتر.",
   "The ways your items are sold (series, packs, by colour…).": "طرق بيع منتجاتك (سيري، علب، حسب اللون…).",

@@ -252,7 +252,7 @@ export const devAuth = {
       return {
         ok: false,
         banned: true,
-        error: `${row.banned_by_name || "This wholesaler"} has banned you from all of their catalogues. Contact them directly if you think this is a mistake.`,
+        error: `${row.banned_by_name || "This wholesaler"} has banned you from their shop. Contact them directly if you think this is a mistake.`,
       };
     }
 
