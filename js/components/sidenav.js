@@ -1,5 +1,5 @@
 // OGGI Wholesale v2 — side navigation component
-import { NAV_BY_ROLE } from "../lib/nav-config.js";
+import { NAV_BY_ROLE, menuPathOf } from "../lib/nav-config.js";
 import { router } from "../lib/router.js";
 import { navIcon } from "../lib/icons.js";
 
@@ -26,7 +26,7 @@ export function renderSidenav(container, role) {
   });
 
   function highlightActive() {
-    const current = router.currentPath();
+    const current = menuPathOf(router.currentPath());
 
     // LONGEST MATCH WINS, AND ONLY ONE ITEM IS EVER ACTIVE.
     //
