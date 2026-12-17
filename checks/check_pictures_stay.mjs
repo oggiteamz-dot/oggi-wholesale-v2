@@ -113,6 +113,7 @@ try {
   console.log("\n1. unlinking a picture from a colour");
   let { ctx, page } = await open();
   ok(await page.locator(".pb-photo:not(.pb-photo-add)").count() === 4, "the editor shows all four pictures of the item, close-up and worn shot included");
+  ok(!await page.locator(".pb-product-barcode").isVisible(), "no 'barcode for the whole product' any more");
   await shot(page, "1-editor");
   const tags = page.locator(".pb-colour-photos-strip").first().locator(".pb-photo-tag");
   await tags.first().click();
@@ -177,6 +178,28 @@ try {
   await page.waitForTimeout(400);
   ok(rpcs.some((r) => r.name === "v2_assign_internal_barcodes" && r.args.p_product_id === PID) && !page.errs.length, "'Make barcodes' asks for this product only");
   await ctx.close();
+
+  console.log("\n6. the boxes window scrolls");
+  for (const [w, hgt] of [[390, 844], [1280, 700]]) {
+    const c2 = await browser.newContext({ viewport: { width: w, height: hgt } });
+    const p2 = await c2.newPage(); p2.setDefaultTimeout(9000);
+    db = freshDb(); rpcs = [];
+    await wire(p2);
+    await p2.goto(`${BASE}#/wholesaler/inventory/products`, { waitUntil: "load" });
+    await p2.locator(`[data-product-id="${PID}"]`).waitFor();
+    await p2.evaluate(([pid]) => [...document.querySelector(`[data-product-id="${pid}"]`).querySelectorAll("button")].find((b) => /^\s*packs/i.test(b.textContent))?.click(), [PID]);
+    await p2.locator(".pdrawer-body").waitFor(); await p2.waitForTimeout(700);
+    const r = await p2.evaluate(() => {
+      const card = document.querySelector(".pdrawer"), body = document.querySelector(".pdrawer-body"), filler = document.createElement("div");
+      filler.style.height = "1500px"; body.appendChild(filler);           // a product with many boxes
+      body.scrollTop = 99999;
+      const b = card.getBoundingClientRect();
+      return { bottom: Math.round(b.bottom), right: Math.round(b.right), h: innerHeight, w: innerWidth, top: body.scrollTop, end: Math.round(filler.getBoundingClientRect().bottom) };
+    });
+    if (SHOTS) await p2.screenshot({ path: join(SHOTS, `6-boxes-${w}.png`) });
+    ok(r.bottom <= r.h && r.right === r.w && r.top > 400 && r.end <= r.h, `at ${w} px it stays on the screen and reaches its last line (${JSON.stringify(r)})`);
+    await c2.close();
+  }
 } catch (e) { failed++; console.log("  ✗ stopped: " + e.message.split("\n").slice(0, 4).join(" ")); }
 await browser.close(); srv.close();
 console.log(`\n${failed ? "✗ FAIL" : "✓ PASS"} — ${passed + failed} assertions, ${failed} failed.`);
