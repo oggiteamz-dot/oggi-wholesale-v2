@@ -57,8 +57,9 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: 
   Orca's own category). Kept in `details.gender` / `details.dept`; orca-shop and orca-media turn them into the tags the menus are made of.
 - **Photos on a phone: "Camera" and "Gallery" are two buttons** (Dec 16 2026). Android 13+ opens only its gallery for a plain image input;
   only an input with `capture` opens the camera (`openPhotos` in app.js). On a computer it stays one "Add photos" button.
-- **Camera stays open for many photos** (`camera.js`, Dec 16 2026): snap, snap, snap, Done, on Android and iPhone. If the phone blocks or has no web
-  camera, it offers the phone's own camera (one photo at a time).
+- **Camera = the phone's own camera app** (Dec 17 2026, replaces the Dec 16 stay-open in-page camera). The in-page camera (`camera.js`, now unused)
+  saved a frame of the live video feed, which skips the phone's photo processing, so product colours came out washed out. The `capture` input
+  opens the real camera over Estalon; "Use Photo" brings the full-quality photo back. One photo per tap.
 - A scanned 12-digit barcode becomes its 7-digit item code (trigger `aistudio._t_live_item`).
 - Functions: hadis-desk repo, `studio/aistudio/` (aistudio-lab index.ts + live.ts, orca-shop).
 

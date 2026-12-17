@@ -15,7 +15,6 @@
 
 import { initStyle, tile as styleTile, renderStyle, resetStyle, loadHome as loadBoards, boards, boardName, boardTags, boardArt, boardLine, boardFor, studying } from "/estalon/style.js";
 import { initReview, renderReview, counts as reviewCounts, reviewBusy, stateOf } from "/estalon/review.js";
-import { hasCamera, openCamera } from "/estalon/camera.js";
 
 // Dec 14 2026: Style Guide tab (the Desk's own style guide, style.js), "Add to my store" on finished batches
 // (v2_estalon_approve -> the images go into this store's catalogue), and an optional wholesale price per product.
@@ -859,11 +858,11 @@ function paintRing(ph) {
 const TOUCH = matchMedia("(any-pointer: coarse)").matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
 const photoInputs = {};
 let photoFor = null;            // the product that the open camera / gallery belongs to
-function openPhotos(p, kind, own) {
+function openPhotos(p, kind) {
   photoFor = p;
-  // Camera = Estalon's own camera, which stays open for many photos; the phone's camera app only when that can't open.
-  if (kind === "camera" && !own && hasCamera())
-    return openCamera({ h, room: () => MAX_PHOTOS - p.photos.length, onShot: (f) => addPhotos(p, [f]), useOwn: () => openPhotos(p, "camera", true) });
+  // Camera = the phone's own camera app (Dec 17 2026). Estalon's in-page camera (camera.js) grabbed a frame from the live video
+  // feed, which skips the phone's photo processing (HDR, colour, sharpening), so photos came out washed out. The phone's camera
+  // slides up over Estalon, takes a full-quality photo, and "Use Photo" brings it straight back. One photo per tap.
   const inp = photoInputs[kind] ||= document.body.appendChild(h("input", { type: "file", accept: "image/*", hidden: true, "data-pick": kind,
     ...(kind === "camera" ? { capture: "environment" } : { multiple: true }),
     onchange: (e) => { const files = [...e.target.files]; e.target.value = ""; if (photoFor && files.length) addPhotos(photoFor, files); } }));
