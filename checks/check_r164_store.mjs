@@ -179,7 +179,8 @@ ok(/arrangeHome\(page,/.test(sa) && /autoCartPacks\(card,/.test(sa) && /accordio
 ok(/const hero = heroOf\(p\); if \(hero\) return hero;/.test(sa), "6d the main photo is the cover");
 ok(/heroImage: v\.extra_attrs\?\.heroImage/.test(read("js/data/catalog.js")), "6e the catalogue reads the main photo");
 ok(/mountMainPhoto\(mp, res\.productId, \{ ask: true/.test(read("js/views/quick-product.js")), "6f Quick add asks 'which one is the main photo?' after Create");
-ok(/mountMainPhoto\(mainPhotoHost\(el, \$\("#pb-save"\)\), savedProductId, \{ ask: !isEdit \}\)/.test(read("js/components/product-form.js")), "6g the full form asks too");
+// 17 Dec 2026, Desk #937: in the full form the first picture IS the main photo ("Make main"), and saving writes it — one way, not two.
+ok(/main\.textContent = "Make main"/.test(read("js/components/product-form.js")) && /setMainPhoto\(productId, gallery\[0\]\.url\)/.test(read("js/data/products-admin.js")), "6g the full form picks it with 'Make main', and saving writes it");
 ok(/locationId: location\.id,/.test(read("js/views/buyer.js")), "6h the buyer store passes its location to the sheet");
 
 console.log("\n7. tiers, seats, the salesperson's item discount (migration 153)");

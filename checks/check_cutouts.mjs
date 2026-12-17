@@ -179,7 +179,7 @@ console.log("\n5. wiring");
 ok(/cutoutUrl: v\.extra_attrs\?\.cutoutUrl/.test(read("js/data/catalog.js")), "5a catalog.js reads cutoutUrl");
 const sa = read("js/views/store-app.js");
 ok(/sa-cuts/.test(sa) && /colourPicture\(p, c\.name\)/.test(sa), "5b tiles (home, category, search) draw the cut-outs");
-ok(/mountPackingUnits\(card,/.test(sa) && /cutoutOf\(p,/.test(sa), "5c the product page mounts the packing-unit list and uses cut-outs in 'How it's sold'");
+ok(/mountPackingUnits\(card,/.test(sa) && !/sa-pack-ph/.test(sa), "5c the product page mounts the packing-unit list, and 'How it's sold' has no little picture beside the series (Hadi, Recording 168, Desk #937)");
 const pc = read("js/components/product-card.js");
 ok(/cutoutOf\(product, c\.name\)/.test(pc) && /packCutouts\(product, pack\)/.test(pc), "5d the colour picker and the pack picture use cut-outs");
 ok(/applyQuickCutouts\(wid, productId, form\)/.test(read("js/data/quick-product.js")) && /decorateCuts\(host, state, repaint\)/.test(read("js/components/qp-colour-builder.js")), "5e Quick add makes and saves the cut-outs");

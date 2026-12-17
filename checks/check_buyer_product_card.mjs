@@ -104,8 +104,11 @@ function render(over = {}, opts = {}) {
 
   // More than one photo for a colour is announced rather than hidden.
   if (swatches[0]) swatches[0].dispatchEvent(new dom.window.Event("click"));
-  const more = [...card.querySelectorAll(".pc-photo button")].find((b) => /more/.test(b.textContent));
-  ok(text(more) === "+1 more", `Red's second photo is offered ("${text(more)}")`);
+  // 17 Dec 2026, Desk #937: the '+1 more' pill became the pictures themselves, small, under the big one.
+  const small = [...card.querySelectorAll('.pc-photo [data-testid="pc-thumbs"] button')];
+  ok(small.length === 2, `Red's second photo is offered (${small.length} small pictures)`);
+  small[1]?.dispatchEvent(new dom.window.Event("click"));
+  ok(attr(card.querySelector(".pc-photo img"), "src") === attr(card.querySelectorAll('[data-testid="pc-thumbs"] img')[1], "src"), "tapping a small one makes it the big one");
 }
 
 // ------------------------------------------------- no photography at all ----

@@ -110,8 +110,8 @@ ok(checkQuickSelling({ colours: ["A"], sizes: ["S"], sell: { mode: "open" } }).o
 console.log("\n6. wiring");
 const card = read("js/components/product-card.js");
 ok(/product = orderColours\(product\)/.test(card) && /orderPacks\(product, packs\)/.test(card) && /packPhotos\(/.test(card), "6a the order card uses the order and the pictures");
-const sa = read("js/views/store-app.js");
-ok(/orderPacks\(/.test(sa) && /photoOfColour\(/.test(sa) && /orderColours\(/.test(sa), "6b the store app uses them too");
+const sa = read("js/views/store-app.js");   // 17 Dec 2026, Desk #937: no little photo beside the series any more (REMOVALS-APPROVED.md)
+ok(/orderPacks\(/.test(sa) && /orderColours\(/.test(sa), "6b the store app uses them too");
 const qv = read("js/views/quick-product.js");
 ok(/mountColourCards\(/.test(qv) && /mountSellPick\(/.test(qv) && /qp-colour-cards/.test(qv) && /qp-sell-pick/.test(qv), "6c Quick add mounts the colour cards and the sell picker");
 const qd = read("js/data/quick-product.js");

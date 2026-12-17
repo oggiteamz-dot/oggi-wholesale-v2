@@ -74,8 +74,9 @@ const all = () => el.textContent;
 // ── 1-4 photography ────────────────────────────────────────────────────────
 ok(!!el.querySelector(".pc-photo"), "01 a photo frame is reserved before the image loads (no layout jump)");
 ok(!!el.querySelector(".pc-photo img") || /No photo yet/.test(all()), "02 a photo renders, or an honest placeholder says so in words");
-const moreBtn = [...el.querySelectorAll("button")].find((b) => /more$/.test(txt(b)));
-ok(!!moreBtn, "03 a '+N more' button exists when a colour has several photos");
+// 17 Dec 2026, Desk #937: the '+N more' pill became the small pictures themselves (REMOVALS-APPROVED.md).
+const moreBtn = el.querySelectorAll('[data-testid="pc-thumbs"] button').length > 1;
+ok(!!moreBtn, "03 a colour with several photos shows them all small under the big one");
 ok([...el.querySelectorAll("button")].some((b) => /360/.test(txt(b))), "04 the 360-degree viewer button is present");
 
 // ── 5-11 what the header tells a buyer ─────────────────────────────────────
