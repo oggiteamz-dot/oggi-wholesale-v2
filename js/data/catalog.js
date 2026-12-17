@@ -10,10 +10,13 @@
 import { supabase, sbCall } from "../lib/supabase-client.js";
 import { selectIn } from "../lib/chunked-in.js";
 import { sortSizes } from "../lib/size-order.js";
+import { hexForName } from "../lib/colour-names.js";   // 173 (Desk #937)
 import { attachFabrics } from "./order-change.js";   // Chat 7 (147): the fabric reaches the buyer
 
 const NEW_BADGE_DAYS = 30;
 const LOW_STOCK_THRESHOLD = 15;
+/** 173 (Desk #937): the wholesaler did not enter quantities for this item. It is orderable and no number is ever shown. */
+export const UNCOUNTED = 999999;
 
 // NOTE (fixed in Batch 5, see migrations/008_v2_wholesaler_directory.sql):
 // these read `v2_wholesalers`, a v2-owned mirror of the wholesaler roster,
@@ -158,7 +161,7 @@ function shapeVariant(v, avail) {
     cost: null,
     compareAtPrice: v.compare_at_price != null ? Number(v.compare_at_price) : null,
     color: v.extra_attrs?.color || null,
-    colorHex: v.extra_attrs?.colorHex || "#999",
+    colorHex: v.extra_attrs?.colorHex || hexForName(v.extra_attrs?.color) || "#999",   // 173: a colour known only by name still gets a true dot
     // 13 Dec 2026 (Desk #778): the wholesaler's colour order — colour 1, 2, 3 … (js/lib/colour-order.js).
     colorRank: v.extra_attrs?.colorRank ?? null,
     // 13 Dec 2026, 00:40 (Desk #778): the colour as a see-through cut-out of the garment, shown instead of a dot.
@@ -251,6 +254,8 @@ function shapeProduct(p, vs) {
       highlighted: !!p.highlighted,
       // Chat 6 (Desk #778): B4 shop by category. The wholesaler's own wording.
       category: p.category || "",
+      // 173: false = the wholesaler never entered quantities, so no screen may print one.
+      stockCounted: !p.catalog_only,
     };
   }
 }
@@ -434,7 +439,7 @@ function groupCatalogRows(data) {
       moq_qty: r.variant_moq_qty,
       image_url: r.image_url,
       images: r.images,
-    }, {
+    }, r.catalog_only ? { total_available: UNCOUNTED, total_on_hand: 0, total_reserved: 0 } : {   // 173: stock not counted = can be ordered
       total_available: r.total_available,
       total_on_hand: r.total_on_hand,
       total_reserved: r.total_reserved,
