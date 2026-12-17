@@ -1,0 +1,44 @@
+/* Estalon — Missing colours (Desk #929) */
+.c-dot { width: 18px; height: 18px; border-radius: 99px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.14); flex: none; display: inline-block; }
+.c-dot.big { width: 44px; height: 44px; }
+.c-stack { display: flex; align-items: center; }
+.c-stack .c-dot { width: 22px; height: 22px; border: 2px solid #fff; margin-left: -7px; box-shadow: 0 0 0 1px rgba(0,0,0,.1); }
+.c-stack .c-dot:first-child { margin-left: 0; }
+.c-stack.sm .c-dot { width: 16px; height: 16px; border-width: 1.5px; }
+.c-go { width: 20px; display: grid; transform: rotate(180deg); color: var(--muted); flex: none; }
+.c-home { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; text-align: left; padding: 12px 16px; margin: 0 0 14px; border-radius: var(--r-lg); background: #fff; border: 1px solid var(--line); animation: rise .35s var(--ease) both; }
+.c-home .grow, .c-prod .grow, .c-top .grow, .c-busy .grow { flex: 1; min-width: 0; }
+.c-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; margin-top: 10px; border-radius: 99px; background: var(--soft); font-size: 14px; font-weight: 600; }
+.c-prod { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 10px; margin-top: 10px; border-radius: var(--r-lg); border: 1px solid var(--line); background: #fff; animation: rise .35s var(--ease) both; }
+.c-prod .th, .c-top .th { width: 72px; height: 90px; border-radius: 12px; background: var(--soft) center / cover no-repeat; flex: none; }
+.c-prod .c-stack { margin-top: 8px; }
+.c-top { display: flex; align-items: center; gap: 16px; margin: 12px 0 8px; }
+.c-meter { display: flex; gap: 3px; margin-top: 10px; }
+.c-meter i { flex: 1; height: 10px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+.c-meter i.missing { background: repeating-linear-gradient(45deg, #fff 0 3px, #dcdce2 3px 6px) !important; }
+.c-row { display: flex; align-items: stretch; margin-top: 8px; border: 1.5px solid var(--line); border-radius: var(--r-md); background: #fff; overflow: hidden; transition: border-color .15s, background .15s; }
+.c-row.on { border-color: var(--ink); background: #fafafa; }
+.c-pick { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; min-height: 68px; text-align: left; padding: 10px 14px; }
+.c-pick .grow { flex: 1; min-width: 0; }
+.c-row .name, .c-busy .name { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
+.c-row .desc { font-size: 13px; color: var(--muted); }
+.c-row .box { order: -1; }
+.c-row.on .box { background: var(--ink); border-color: var(--ink); }
+.c-row.on .box svg { opacity: 1; transform: none; }
+.c-src { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 76px; flex: none; font-size: 12.5px; font-weight: 600; border-left: 1px solid var(--line); }
+.c-src span { width: 22px; height: 22px; display: grid; }
+.c-ph { width: 44px; height: 44px; border-radius: 12px; background: var(--soft) center / cover no-repeat; flex: none; }
+.c-busy { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; text-align: left; padding: 8px 0; }
+.c-have { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 12px 8px; }
+.c-have button { display: grid; gap: 6px; font-size: 12px; color: var(--ink-2); text-align: center; overflow-wrap: anywhere; }
+.c-have .im { aspect-ratio: 4 / 5; border-radius: 12px; background: var(--soft) center / cover no-repeat; }
+.c-foot { text-align: center; margin-top: 8px; }
+.c-sub { color: var(--ink-2); margin: 6px 0 4px; }
+.c-pics { display: flex; gap: 8px; overflow-x: auto; margin: 0 -20px; padding: 0 20px 4px; scroll-snap-type: x proximity; }
+.c-pic { width: 92px; height: 116px; border-radius: 12px; background: var(--soft) center / cover no-repeat; flex: none; scroll-snap-align: start; }
+.c-big { aspect-ratio: 4 / 5; max-height: 40vh; margin: 14px auto; border-radius: var(--r-md); background: var(--soft) center / contain no-repeat; }
+.sheet .btns.c-two { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+.sheet .btns.c-two .btn span { display: grid; }
+@media (prefers-reduced-motion: reduce) { .c-home, .c-prod { animation: none; } }
+.c-page .block, .sheet .block { padding: 16px 0 0; border: 0; }
+@media (max-width: 359px) { .c-row .c-dot.big, .c-row .c-ph { width: 32px; height: 32px; } .c-pick { gap: 10px; padding: 10px; } .c-src { width: 60px; } }

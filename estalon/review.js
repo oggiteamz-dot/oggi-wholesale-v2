@@ -232,7 +232,8 @@ function itemCard(b, it) {
       shop?.url ? h("a", { class: "shop-open", href: shop.url, target: "_blank", rel: "noopener" }, "Open") : null),
     imgs.length || ghosts ? h("div", { class: `grid-imgs rv-grid ${sel ? "selecting" : ""}` },
       imgs.map((m) => tile(b, it, m, sel)),
-      Array.from({ length: ghosts }, () => h("button", { class: "ghost", disabled: true }))) : null);
+      Array.from({ length: ghosts }, () => h("button", { class: "ghost", disabled: true }))) : null,
+    imgs.length && !ghosts && !sel ? X.colourChip(it.code) : null);      // "3 colours missing" (Desk #929)
 }
 function tile(b, it, m, sel) {
   const { h } = X;

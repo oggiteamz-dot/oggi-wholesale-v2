@@ -16,6 +16,7 @@
 import { initStyle, tile as styleTile, renderStyle, resetStyle, loadHome as loadBoards, boards, boardName, boardTags, boardArt, boardLine, boardFor, studying } from "/estalon/style.js";
 import { initReview, renderReview, counts as reviewCounts, reviewBusy, stateOf } from "/estalon/review.js";
 import { hasCamera, openCamera } from "/estalon/camera.js";
+import { initColours, renderColours as renderMissing, loadMissing, resetColours, homeRow, itemChip, formBlock as missingBlock } from "/estalon/colours.js";
 
 // Dec 14 2026: Style Guide tab (the Desk's own style guide, style.js), "Add to my store" on finished batches
 // (v2_estalon_approve -> the images go into this store's catalogue), and an optional wholesale price per product.
@@ -181,7 +182,7 @@ const activeProduct = (d) => d?.products.find((p) => p.phase === "editing") || n
 
 function newProduct(prev) {
   return {
-    key: uid(), code: "", price: "", colours: [], sizes: prev ? [...prev.sizes] : [], gender: prev?.gender || "", dept: "",
+    key: uid(), code: "", price: "", colours: [], missing: [], sizes: prev ? [...prev.sizes] : [], gender: prev?.gender || "", dept: "",
     note: "", styles: prev ? [...prev.styles] : [...DEFAULT_KINDS], photos: [], phase: "editing", error: "", sent: null,
   };
 }
@@ -296,7 +297,7 @@ async function send() {
         if (!live.length) { p.phase = "error"; p.error = "No photo uploaded — open the batch and add one."; continue; }
         if (live.some((x) => x.state !== "done")) continue;             // still uploading: comes back here when they land
         p.phase = "sending"; renderSent();
-        const item = { key: p.key, code: p.code.trim(), price: String(p.price || "").trim(), colours: p.colours, sizes: p.sizes, gender: p.gender, dept: p.dept || "", note: p.note.trim(),
+        const item = { key: p.key, code: p.code.trim(), price: String(p.price || "").trim(), colours: p.colours, sizes: p.sizes, gender: p.gender, dept: p.dept || "", note: p.note.trim(), missing: p.missing || [],
           styles: S.shop && (d.dest || "store") === "store" ? ["hero", "closeup", "colour"] : p.styles, photos: live.map((x) => x.path), dest: d.dest || "store", wa: d.wa || "", board: d.board ? String(d.board) : "" };
         const { data, error } = await sb.rpc("v2_estalon_add_item", { p_batch_key: d.key, p_item: item, p_note: "" });
         if (error) {
@@ -348,6 +349,7 @@ async function refresh() {
   S.wid = data.wid; S.store = data.store || ""; S.cap = data.cap; S.batches = data.batches || [];
   if (!S.destInfo) sb.rpc("v2_estalon_dest_info").then(({ data: di }) => { if (di) S.destInfo = di; }).catch(() => {});
   S.loaded = true;
+  loadMissing().then((l) => { const k = JSON.stringify(l); if (k !== S.missKey) { S.missKey = k; rerender(); } }).catch(() => {});
   if (location.hash.startsWith("#/b/")) renderDetail(); else if (!location.hash.startsWith("#/batch")) renderHome(); else renderSent();
   pump();
   clearTimeout(pollT);
@@ -407,6 +409,7 @@ function route() {
   if (!S.user) return renderSignIn();
   if (S.notWholesaler) return renderNotWholesaler();
   if (hash.startsWith("#/style")) return renderStyle(hash);
+  if (hash.startsWith("#/colours")) return renderMissing(hash);      // Missing colours (Desk #929)
   if (hash.startsWith("#/batch")) return renderBatch();
   if (hash.startsWith("#/b/")) return renderDetail();
   return renderHome();
@@ -570,6 +573,7 @@ function renderHome() {
           h("div", { class: "t-small" }, `${d.products.filter((p) => p.phase !== "editing").length} product(s) added so far`)),
         h("span", { html: I.back, style: { transform: "rotate(180deg)", width: "20px", display: "grid" } })) : null,
       h("div", { class: "tabs-row", role: "navigation", "aria-label": "Tabs" }, styleTile()),
+      homeRow(),
       h("button", { class: "hero-create", onclick: createBatch },
         h("span", { class: "blob b1" }), h("span", { class: "blob b2" }),
         h("div", { class: "plus", html: I.plus }),
@@ -825,6 +829,7 @@ function buildForm(p, n) {
     h("div", { class: "prod-h" }, h("div", { class: "num" }, h("b", {}, n), h("span", { class: "t-head" }, `Product ${n}`)),
       h("span", { class: "t-small", id: "imgTotalTop" })),
     h("div", { class: "block" }, h("div", { class: "t-label" }, "Photos", h("span", { id: "phCount" })), h("div", { class: "photos", id: "phGrid" })),
+    missingBlock(p, saveDrafts),
     h("div", { class: "block" }, h("div", { class: "t-label" }, "Code"), code,
       auto ? h("div", { class: "t-small", style: { marginTop: "6px" } }, "The 7-digit item code, or the barcode on the tag. It has to match your system.") : null),
     auto ? "" : h("div", { class: "block" }, h("div", { class: "t-label" }, "Wholesale price", h("span", {}, "optional")),
@@ -1093,7 +1098,7 @@ async function onUser(user) {
   if (booted && (S.user?.id ?? null) === (user?.id ?? null)) return;
   booted = true;
   S.user = user; S.notWholesaler = false; S.batches = []; S.loaded = false; S.drafts = []; S.destInfo = null; useShop(null);
-  resetStyle();
+  resetStyle(); resetColours(); S.missKey = null;
   if (!user) { clearTimeout(pollT); return route(); }
   const withTimeout = (pr, ms) => Promise.race([pr, sleep(ms).then(() => null)]);
   S.drafts = (await withTimeout(idb.get("kv", draftKey()).catch(() => null), 2500)) || [];
@@ -1110,7 +1115,8 @@ async function onUser(user) {
   refresh();
 }
 initStyle({ h, sb, SB_URL, SB_KEY, BUCKET, I, toast, mount, sheet, viewer, shrink, uid, wid: () => S.wid, store: () => S.store });
-initReview({ h, sb, I, toast, sheet, refresh: () => refresh(), rerender, itemState, destOf, handsFree, approvesFirst, waitsApproval, shopItem, DEST, KIND_LABEL, downloadAll });
+initColours({ h, sb, SB_URL, BUCKET, I, toast, mount, remount, shrink, uid, hasCamera, openCamera, refresh: () => refresh(), wid: () => S.wid });
+initReview({ h, sb, colourChip: itemChip, I, toast, sheet, refresh: () => refresh(), rerender, itemState, destOf, handsFree, approvesFirst, waitsApproval, shopItem, DEST, KIND_LABEL, downloadAll });
 (async function boot() {
   await deskHandoff().catch(() => {});
   let user = null;

@@ -90,3 +90,12 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: 
   `studio/aistudio/estalon-boards`) looks at them with Gemini and writes `sg_directions.look`. Links pasted in the name or in a note count too. Every photo / link shows
   Used, We're studying this, or Not used + why (Instagram, TikTok and private boards can't be opened). A public Pinterest board gives its newest 25 pins. Pinterest sometimes refuses a good link for a moment: the study asks 4 times, keeps the photos it already knew (`sg_notes.study_urls`), and the sweep tries a refused link again every 30 minutes, 3 times at most.
   A batch made during a study waits for it, at most 10 minutes (`wait_for_board`). A stuck study restarts by itself (`estalon-board-sweep`, every 5 min).
+
+## Missing colours (Desk #929, Dec 17 2026) — `colours.js`, `colours.css`, migration `170_estalon_missing_colours.sql`
+- `#/colours` lists the products with a colour that has no image; `#/colours/<code>` is one product. The store's back end opens the same page with
+  `?from=shop` (Orca: a field on the product in Shopify admin, written by the `orca-media` function; wholesalers: `js/components/missing-colours.js`
+  on the product view).
+- Tick or name colours, optionally point at a photo of each one. The request becomes its own batch, reviewed and tracked like any other.
+- The new image starts from the lightest image of the set (painted over a dark colour, the old colour shows). A wrong logo on that image comes along, so redo that image first.
+- The product form has the same box ("No photo of a colour? Name it"): those are made in the same batch, after the colours that do have photos.
+- Tapping an image that is there already fixes its colour name. Free, nothing is made again.
