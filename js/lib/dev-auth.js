@@ -340,6 +340,22 @@ export const devAuth = {
     return true;
   },
 
+  /** Desk #963: somebody signed in here as a customer or a salesperson. ONE person per phone: the wholesaler whose sign-in
+   *  was still saved on it is signed out first. On 18 Dec a customer signed up on the owner's phone, the page reloaded, and
+   *  the owner's saved sign-in won — so the customer stood in the wholesaler's back end. */
+  async openPortalAccount(session) {
+    if (!session || !["buyer", "sales"].includes(session.role) || !session.accountId) return false;
+    if (ownId()) { try { await supabase.auth.signOut({ scope: "local" }); } catch { /* gone from this phone below */ } }
+    try { localStorage.removeItem(OWN_SIGN_IN); localStorage.removeItem(PROFILE_KEY); localStorage.removeItem(ACTING_KEY); } catch { /* private mode */ }
+    clearDeskSession();
+    writeLocalSession(session);
+    cachedSession = session;
+    return true;
+  },
+
+  /** Desk #963: the store owner signed in here, so a customer or salesperson session left on this phone is over. */
+  forgetPortal() { clearLocalSession(); try { localStorage.removeItem(ACTING_KEY); } catch { /* private mode */ } },
+
   /** Desk #942: the end of "View as buyer". Only ever drops the borrowed session. */
   dropPreview() { if (readLocalSession()?.preview) clearLocalSession(); },
 
