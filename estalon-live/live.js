@@ -1,6 +1,8 @@
 // Estalon Live — the call itself (Phase 0, Desk #928). One Call = microphone + loudspeaker + one or two live sessions.
 // Nothing private is here: the model's instructions, voice and tools are locked inside the short-lived key the server makes.
 
+import { Guard } from "./guard.js";
+
 const FN = "https://olaipgdckbgjediddloj.supabase.co/functions/v1/estalon-live";
 const WS = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
 
@@ -89,7 +91,12 @@ export class Call {
   }
   heard({ pcm, level }) {
     this.level.me = level; if (level > 0.012) this.lastMe = performance.now();
-    if (this.active?.ready && !this.muted) this.active.audio(pcm);
+    if (!this.active?.ready || this.muted) return;
+    if (!this.stream) return this.active.audio(pcm);                         // a scripted line has no loudspeaker in it
+    const g = (this.guard ??= new Guard()).pass(pcm, level, this.speaking || !!this.mediaPlaying);
+    if (g.began) { this.ev("talks_over", {}); this.out.gain.setTargetAtTime(0.25, this.ctx.currentTime, 0.03); }   // get quieter at once: the person is heard better
+    else if (!g.over) this.out.gain.setTargetAtTime(1, this.ctx.currentTime, 0.1);
+    for (const x of g.send) this.active.audio(x);
   }
   play(i16) {
     const ctx = this.ctx, f = new Float32Array(i16.length); for (let i = 0; i < f.length; i++) f[i] = i16[i] / 32768;
@@ -120,7 +127,7 @@ export class Call {
       if (!this.talking) { this.talking = true; this.ev("estalon_start"); }
       this.play(unb64(p.inlineData.data));
     }
-    if (c.interrupted || (c.turnComplete && this.talking)) { this.cues(true); this.said = ""; }
+    if (c.interrupted || (c.turnComplete && this.talking)) { this.cues(true); this.said = ""; this.moved = false; }
     if (c.turnComplete) { this.inTurn = false; this.talking = false; this.ev("estalon_done", { sound_left: +Math.max(0, this.nextAt - this.ctx.currentTime).toFixed(2) }); }
   }
   words(who, text) {
@@ -134,8 +141,9 @@ export class Call {
     const plain = (x) => x.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, "").replace(/\s+/g, " ").trim(), heard = plain(this.said || "");
     while (this.waiting?.length) {
       // the exact cue, else its longest word (people and models rephrase), else the end of the answer
-      const c = this.waiting[0], cue = plain(c.args.cue), word = cue.split(" ").sort((a, b) => b.length - a.length)[0], from = c.after || 0;
-      let at = heard.indexOf(cue, from); if (at < 0 && word.length > 3) at = heard.indexOf(word, from); if (at < 0 && !all) return;
+      const c = this.waiting[0], cue = plain(c.args.cue || ""), word = cue.split(" ").sort((a, b) => b.length - a.length)[0], from = c.after || 0;
+      if (!cue) { const stop = /[.!?]\s/.exec((this.said || "").slice(c.mark ?? 0)); if (!stop && !all) return; const end = (c.mark ?? 0) + (stop ? stop.index + 2 : 0); if (this.waiting[1]) this.waiting[1].mark = end; }
+      let at = cue ? heard.indexOf(cue, from) : from; if (at < 0 && word.length > 3) at = heard.indexOf(word, from); if (at < 0 && !all) return;
       this.waiting.shift(); if (this.waiting[0]) this.waiting[0].after = at < 0 ? from : at + 1;
       sleep(Math.max(0, (this.nextAt - this.ctx.currentTime) * 1000)).then(() => this.panel(c.name, c.args, at < 0 ? "end" : "word"));
     }
@@ -153,8 +161,8 @@ export class Call {
   tool(s, f) {
     const a = f.args ?? {}; let result = "ok";
     if (f.name === "update_brief") Object.assign(this.brief, a);
-    else if (a.cue) (this.waiting ??= []).push({ name: f.name, args: a });
-    else this.panel(f.name, a);
+    else if (a.cue || this.moved) (this.waiting ??= []).push({ name: f.name, args: a });   // the second and third move of one answer wait for their words
+    else { this.moved = true; this.panel(f.name, a); }
     this.ev("tool", { name: f.name, args: a });
     s.send({ toolResponse: { functionResponses: [{ id: f.id, name: f.name, response: { result, scheduling: "SILENT" } }] } });
   }
