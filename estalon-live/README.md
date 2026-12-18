@@ -6,6 +6,10 @@ function (`estalon-live`), its own database schema (`estalon_live`) and its own 
 
 Phase 0 = five proof tests, on the Hadi Test Store only. This page is a throwaway test page, not the design.
 
+- `photos.js` the real photo box: it lies over the drawn "Your photos" card, opens the phone's picker and uploads to the private storage.
+  Estalon is told how many photos arrived. It does not look at the pictures yet (Phase 1).
+- In "Talk to Estalon" only the End call button ends the call. Until Dec 18 a tap anywhere on the picture did, so tapping the photo box hung up.
+- The cost of a call is written every 20 seconds (kind `part`), then the rest at the end. One call = the sum of its rows.
 - `live.js` the call: microphone, live session, change of session, recorder. `test.js` the tests and the picture.
 - The phone talks straight to the voice service with a key that lives for minutes. The server makes it (`do: "token"`).
 - **This repo is public.** The instructions, the tools and the keys are in the server function (source: the private `hadis-desk` repo,

@@ -1,11 +1,12 @@
 // Estalon Live · the Phase 0 tests (Desk #928). Open with a test code: /#code=...
 // #code=…&auto=1|2|3 runs a scripted call with a recorded test person; without auto, you talk with your own microphone.
 import { Call, onTick, sleep as wait } from "./live.js";
+import { Photos } from "./photos.js";
 
 const $ = (s) => document.querySelector(s), P = new URLSearchParams(location.hash.slice(1));
 const code = P.get("code") || "", quiet = P.has("quiet"), stage = $("#stage"), g = stage.getContext("2d"), W = stage.width, H = stage.height;
 const img = [1, 2, 3, 4, 5, 6].map((i) => Object.assign(new Image(), { src: `./img/${i}.jpg` }));
-let call = null, caption = { who: "", text: "" }, slide = { brief: 0, uploader: 0, style_guide: 0 }, photos = 0, title = "", glow = 0;
+let call = null, caption = { who: "", text: "" }, slide = { brief: 0, uploader: 0, style_guide: 0 }, photos = 0, title = "", glow = 0, mine = null;
 
 // ---------- the picture (drawn on a canvas so the page can record itself with the sound) ----------
 const font = (w, s) => { g.font = `${w} ${s}px Inter, system-ui, sans-serif`; };
@@ -16,7 +17,7 @@ function wrap(text, x, y, w, lh, max = 4, align = "left") {
   out.push(line); g.textAlign = align; const shown = out.slice(-max); shown.forEach((l, i) => g.fillText(l, x, y + i * lh)); g.textAlign = "left"; return shown.length * lh;
 }
 function card(y, h, name, draw) { g.save(); g.shadowColor = "rgba(0,0,0,.10)"; g.shadowBlur = 40; g.shadowOffsetY = 10; box(40, y, W - 80, h, 36, "#fff"); g.restore(); box(40, y, W - 80, h, 36, null, "#ececef"); g.fillStyle = "#0b0b0c"; font(700, 34); g.fillText(name, 76, y + 60); draw(y + 60); }
-const pic = (i, x, y, w, h) => { const m = img[i % 6]; if (!m.complete || !m.naturalWidth) return; g.save(); g.beginPath(); g.roundRect(x, y, w, h, 18); g.clip(); const s = Math.max(w / m.width, h / m.height); g.drawImage(m, x + (w - m.width * s) / 2, y + (h - m.height * s) / 2, m.width * s, m.height * s); g.restore(); };
+const pic = (i, x, y, w, h) => { const m = typeof i === "number" ? img[i % 6] : i; if (!m.complete || !m.naturalWidth) return; g.save(); g.beginPath(); g.roundRect(x, y, w, h, 18); g.clip(); const s = Math.max(w / m.width, h / m.height); g.drawImage(m, x + (w - m.width * s) / 2, y + (h - m.height * s) / 2, m.width * s, m.height * s); g.restore(); };
 function draw() {
   g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
   box(40, 46, 44, 44, 14, "#0b0b0c"); g.fillStyle = "#00a576"; g.beginPath(); g.arc(62, 68, 8, 0, 7); g.fill();
@@ -31,11 +32,22 @@ function draw() {
   if (caption.text) { font(600, 24); g.fillStyle = caption.who === "me" ? "#8a8a93" : "#00a576"; g.textAlign = "center"; g.fillText(caption.who === "me" ? "You" : "Estalon", W / 2, 1010); g.textAlign = "left"; font(400, 30); g.fillStyle = "#0b0b0c"; wrap(caption.text, W / 2, 1052, W - 120, 40, 3, "center"); }
   // panels slide in and out
   for (const k in slide) slide[k] += ((call?.panels.includes(k) ? 1 : 0) - slide[k]) * .2;
-  let y = 170;
-  const put = (k, h, name, body) => { const s = slide[k]; if (s < .01) return; g.save(); g.globalAlpha = s; g.translate(0, (1 - s) * 70); card(y, h, name, body); g.restore(); y += (h + 22) * s; };
+  let y = 170, spot = null;
+  const put = (k, h, name, body) => { const s = slide[k]; if (s < .01) return; g.save(); g.globalAlpha = s; g.translate(0, (1 - s) * 70); card(y, h, name, body); g.restore(); if (k === "uploader" && s > .6) spot = { x: 40, y: y + (1 - s) * 70, w: W - 80, h }; y += (h + 22) * s; };
   put("brief", 300, "Live brief", (t) => { const b = call.brief, rows = [["Client", b.client], ["Part", b.part], ["Items", b.items], ["Make", b.make || b.note], ["Style", b.style]]; rows.forEach(([a, v], i) => { font(400, 25); g.fillStyle = "#8a8a93"; g.fillText(a, 76, t + 50 + i * 40); font(600, 25); g.fillStyle = v ? "#0b0b0c" : "#cfcfd6"; let s = v || "…"; while (g.measureText(s).width > W - 290 && s.length > 4) s = s.slice(0, -2); g.fillText(s === (v || "…") ? s : s + "…", 210, t + 50 + i * 40); }); });
   put("style_guide", 250, "Style guide", (t) => { [0, 1, 2].forEach((i) => pic(i, 76 + i * 125, t + 24, 112, 140)); ["#e9e9ea", "#f4efe6", "#9db7cf", "#2c2f36"].forEach((c, i) => box(462 + (i % 2) * 78, t + 24 + Math.floor(i / 2) * 74, 66, 66, 18, c, "#ececef")); });
-  put("uploader", 250, "Your photos", (t) => { for (let i = 0; i < 4; i++) { const x = 76 + i * 143; if (i < photos) pic(i + 2, x, t + 24, 130, 140); else { g.setLineDash([8, 8]); box(x, t + 24, 130, 140, 18, "#f5f5f7", "#d6d6dc"); g.setLineDash([]); } } });
+  put("uploader", 250, "Your photos", (t) => {
+    const n = mine ? mine.list.length : photos;
+    if (mine) { font(600, 25); g.textAlign = "right"; g.fillStyle = mine.failed ? "#d92d20" : "#00805c"; g.fillText(mine.words(), W - 76, t); g.textAlign = "left"; }
+    for (let i = 0; i < 4; i++) {
+      const x = 76 + i * 143, more = mine && n > 3 && i === 3, p = mine?.list[i];
+      if (mine && p && !more) { pic(p.img, x, t + 24, 130, 140); if (p.state !== "up") { box(x, t + 24, 130, 140, 18, "rgba(255,255,255,.62)"); } }
+      else if (!mine && i < photos) pic(i + 2, x, t + 24, 130, 140);
+      else { g.setLineDash([8, 8]); box(x, t + 24, 130, 140, 18, "#f5f5f7", "#b9b9c1"); g.setLineDash([]);
+        if (mine && (more || i === Math.min(n, 3))) { g.textAlign = "center"; g.fillStyle = "#0b0b0c"; font(600, more ? 34 : 60); g.fillText(more && n > 3 ? `+${n - 3}` : "+", x + 65, t + (more ? 92 : 102)); font(600, 22); g.fillStyle = "#3c3c43"; g.fillText("Add", x + 65, t + 140); g.textAlign = "left"; } }
+    }
+  });
+  mine?.place(spot, stage);
 }
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 onTick(draw);
@@ -100,9 +112,16 @@ T["2s"] = async () => {
   await at(51); call.meEnd = performance.now(); call.waitingFirst = !call.talking; await quietNow(2500, 25000); return done(raw ? "test2-raw" : "test2");
 };
 async function talk() {                                   // the person's own voice, as long as they want
-  title = "Talk to Estalon"; await begin(); await call.openMic(); const every = Number(P.get("swap") || 180);
-  const t = setInterval(() => { if (performance.now() - call.began > every * 1000) call.swap("time"); }, 2000);
-  stage.onclick = async () => { stage.onclick = null; clearInterval(t); show("Saving…", ""); const r = await done("talk"); show("Call saved", `It cost about $${r.usd.toFixed(3)}. Session changes: ${call.swaps}.`); menu(true); };
+  title = "Talk to Estalon"; await begin(); await call.openMic(); const every = Number(P.get("swap") || 180), me = call;
+  mine = new Photos({ code, note: (text) => me.note(text), back: () => me.wake() });
+  const t = setInterval(() => { if (performance.now() - me.began > every * 1000) me.swap("time"); }, 2000), end = $("#end"); end.hidden = false;
+  // only this button ends the call; a tap on the picture does nothing
+  end.onclick = async () => {
+    end.hidden = true; clearInterval(t); const up = mine; show("Saving…", "");
+    try { await up.settled(20000); const r = await done("talk"); show("Call saved", `It cost about $${r.usd.toFixed(3)}. Photos uploaded: ${up.up}.`); menu(true); }
+    catch (e) { console.error(e); show("The call was not saved", String(e.message || e)); menu(true); }
+    finally { up.remove(); mine = null; }
+  };
 }
 
 // ---------- the menu ----------
@@ -111,7 +130,7 @@ function button(text, fn, cls = "") { const b = Object.assign(document.createEle
 function menu(add) {
   if (!add) show("Estalon Live tests", code ? "Use your phone's loudspeaker, not headphones." : "Open this page with the test link.");
   if (!code) return;
-  button("Talk to Estalon (tap the screen to end)", talk);
+  button("Talk to Estalon", talk);
   button("Does it hear itself? Stay silent, 1 minute", async () => { const r = await T[2](); const m = show("Result", ""); for (const [k, v] of [["Its own voice", r.self], ["A video on the phone", r.video]]) { const p = document.createElement("p"); p.className = v.clean ? "yes" : "no"; p.textContent = `${k}: ${v.clean ? "not heard, good" : "heard" + (v.heard ? ` “${v.heard}”` : "")}`; m.append(p); } menu(true); });
 }
 window.run = async (n) => { $("#menu").hidden = true; window.result = window.failed = null; try { await T[n](); } catch (e) { window.failed = String(e.stack || e); } };

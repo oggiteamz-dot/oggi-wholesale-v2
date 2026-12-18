@@ -12,8 +12,8 @@ clock.onmessage = () => { const t = performance.now(); for (const d of due) if (
 export const sleep = (ms) => new Promise((ok) => due.add({ at: performance.now() + ms, ok }));
 export const onTick = (fn) => clock.addEventListener("message", fn);
 
-export async function server(code, body) {
-  const r = await fetch(FN, { method: "POST", headers: { "content-type": "application/json", "x-estalon-code": code }, body: JSON.stringify(body) });
+export async function server(code, body, keepalive = false) {
+  const r = await fetch(FN, { method: "POST", headers: { "content-type": "application/json", "x-estalon-code": code }, body: JSON.stringify(body), keepalive });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || `server ${r.status}`);
   return j;
@@ -174,7 +174,22 @@ export class Call {
     await this.sound();
     const s = this.make("A"); const r = await s.open(this.o.code, { lang: this.o.lang, voice: this.o.voice, model: this.o.model, blocking: this.o.blocking });
     this.active = s; this.began = performance.now(); this.ev("connected", r);
+    // the cost is written down while the call runs, so a page that is closed or killed in the middle never hides what it cost
+    this.saving = setInterval(() => this.bill("part").catch(() => {}), 20000);
+    addEventListener("pagehide", this.left = () => this.bill("part", true).catch(() => {}));
   }
+  /** Writes only what is new since the last time, so nothing is counted twice. Returns what the whole call has cost so far. */
+  async bill(kind, last = false) {
+    const now = { ...this.used }, was = this.billed ?? {}, part = {}; for (const k in now) if (now[k] > (was[k] || 0)) part[k] = now[k] - (was[k] || 0);
+    if (Object.keys(part).length) {
+      this.billed = now;
+      try { const { usd } = await server(this.o.code, { do: "usage", kind, data: { ...part, seconds: Math.round(this.now()) } }, last); this.spent = (this.spent || 0) + usd; }
+      catch (e) { this.billed = was; throw e; }
+    }
+    return { usd: this.spent || 0 };
+  }
+  /** Phones pause the sound while the photo picker is open. */
+  wake() { if (this.ctx?.state !== "running" && this.ctx?.state !== "closed") this.ctx?.resume(); }
   text(from = 0) { return this.record.slice(from).map((r) => `${{ me: "PERSON", estalon: "ESTALON", screen: "SCREEN" }[r.who]}: ${r.text.trim()}`).join("\n"); }
   turn() { const l = this.record.filter((r) => r.who !== "screen").pop(); return l?.who === "estalon" ? "It is the PERSON's turn to speak." : "The person spoke last."; }
 
@@ -221,7 +236,7 @@ export class Call {
       this.ev("end", { name });
       await put(`${kind}.json`, new Blob([JSON.stringify({ kind, ua: navigator.userAgent, events: this.events, record: this.record, log: this.log, brief: this.brief, used: this.used })], { type: "application/json" }), "application/json");
     }
-    const bill = this.used ? await server(this.o.code, { do: "usage", kind, data: { ...this.used, seconds: Math.round(this.now()) } }) : { usd: 0 };
+    clearInterval(this.saving); removeEventListener("pagehide", this.left); const bill = await this.bill(kind);
     this.active?.close(); this.stream?.getTracks().forEach((t) => t.stop()); this.ctx.close();
     return { name, usd: bill.usd, used: this.used };
   }
