@@ -27,6 +27,8 @@
 // open it. It is the first thing on this screen.
 // =============================================================================
 
+import { loadOrderSheet } from "../components/order-sheet.js";   // Desk #963
+import { voicePlayer } from "../components/voice-note.js";
 import { pic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { esc, pageHeader } from "../lib/utils.js";
 import { emptyState } from "../components/empty-state.js";
@@ -218,6 +220,11 @@ async function orderView(outlet, orderId) {
   }
 
   const lines = await warehouseOrderLines(s.staffId, orderId);
+  // Desk #963: what the shop SAID. One read for the whole order; the picker never waits for it.
+  loadOrderSheet({ orderId, staffId: s.staffId }).then((sh) => {
+    (sh?.items || []).filter((i) => i.buyerVoice).forEach((i) => outlet.querySelector(`[data-line-id="${i.id}"]`)?.insertAdjacentElement("afterend", voicePlayer(i.buyerVoice, `Shop: ${i.productName}`)));
+    if (sh?.notesVoice) outlet.querySelector("[data-line-id]")?.parentElement?.prepend(voicePlayer(sh.notesVoice, "Shop: about the whole order"));
+  }).catch(() => {});
   if (!lines.length) {
     outlet.appendChild(emptyState({ icon: "📭", title: "No lines on this order", body: "Nothing to pick." }));
     return;

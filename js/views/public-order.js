@@ -39,8 +39,12 @@ import { inviteByToken, redeemBuyerInvite } from "../data/buyer-invites.js";
 import { joinView } from "./join.js";
 import { esc, money } from "../lib/utils.js";
 import { toast } from "../components/toast.js";
-import { kindPickerHtml, pickedKind } from "./store-access.js";   // 142, Chat 2
-import { updateBuyerAccount } from "../data/store-access.js";
+import { signInAs } from "../data/access-links.js";   // Desk #963
+import { loadOrderSheet } from "../components/order-sheet.js";
+import { voicePlayer } from "../components/voice-note.js";
+import { orderPdf } from "../lib/order-pdf.js";
+import { downloadFile } from "../data/whatsapp.js";
+import { signInForm, enterAccounts } from "../components/sign-in-form.js";
 
 function fmtDate(iso) {
   try { return new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }); }
@@ -153,13 +157,26 @@ export async function orderSheetView(outlet, params) {
     </article>
 
     <div class="po-actions no-print">
-      <button type="button" class="btn btn-primary" data-a="print">Print / Save as PDF</button>
+      <button type="button" class="btn btn-primary" data-a="pdf">Download PDF</button>
+      <button type="button" class="btn btn-secondary" data-a="print">Print</button>
       <a class="btn btn-secondary" data-a="wa" href="${esc(whatsappHref(token, { orderRef: ref, wholesalerName: res.wholesalerName }))}" target="_blank" rel="noopener">Send on WhatsApp</a>
       <button type="button" class="btn btn-secondary" data-a="copy">Copy link</button>
     </div>
   `;
 
   outlet.querySelector('[data-a="print"]').addEventListener("click", () => window.print());
+  // Desk #963: a real file, and the spoken notes
+  const sheet = loadOrderSheet({ token }).catch(() => null);
+  outlet.querySelector('[data-a="pdf"]').addEventListener("click", async (e) => {
+    const b = e.currentTarget; b.disabled = true;
+    try { const s = await sheet; if (!s) throw new Error("sheet"); downloadFile(await orderPdf(s)); } catch { toast("The PDF could not be made. Try again.", { type: "danger" }); }
+    b.disabled = false;
+  });
+  sheet.then((s) => {
+    if (!s) return;
+    const said = [[s.notesVoice, "Voice note on the order"], ...(s.items || []).map((i) => [i.buyerVoice, `Voice note: ${i.productName}`])].filter(([p]) => p);
+    if (said.length) { const box = document.createElement("section"); box.className = "po-note no-print"; said.forEach(([p, l]) => box.appendChild(voicePlayer(p, l))); outlet.querySelector(".po-head")?.after(box); }
+  });
 
   outlet.querySelector('[data-a="copy"]').addEventListener("click", async () => {
     const url = orderLink(token);
@@ -252,6 +269,12 @@ export async function inviteView(outlet, params) {
         <h1>${esc(d.title)}</h1>
         <p>${esc(d.body(inv.wholesalerName))}</p>
       </div>`;
+    if (inv.status === "used") {   // Desk #963: the same link keeps working, as their way in
+      const box = document.createElement("article");
+      box.className = "card x9-door"; box.style.margin = "16px auto";
+      box.appendChild(signInForm());
+      outlet.appendChild(box);
+    }
     return;
   }
 
@@ -270,7 +293,6 @@ export async function inviteView(outlet, params) {
           <input class="input" name="shop" type="text" autocomplete="organization"
                  value="${esc(inv.shopName || "")}" required>
         </label>
-        ${kindPickerHtml()}
         <label class="inv-field">
           <span>Choose a username</span>
           <input class="input" name="username" type="text" autocomplete="username"
@@ -308,14 +330,12 @@ export async function inviteView(outlet, params) {
     const shop = fShop.value.trim();
     const username = fUser.value.trim();
     const password = fPass.value;
-    const kind = pickedKind(form);   // 142: trader / regular customer (brief A4)
 
     // Checked here so the answer is instant, and checked again in the database
     // so a stray call cannot make a half-record. The message names the field.
     if (!shop) { msg.textContent = "Please give your shop's name."; fShop.focus(); return; }
     if (username.length < 3) { msg.textContent = "Your username needs at least 3 characters."; fUser.focus(); return; }
     if (password.length < 6) { msg.textContent = "Your password needs at least 6 characters."; fPass.focus(); return; }
-    if (!kind) { msg.textContent = "Please choose trader or regular customer."; return; }
 
     go.disabled = true;
     const before = go.textContent;
@@ -333,17 +353,18 @@ export async function inviteView(outlet, params) {
       return;
     }
 
-    // 142: saved with the password they just chose (the database checks it).
-    if (kind && res.accountId) {
-      await updateBuyerAccount(res.accountId, { currentPassword: password, buyerKind: kind });
-    }
+    // Desk #963: they chose a username and a password a second ago; asking for them again on a screen that wanted a phone
+    // number is where "Zahed 1" was lost. Straight in.
+    const inNow = await signInAs(username, password, res.wid);
+    const mine = (inNow.accounts || []).find((a) => a.account_id === res.accountId);
+    if (mine) { await enterAccounts(outlet, [mine]); return; }
 
     outlet.innerHTML = `
       <div class="po-empty">
         <div class="po-empty-icon">🎉</div>
         <h1>You're in</h1>
         <p>Your account with ${esc(inv.wholesalerName)} is ready. Sign in with the username and password you just chose.</p>
-        <a class="btn btn-primary" href="#/" style="margin-top:14px;display:inline-flex;">Sign in</a>
+        <a class="btn btn-primary" href="#/login" style="margin-top:14px;display:inline-flex;">Sign in</a>
       </div>`;
   });
 }

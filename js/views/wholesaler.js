@@ -72,6 +72,12 @@ import { listKits, createKit, archiveKit, assembleKit } from "../data/kits.js";
 import { getClientsByRecency, deactivateClient, coverageSnapshot } from "../data/clients.js";
 import { banClient, unbanClient, BAN_REASONS, banReasonLabel, getLiveBansByClient } from "../data/client-bans.js";
 import { renderClientForm } from "../components/client-form.js";
+import { roleLinksCard } from "../components/role-links.js";   // Desk #963
+import { loginDetailsButton, openLoginDetails } from "../components/login-details.js";
+import { compareSizes } from "../lib/size-order.js";
+import { storeOwners } from "../data/access-links.js";
+import { voicePlayer } from "../components/voice-note.js";
+import { openOrderSheet } from "../components/order-sheet.js";
 import { listCatalogs, catalogMembership } from "../data/catalogs.js";
 import { createProduct, getProductForEdit, getProductDetail, updateProduct, galleryUrls } from "../data/products-admin.js";
 import { sellingModelBadge } from "../lib/selling-model.js";
@@ -103,7 +109,7 @@ import { renderLineChart, renderBarChart } from "../components/chart.js";
 import { getWholesalerSummary, getTopProducts, getTopClients, getSalesSeries } from "../data/owner-analytics.js";
 
 import { esc, money, pageHeader } from "../lib/utils.js";
-import { renderStoreAccessCard, decorateClientKinds, mountBulkFileUpload } from "./store-access.js";   // 142, Chat 2
+import { renderStoreAccessCard, mountBulkFileUpload } from "./store-access.js";   // 142, Chat 2
 import { tiersCard, decorateClientTiers } from "../components/r164-tiers.js";   // 153 (Recording 164, Desk #826): Bronze → Diamond
 import { dashboardTools } from "../components/dashboard-tools.js";   // Desk #944
 // ---------- Dashboard ----------
@@ -349,6 +355,21 @@ function chartCard(title, subtitle, chartEl) {
 
 // ---------- Orders (fulfillment ladder) ----------
 
+/** Desk #963: what was ordered, with its PICTURE on every line (Hadi's gate), one line per product and colour. */
+function orderTiles(order) {
+  const rows = new Map();
+  (order.items || []).forEach((i) => {
+    const key = i.isPack ? `p${i.packLineId}` : `${i.productName}|${i.color || ""}`;
+    const r = rows.get(key) || { name: i.productName, color: i.color || i.components?.[0]?.color || "", img: i.imageUrl || i.components?.find((c) => c.imageUrl)?.imageUrl || "", pack: i.isPack ? i.packQty : 0, sizes: [], qty: 0 };
+    (i.isPack ? i.components : [i]).forEach((c) => { r.sizes.push([c.size || "", Number(c.qty)]); r.qty += Number(c.qty); });
+    rows.set(key, r);
+  });
+  const list = [...rows.values()], show = list.slice(0, 4);
+  return show.map((r) => `<div class="ol9-row">${r.img ? `<img src="${esc(pic(r.img, "thumb"))}" alt="" loading="lazy">` : `<span class="ol9-ph">${esc((r.name || "?").charAt(0).toUpperCase())}</span>`}
+    <div><b>${esc(r.name)}</b><small>${esc([r.pack ? `${r.pack}× pack` : "", r.color, r.sizes.sort((a, b) => compareSizes(a[0], b[0])).map(([s, q]) => `${s || "—"} × ${q}`).join(" · ")].filter(Boolean).join("  "))}</small></div><strong>${r.qty}</strong></div>`).join("")
+    + (list.length > 4 ? `<small>+ ${list.length - 4} more in the order</small>` : "");
+}
+
 async function ordersView(outlet) {
   const session = devAuth.getSession();
   const wid = session.wid;
@@ -372,14 +393,14 @@ async function ordersView(outlet) {
         <div>
           <div style="font-weight:650;">${esc(order.buyerLabel)}</div>
           <div style="font-size:12px;color:var(--text-tertiary);">${new Date(order.createdAt).toLocaleString()}</div>
-          ${order.placedByLabel ? `<div style="font-size:12px;color:var(--text-secondary);" data-testid="placed-by">Placed by ${esc(order.placedByLabel)} (salesperson)</div>` : ""}
+          ${order.placedByLabel ? `<div style="font-size:12px;color:var(--text-secondary);" data-testid="placed-by">Placed by ${esc(order.placedByLabel)}</div>` : ""}
         </div>
         <div style="text-align:right;">
           <span class="badge ${STATUS_BADGE[order.status] || "badge-neutral"}">${order.status}</span>
           <div style="font-weight:700;margin-top:4px;">$${order.subtotal.toFixed(2)}</div>
         </div>
       </div>
-      <div style="font-size:13px;color:var(--text-secondary);margin-bottom:10px;">${order.items.map((i) => i.isPack ? `${i.packQty}× ${esc(i.productName)} pack` : `${i.qty}× ${esc(i.productName)} (${esc(i.color)}/${esc(i.size)})`).join(", ")}</div>
+      <div class="ol9">${orderTiles(order)}</div>
     `;
 
     // Batch N step 2 -- the note, ON THE LIST, not one click deep.
@@ -412,12 +433,20 @@ async function ordersView(outlet) {
       card.appendChild(nb);
     }
 
+    // Desk #963: spoken notes, playable right on the list
+    [[order.notesVoice, "Voice note on the order"], ...order.items.map((i) => [i.buyerVoice, `Voice note: ${i.productName}`])].filter(([p]) => p)
+      .forEach(([p, label]) => { const v = voicePlayer(p, label); v.style.marginBottom = "10px"; card.appendChild(v); });
+
     const openLink = document.createElement("a");
     openLink.className = "btn btn-secondary btn-sm";
     openLink.href = `#/wholesaler/orders/${order.id}`;
     openLink.textContent = "Open order";
     openLink.style.marginRight = "8px";
     card.appendChild(openLink);
+    const pdf = document.createElement("button");   // Desk #963
+    pdf.type = "button"; pdf.className = "btn btn-secondary btn-sm"; pdf.style.marginRight = "8px"; pdf.textContent = "PDF"; pdf.setAttribute("data-testid", "order-pdf");
+    pdf.addEventListener("click", () => openOrderSheet({ orderId: order.id }));
+    card.appendChild(pdf);
     if (next) {
       const btn = document.createElement("button");
       btn.className = "btn btn-primary btn-sm";
@@ -492,7 +521,7 @@ async function orderDetailView(outlet, orderId) {
     by.className = "badge badge-neutral";
     by.setAttribute("data-testid", "placed-by");
     by.style.marginBottom = "10px";
-    by.textContent = `Placed by ${order.placedByLabel} (salesperson)`;
+    by.textContent = `Placed by ${order.placedByLabel}`;
     outlet.appendChild(by);
   }
 
@@ -536,6 +565,7 @@ async function orderDetailView(outlet, orderId) {
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <a class="btn btn-primary btn-sm" href="${esc(whatsappHref(order.orderToken, { orderRef: ref, wholesalerName: myName }))}" target="_blank" rel="noopener">WhatsApp</a>
+        <button type="button" class="btn btn-secondary btn-sm" data-a="pdf">PDF</button>
         <button type="button" class="btn btn-secondary btn-sm" data-a="copy">Copy link</button>
         <a class="btn btn-secondary btn-sm" href="#/o/${esc(order.orderToken)}" target="_blank" rel="noopener">Open it</a>
         <button type="button" class="btn btn-ghost btn-sm" data-a="rotate" style="margin-left:auto;">New link</button>
@@ -543,6 +573,7 @@ async function orderDetailView(outlet, orderId) {
       <div data-slot="msg" style="font-size:12px;color:var(--text-secondary);margin-top:8px;"></div>
     `;
     const msg = share.querySelector('[data-slot="msg"]');
+    share.querySelector('[data-a="pdf"]').addEventListener("click", () => openOrderSheet({ orderId: order.id }));
 
     share.querySelector('[data-a="copy"]').addEventListener("click", async () => {
       try {
@@ -675,6 +706,7 @@ async function orderDetailView(outlet, orderId) {
       <div style="font-size:14px;line-height:1.55;white-space:pre-wrap;">${esc(order.notes)}</div>`;
     outlet.appendChild(on);
   }
+  if (order.notesVoice) { const v = voicePlayer(order.notesVoice, "Voice note on this order"); v.style.marginBottom = "14px"; outlet.appendChild(v); }   // Desk #963
 
   // The wholesaler's instruction for the order as a whole.
   const orderFulfil = document.createElement("div");
@@ -753,6 +785,7 @@ async function orderDetailView(outlet, orderId) {
                     `<div style="font-size:13px;line-height:1.5;white-space:pre-wrap;">${esc(line.buyerNote)}</div>`;
       row.appendChild(n);
     }
+    if (line.buyerVoice) { const v = voicePlayer(line.buyerVoice, "Buyer's voice note"); v.style.margin = "8px 0 0 68px"; row.appendChild(v); }
 
     // ...and the wholesaler's own instruction for this line, underneath it.
     const fw = fulfilEditor("YOUR NOTE TO THE WAREHOUSE", line.fulfilNote, line.itemId);
@@ -3101,10 +3134,10 @@ async function clientsView(outlet) {
               }</span>
               <span style="font-size:11px;color:var(--text-tertiary);">sent ${new Date(r.createdAt).toLocaleDateString()}</span>
               ${r.state === "waiting" ? `
-                <a class="btn btn-secondary btn-sm" href="${esc(inviteWhatsappHref(r.token, { wholesalerName: session?.wholesalerName || "", shopName: r.shopName }))}" target="_blank" rel="noopener">WhatsApp</a>
+                <a class="btn btn-secondary btn-sm" href="${esc(inviteWhatsappHref(r.token, { wholesalerName: session?.wholesalerName || "", shopName: r.shopName, phone: r.phone }))}" target="_blank" rel="noopener">WhatsApp</a>
                 <button type="button" class="btn btn-ghost btn-sm" data-copy="${esc(r.token)}">Copy link</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-revoke="${esc(r.id)}">Withdraw</button>
-              ` : ""}
+              ` : r.accountId ? `<button type="button" class="btn btn-secondary btn-sm" data-details="${esc(r.accountId)}">Sign-in details</button>` : ""}
             </div>`).join("")}
         </div>` : ""}
     `;
@@ -3177,7 +3210,7 @@ async function clientsView(outlet) {
         if (r.token) {
           const wa = document.createElement("a");
           wa.className = "btn btn-secondary btn-sm";
-          wa.href = inviteWhatsappHref(r.token, { wholesalerName: session?.wholesalerName || "", shopName: r.shopName });
+          wa.href = inviteWhatsappHref(r.token, { wholesalerName: session?.wholesalerName || "", shopName: r.shopName, phone: r.phone });
           wa.target = "_blank"; wa.rel = "noopener";
           wa.textContent = "WhatsApp";
           line.appendChild(wa);
@@ -3234,6 +3267,7 @@ async function clientsView(outlet) {
       m2.innerHTML = `<strong>Invitation ready.</strong> Send it on WhatsApp, or copy the link — it works for 30 days and once only.`;
     });
 
+    invites.querySelectorAll("[data-details]").forEach((b) => b.addEventListener("click", () => openLoginDetails({ accountId: b.dataset.details })));
     invites.querySelectorAll("[data-copy]").forEach((b) => {
       b.addEventListener("click", async () => {
         const link = inviteLink(b.getAttribute("data-copy"));
@@ -3323,7 +3357,6 @@ async function clientsView(outlet) {
 
     const row = document.createElement("div");
     // A banned row is muted and carries a red left edge, so it reads as
-    // (142, Chat 2: the id lets decorateClientKinds put trader/customer on this row.)
     // "cut off" at a glance without being hidden. Hadi's requirement was
     // that the ban be VISUAL -- this is that, and the row stays in place
     // so it can be lifted from the same screen it was applied on.
@@ -3354,6 +3387,8 @@ async function clientsView(outlet) {
       ${isBanned ? "" : `<button class="btn btn-ghost btn-sm" data-action="deactivate">Deactivate</button>`}
     `;
 
+    row.querySelector('[data-action="ban"]').before(loginDetailsButton({ clientId: c.id }));   // Desk #963: see, reset, send again
+    row.style.flexWrap = "wrap";
     row.querySelector('[data-action="ban"]').addEventListener("click", async () => {
       if (isBanned) {
         const yes = await confirmAction({
@@ -3387,7 +3422,6 @@ async function clientsView(outlet) {
     list.appendChild(row);
   });
   outlet.appendChild(list);
-  decorateClientKinds(outlet, list, wid);   // 142 (Chat 2): trader / regular customer + filter
   list.before(tiersCard()); decorateClientTiers(list).catch(() => {});   // 153 (Desk #826): customer tiers
 }
 
@@ -3469,138 +3503,98 @@ function openBanDialog(client, onDone) {
   });
 }
 
-// ---------- Team & Buyers (Batch 14) ----------
-//
-// Admin-provisioned buyer + sales logins (v2_portal_accounts), mirroring
-// v1's create_rep() authorization pattern: only this wholesaler (or the
-// owner) can create accounts scoped to their own wid. Account creation
-// goes through devAuth.createPortalAccount (SECURITY DEFINER RPC — it
-// hashes the password server-side; this screen never sees or stores a
-// plaintext password after the one-time reveal below). Buyer accounts
-// can optionally link to an existing client CRM row so their order
-// history and "Your Price" overrides resolve correctly from first login
-// (see js/data/pricing.js's resolveClientId fallback + Batch 14's
-// session.clientId wiring in js/views/buyer.js).
+// ---------- Team & Buyers ----------
+// Desk #963 (18 Dec 2026). Before: one form with a Role menu, a password shown once, and no link for anybody. Now: a link
+// per role, and under every person "Sign-in details" — username, a new password, their own link — as often as needed.
 
 async function teamView(outlet) {
   const session = devAuth.getSession();
   const wid = session.wid;
-  outlet.appendChild(pageHeader("Team & Buyers", "Create and manage buyer + sales logins for your storefront."));
+  const again = () => { outlet.innerHTML = ""; teamView(outlet); };
+  outlet.appendChild(pageHeader("Team & Buyers", "Who can get into your store, and how to let somebody in."));
+  outlet.appendChild(roleLinksCard());   // Desk #963: one link per role
 
-  // Render the form immediately with an empty client dropdown, then fill
-  // it in once the (separate, non-blocking) client list resolves -- a
-  // slow/failed fetch should never hold up the whole form from appearing
-  // (same defensive pattern as invitesView's wholesaler dropdown above).
-  let clients = [];
-
-  const formCard = document.createElement("div");
-  formCard.className = "card";
-  formCard.style.cssText = "padding:16px;margin-bottom:16px;";
-  formCard.innerHTML = `
-    <div style="font-weight:650;margin-bottom:10px;">Create an account</div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
-      <div><label style="display:block;font-size:12px;color:var(--text-secondary);margin-bottom:4px;">Role</label>
-        <select class="input" id="team-role" style="width:130px;">
-          <option value="buyer">Buyer</option>
-          <option value="sales">Sales</option>
-        </select></div>
-      <div><label style="display:block;font-size:12px;color:var(--text-secondary);margin-bottom:4px;">Display name</label>
-        <input class="input" id="team-label" style="width:180px;" placeholder="shown on their orders" /></div>
-      <div><label style="display:block;font-size:12px;color:var(--text-secondary);margin-bottom:4px;">Username</label>
-        <input class="input" id="team-user" style="width:160px;" /></div>
-      <div><label style="display:block;font-size:12px;color:var(--text-secondary);margin-bottom:4px;">Password</label>
-        <input class="input" id="team-pass" type="text" style="width:160px;" placeholder="min 8 characters" /></div>
-      <div id="team-client-group"><label style="display:block;font-size:12px;color:var(--text-secondary);margin-bottom:4px;">Link to client (optional)</label>
-        <select class="input" id="team-client" style="width:200px;">
-          <option value="">No client link</option>
-          ${clients.map((c) => `<option value="${esc(c.id)}">${esc(c.shop_name)}</option>`).join("")}
-        </select></div>
-      <button class="btn btn-primary" id="team-create">Create account</button>
-    </div>
-    <div id="team-result" style="margin-top:12px;"></div>
-  `;
-  outlet.appendChild(formCard);
-
-  getClientsByRecency(wid).then((rows) => {
-    clients = rows;
-    const clientSelect = formCard.querySelector("#team-client");
-    if (clientSelect) {
-      clientSelect.innerHTML = `<option value="">No client link</option>` + clients.map((c) => `<option value="${esc(c.id)}">${esc(c.shop_name)}</option>`).join("");
-    }
-  });
-
-  const roleSelect = formCard.querySelector("#team-role");
-  const clientGroup = formCard.querySelector("#team-client-group");
-  roleSelect.addEventListener("change", () => {
-    clientGroup.style.display = roleSelect.value === "buyer" ? "" : "none";
-  });
-
-  formCard.querySelector("#team-create").addEventListener("click", async () => {
-    const username = formCard.querySelector("#team-user").value.trim();
-    const password = formCard.querySelector("#team-pass").value;
-    const actorLabel = formCard.querySelector("#team-label").value.trim();
-    if (!username || !password) { toast("Username and password are required", { type: "danger" }); return; }
-    if (password.length < 8) { toast("Password must be at least 8 characters", { type: "danger" }); return; }
-    if (!actorLabel) { toast("A display name is required", { type: "danger" }); return; }
-    const role = roleSelect.value;
-    const clientId = role === "buyer" ? (formCard.querySelector("#team-client").value || null) : null;
-
-    const btn = formCard.querySelector("#team-create");
-    btn.disabled = true;
-    btn.textContent = "Creating…";
-    const result = await devAuth.createPortalAccount({ role, wid, username, password, clientId, actorLabel });
+  // Desk #963: making a salesperson by hand ends on the sheet with their link, username and password, ready to send.
+  const form = document.createElement("form");
+  form.className = "card x9-links"; form.noValidate = true; form.setAttribute("data-testid", "add-salesperson");
+  form.innerHTML = `<h2>Add a salesperson yourself</h2><p>Or send them the Salesperson link above and they fill this in.</p>
+    <div class="x9-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));align-items:end">
+      <label><span>Name</span><input class="input" id="team-label" autocomplete="off" placeholder="shown on their orders"></label>
+      <label><span>Username</span><input class="input" id="team-user" autocomplete="off" autocapitalize="none" spellcheck="false" dir="ltr"></label>
+      <label><span>Password (optional)</span><input class="input" id="team-pass" type="text" autocomplete="off" dir="ltr" placeholder="Empty: they choose"></label>
+      <button class="btn btn-primary" id="team-create" type="submit">Add salesperson</button></div>
+    <div class="x9-msg" role="alert" style="margin-top:8px"></div>`;
+  outlet.appendChild(form);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const v = (id) => form.querySelector(id).value.trim(), msg = form.querySelector(".x9-msg");
+    const actorLabel = v("#team-label"), username = v("#team-user").toLowerCase(), password = v("#team-pass");
+    if (!actorLabel) { msg.textContent = "Write their name."; return; }
+    if (username.length < 3 || /\s/.test(username)) { msg.textContent = "A username needs at least 3 characters and no spaces."; return; }
+    if (password && password.length < 6) { msg.textContent = "A password needs at least 6 characters."; return; }
+    const btn = form.querySelector("#team-create"); btn.disabled = true; msg.textContent = "";
+    // No password typed: an unguessable one is set and the link lets them choose their own.
+    const r = await devAuth.createPortalAccount({ role: "sales", wid, username, password: password || `${crypto.randomUUID()}`, actorLabel });
     btn.disabled = false;
-    btn.textContent = "Create account";
-    if (!result.ok) { toast(result.error || "Could not create account", { type: "danger" }); return; }
-
-    formCard.querySelector("#team-result").innerHTML = `
-      <div style="font-size:12px;color:var(--text-secondary);margin-bottom:6px;">Save these now — the password will not be shown again.</div>
-      <div style="display:flex;gap:16px;font-family:monospace;font-size:13px;background:var(--bg-sunken);border-radius:8px;padding:10px 12px;">
-        <div><span style="color:var(--text-tertiary);">Username:</span> <strong>${esc(username)}</strong></div>
-        <div><span style="color:var(--text-tertiary);">Password:</span> <strong>${esc(password)}</strong></div>
-      </div>
-    `;
-    toast(`${role === "buyer" ? "Buyer" : "Sales"} account created`, { type: "success" });
+    if (!r.ok) { msg.textContent = r.error || "Could not create the account"; return; }
+    again();
+    await openLoginDetails({ accountId: r.accountId, password, choose: !password });
   });
 
   const loading = document.createElement("div");
-  loading.className = "card";
-  loading.style.padding = "16px";
-  loading.textContent = "Loading…";
+  loading.className = "card"; loading.style.padding = "16px"; loading.textContent = "Loading…";
   outlet.appendChild(loading);
-
-  const accounts = await listPortalAccounts(wid);
+  const [accounts, owners, clients] = await Promise.all([listPortalAccounts(wid), storeOwners(), getClientsByRecency(wid).catch(() => [])]);
   loading.remove();
 
-  if (!accounts.length) {
-    outlet.appendChild(emptyState({ icon: "🔑", title: "No accounts yet", body: "Create your first buyer or sales login above." }));
-    return;
-  }
-
-  const list = document.createElement("div");
-  list.className = "card";
-  list.style.padding = "8px";
-  accounts.forEach((a) => {
-    const linkedClient = a.client_id ? clients.find((c) => c.id === a.client_id) : null;
-    const row = document.createElement("div");
-    row.style.cssText = "display:flex;align-items:center;gap:12px;padding:12px;border-bottom:1px solid var(--border-subtle);";
-    row.innerHTML = `
-      <div style="flex:1;min-width:0;">
-        <div style="font-weight:650;">${esc(a.actor_label)} <span class="badge ${a.role === "buyer" ? "badge-info" : "badge-neutral"}" style="margin-left:6px;">${a.role}</span></div>
-        <div style="font-size:12px;color:var(--text-secondary);">@${esc(a.username)}${linkedClient ? " · linked to " + esc(linkedClient.shop_name) : ""}</div>
-      </div>
-      <div style="font-size:12px;font-weight:600;color:${a.active ? "var(--success-700,#027A48)" : "var(--text-tertiary)"};">${a.active ? "Active" : "Disabled"}</div>
-      <button class="btn btn-ghost btn-sm" data-action="toggle">${a.active ? "Disable" : "Enable"}</button>
-    `;
-    row.querySelector('[data-action="toggle"]').addEventListener("click", async () => {
+  const section = (title, count) => {
+    const h = document.createElement("h2"); h.className = "x9-h"; h.innerHTML = `${esc(title)} <small>${count}</small>`;
+    const g = document.createElement("div"); g.className = "x9-people"; g.setAttribute("data-people", title);
+    outlet.append(h, g); return g;
+  };
+  const person = (name, sub, off = false) => {
+    const c = document.createElement("article");
+    c.className = `x9-person${off ? " is-off" : ""}`;
+    c.innerHTML = `<div class="x9-person-top"><span class="x9-ini">${esc((name || "?").trim().charAt(0).toUpperCase())}</span><div><b>${esc(name)}</b><small>${sub}</small></div></div><div class="x9-acts"></div>`;
+    return c;
+  };
+  const accountCard = (a) => {
+    const shop = a.client_id ? clients.find((c) => c.id === a.client_id)?.shop_name : "";
+    const c = person(shop || a.actor_label, `@${esc(a.username)}${shop && shop !== a.actor_label ? ` · ${esc(a.actor_label)}` : ""}${a.active ? "" : " · switched off"}`, !a.active);
+    c.setAttribute("data-account-id", a.id);
+    const acts = c.querySelector(".x9-acts");
+    if (a.active) acts.appendChild(loginDetailsButton({ accountId: a.id }, { onChange: again }));
+    const off = document.createElement("button");
+    off.type = "button"; off.className = "btn btn-ghost btn-sm"; off.textContent = a.active ? "Switch off" : "Switch on";
+    off.addEventListener("click", async () => {
+      if (a.active && !(await confirmAction({ title: `Switch off ${shop || a.actor_label}?`, body: "They cannot sign in until you switch them on again. Their orders stay.", confirmLabel: "Switch off" }))) return;
       await setPortalAccountActive(a.id, !a.active);
-      toast(`${a.actor_label} ${a.active ? "disabled" : "enabled"}`, { type: "default" });
-      outlet.innerHTML = "";
-      teamView(outlet);
+      toast(`${shop || a.actor_label} is ${a.active ? "off" : "on"}`, { type: "default" });
+      again();
     });
-    list.appendChild(row);
-  });
-  outlet.appendChild(list);
+    acts.appendChild(off);
+    return c;
+  };
+
+  const reps = accounts.filter((a) => a.role === "sales"), buyers = accounts.filter((a) => a.role === "buyer");
+  const og = section("Owners", owners.length);
+  owners.forEach((o) => { const c = person(o.name, `@${esc(o.username)}${o.me ? " · you" : ""}`); c.querySelector(".x9-acts").remove(); og.appendChild(c); });
+  const sg = section("Salespeople", reps.length);
+  if (reps.length) reps.forEach((a) => sg.appendChild(accountCard(a)));
+  else sg.innerHTML = `<p class="x9-sub" style="margin:0">Nobody yet. Send the Salesperson link above.</p>`;
+  const bg = section("Customers", buyers.length);
+  if (!buyers.length) bg.innerHTML = `<p class="x9-sub" style="margin:0">Nobody yet. Send the Customer link above.</p>`;
+  const PAGE = 24;
+  const more = (from) => {
+    buyers.slice(from, from + PAGE).forEach((a) => bg.appendChild(accountCard(a)));
+    if (from + PAGE < buyers.length) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "btn btn-secondary"; b.style.gridColumn = "1/-1"; b.textContent = `Show ${Math.min(PAGE, buyers.length - from - PAGE)} more`;
+      b.addEventListener("click", () => { b.remove(); more(from + PAGE); });
+      bg.appendChild(b);
+    }
+  };
+  if (buyers.length) more(0);
 
   // ---------------------------------------------------------------- Block 7 --
   // The two desks live HERE rather than in the sidebar, and that is deliberate:

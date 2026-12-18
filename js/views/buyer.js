@@ -17,7 +17,10 @@ import { appliedDiscountText } from "../data/pricing.js";
 import { listPacksForBuyerCatalog, getBuyerPack } from "../data/prepacks.js";
 // Batch 5: the one place a cart total is calculated. See js/data/line-pricing.js
 // for why the buyer app previously had two.
-import { priceCart, aggregateQtyByProduct } from "../data/line-pricing.js";
+import { priceCart, aggregateQtyByProduct, withFloorSale } from "../data/line-pricing.js";
+import { onTheFloor, floorLineControls, floorDiscount, pickCustomer } from "../components/floor-sale.js";   // Desk #963
+import { voiceNote, finishVoice } from "../components/voice-note.js";
+import { openOrderSheet } from "../components/order-sheet.js";
 import { renderCatalogToolbar } from "../components/catalog-toolbar.js";
 import { filterAndSortCatalog, defaultCatalogFilters } from "../data/catalog-filter.js";
 import { renderTrustBadges } from "../components/trust-badges.js";
@@ -273,7 +276,9 @@ async function dashboard(outlet) {
   // Nothing below is removed: "Classic list" in the app's Me menu brings this screen back for the tab.
   if (storeAppWanted()) {
     clearSkeleton();
-    return mountStoreApp(outlet, {
+    // Desk #963: arrived with a link to ONE item (search, another store's tile): the app opens on that item.
+    const wanted = pendingProductFocus; pendingProductFocus = null;
+    const app = await mountStoreApp(outlet, {
       wid, storeName: wholesaler.name || session.wholesalerName || wid, currency: wholesaler.currency || "$",
       storefront, products: shownCatalog, packsByProduct,
       locationId: location.id,   // Desk #826: the size sheet saves each + / − to the cart straight away
@@ -302,6 +307,9 @@ async function dashboard(outlet) {
         }).catch(() => {});
       },
     });
+    if (wanted && shownCatalog.some((p) => p.id === wanted)) app?.go?.("pdp", { id: wanted });
+    else if (wanted) toast("That product is no longer in this shop.", { type: "info" });
+    return app;
   }
   // The classic list: one line at the top to go back to the app.
   {
@@ -614,6 +622,14 @@ async function suppliers(outlet) {
 
 // ---------- Cart ----------
 
+/** Desk #963: the cart opened without the shop first (a reload, the app reopened on it) did not know which catalogue the
+ *  buyer is on, so it asked for no quantity breaks: 26 pieces showed $254.54 and the order came out at $294.06. */
+async function knowCatalog(session) {
+  if (!session?.accountId) return;
+  const list = await buyerCatalogs(session.accountId).catch(() => []);
+  if (list?.length && !list.some((c) => c.id === activeCatalogId)) activeCatalogId = list[0].id;
+}
+
 async function cartView(outlet) {
   const session = devAuth.getSession();
   const wid = session.wid;
@@ -663,6 +679,7 @@ async function cartView(outlet) {
   // exemption existed only in this file, and writing it down as intent is how
   // it survived three batches -- the same way the missing size axis survived
   // the 2.0 rewrite by being recorded in a PRD as the design.
+  await knowCatalog(session);   // Desk #963
   const cartProductIds = [...new Set(lines.map((l) => l.productId).filter(Boolean))];
   const { tiersByProduct, overridesByVariant, discountPct: cartDiscountPct, offersByProduct: cartOffers } = cartProductIds.length
     ? await getPricingContext(cartProductIds, session.accountId, {
@@ -709,6 +726,13 @@ async function cartView(outlet) {
     };
   }
 
+  // Desk #963: a salesperson's own prices and discount for this order, on top of the same arithmetic.
+  const floor = onTheFloor();
+  const priceNow = (current) => { const p = priceCart(current, pricingCtx()); return floor ? withFloorSale(p, cart.getOrderExtra(wid).discountPct) : p; };
+  const redraw = () => { renderLines(); renderSummary(); };
+  // A quantity change redraws the cart; a recording in progress is finished and kept first.
+  const voiceFor = (line) => voiceNote({ accountId: session.accountId, path: line.voice || "", onChange: (path) => { line.voice = path; cart.setLineExtra(wid, line, { voice: path }); } });
+
   const list = document.createElement("div");
   list.className = "card";
   list.style.padding = "8px";
@@ -722,7 +746,7 @@ async function cartView(outlet) {
     // number printed below comes out of this call -- nothing is multiplied a
     // second time locally, because a second multiplication is a second chance
     // to disagree with the invoice.
-    const pricedByIndex = priceCart(current, pricingCtx()).lines;
+    const pricedByIndex = priceNow(current).lines;
     current.forEach((line, lineIndex) => {
       const priced = pricedByIndex[lineIndex];
       const row = document.createElement("div");
@@ -778,6 +802,7 @@ async function cartView(outlet) {
         row.appendChild(removeBtn);
         addCartStepper(row, qtyInput);   // Chat 7: − [qty] + around the same box
         list.appendChild(row);
+        if (floor) list.appendChild(floorLineControls({ wid, line, priced, currency, productName: cartPhotos.nameFor(line.productId) || line.productName || "", onChange: redraw }));
         list.appendChild(noteEditor(line));
         return;
       }
@@ -828,6 +853,7 @@ async function cartView(outlet) {
       row.appendChild(removeBtn);
       addCartStepper(row, qtyInput);   // Chat 7: − [qty] + around the same box
       list.appendChild(row);
+      if (floor) list.appendChild(floorLineControls({ wid, line, priced, currency, productName: cartPhotos.nameFor(line.productId) || line.productName || "", onChange: redraw }));
       list.appendChild(noteEditor(line));
 
       // Batch 8: tiered-price nudge for this line, using the SAME
@@ -911,6 +937,7 @@ async function cartView(outlet) {
 
     wrap.appendChild(label);
     wrap.appendChild(ta);
+    wrap.appendChild(voiceFor(line));   // Desk #963: or say it
     wrap.appendChild(hint);
     return wrap;
   }
@@ -937,9 +964,10 @@ async function cartView(outlet) {
     // The same priceCart() the lines above were printed from, so the subtotal
     // is the sum of the numbers on screen by construction rather than by a
     // second calculation that happens to agree.
-    const { subtotal, lines: pricedLines } = priceCart(current, pricingCtx());
+    const { subtotal, before, lines: pricedLines } = priceNow(current);
     const totalPieces = pricedLines.reduce((s2, p) => s2 + p.units, 0);
-    summary.innerHTML = `<div><div style="font-size:12px;color:var(--text-tertiary);">Subtotal · ${totalPieces} piece${totalPieces === 1 ? "" : "s"}</div><div style="font-size:22px;font-weight:700;">${currency}${subtotal.toFixed(2)}</div></div>`;
+    summary.innerHTML = `<div><div style="font-size:12px;color:var(--text-tertiary);">Subtotal · ${totalPieces} piece${totalPieces === 1 ? "" : "s"}</div><div style="font-size:22px;font-weight:700;">${currency}${subtotal.toFixed(2)}${before != null && before !== subtotal ? ` <s style="font-size:14px;font-weight:500;color:var(--text-tertiary);">${currency}${before.toFixed(2)}</s>` : ""}</div></div>`;
+    if (floor) summary.appendChild(floorDiscount({ wid, onChange: redraw }));
     // ---- Migration 086: one note about the order as a whole ---------------
     // v2_orders.notes has existed since migration 004 and nothing has ever
     // written to it. This is the field that fills it.
@@ -965,6 +993,7 @@ async function cartView(outlet) {
     orderNoteInput.addEventListener("blur", () => cart.setOrderNote(wid, orderNoteInput.value));
     noteBox.appendChild(noteLabel);
     noteBox.appendChild(orderNoteInput);
+    noteBox.appendChild(voiceNote({ accountId: session.accountId, path: cart.getOrderExtra(wid).voice || "", onChange: (path) => cart.setOrderExtra(wid, { voice: path }) }));   // Desk #963
     summary.appendChild(noteBox);
 
     const submitBtn = document.createElement("button");
@@ -972,8 +1001,13 @@ async function cartView(outlet) {
     submitBtn.textContent = "Submit order";
     submitBtn.disabled = !current.length || !location;
     submitBtn.addEventListener("click", async () => {
+      cart.setOrderNote(wid, orderNoteInput?.value || "");
+      // Desk #963: the owner viewing his store as a buyer. It used to say "this is your own preview" and do nothing.
+      let forClientId = null;
+      if (devAuth.isPreview()) { forClientId = await pickCustomer(wid); if (!forClientId) return; }
       submitBtn.disabled = true;
       submitBtn.textContent = "Submitting…";
+      await finishVoice();
       const label = buyerLabel();
       // Batch S/S5: was `session.clientId || await resolveClientId(wid, label)`.
       // resolveClientId read v2_clients directly and, under RLS, an anon buyer
@@ -990,6 +1024,7 @@ async function cartView(outlet) {
         // The catalog priced this order; the server re-checks that this
         // account may actually see it before honouring the discount.
         catalogId: activeCatalogId,
+        forClientId,
       });
       if (!result.ok) {
         // Batch 6: MOQ/order-minimum violations come back as a real
@@ -1014,6 +1049,14 @@ async function cartView(outlet) {
       // so this await is never a long forced wait for a buyer who has that
       // OS setting on.
       await showOrderCelebration({ message: `Order placed — ${currency}${result.order.subtotal}` });
+      if (floor || forClientId) {   // Desk #963: the order on one sheet, with its PDF, then on to the next customer
+        const rep = devAuth.actingRep?.();
+        outlet.innerHTML = "";
+        cartView(outlet);
+        await openOrderSheet({ orderId: result.order.id, accountId: rep?.accountId || null, justSent: true,
+          again: rep ? { onClick: () => { devAuth.stopActing(); window.location.hash = "#/sales/clients"; window.location.reload(); } } : null });
+        return;
+      }
       window.location.hash = "#/buyer/orders";
     });
     summary.appendChild(submitBtn);
