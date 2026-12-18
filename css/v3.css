@@ -331,6 +331,31 @@
   transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
 .sub-tab:hover { color: var(--fg); }
+/* Nine inventory tabs (Desk #942): tiles in a grid, three by three folded, one row unfolded. Never a wrapped pill. */
+.sub-tabs-many {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+  padding: 6px;
+  border-radius: 18px;
+  overflow: visible;
+}
+.sub-tabs-many .sub-tab {
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-height: 58px;
+  padding: 8px 4px;
+  border-radius: 13px;
+  font-size: 12.5px;
+  line-height: 1.15;
+  text-align: center;
+  white-space: normal;
+}
+.sub-tabs-many .sub-tab-icon { width: 20px; height: 20px; }
+@media (min-width: 600px) { .sub-tabs-many { grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; } .sub-tabs-many .sub-tab { font-size: 12px; } }
+@media (min-width: 1100px) { .sub-tabs-many { display: inline-flex; width: auto; } .sub-tabs-many .sub-tab { flex-direction: row; gap: 7px; min-height: var(--ctl-sm); padding: 8px 14px; font-size: var(--fs-sm); } .sub-tabs-many .sub-tab-icon { width: 16px; height: 16px; } }
 /* The drawn tab icon. inline-flex on the button so the 16px glyph sits on the
    label's optical centre rather than on its baseline, which is where an emoji
    used to hang and why the strip read as crooked. */
@@ -847,3 +872,7 @@ button.p-thumb:focus-visible {
 @media (max-width: 560px) {
   .p-thumb-row { gap: 6px; }
 }
+
+/* Desk #942: "a stray circle beside the tabs". The drifting colour clouds pass right behind this strip on a phone and read
+   as a circle that belongs to it. They stay everywhere else. */
+@media (max-width: 1099px) { body:has(.sub-tabs-many)::before, body:has(.sub-tabs-many)::after { display: none; } }

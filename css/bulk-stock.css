@@ -32,3 +32,26 @@
 .pb-inv-warn{margin:10px 0;padding:10px 12px;border-radius:10px;background:#fffbeb;border:1px solid #f59e0b;color:#7c4a03;font-size:13.5px}
 /* the attribute alone lost to .pf-field{display} (Desk #937) */
 .pb-product-barcode[hidden],#pb-make-codes[hidden]{display:none!important}
+
+/* 18 Dec 2026, Desk #942: quantities locked until "Set quantity"; pictures that upload by themselves; names on the picker */
+.qty-lock{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid var(--border-subtle);border-radius:14px;padding:14px;margin:12px 0;background:var(--bg-surface,#fff)}
+.qty-lock[hidden],.bks[hidden]{display:none!important}
+.qty-lock>div{flex:1 1 180px}
+.qty-lock p{margin:2px 0 0;font-size:13.5px;color:var(--text-secondary)}
+.qty-lock p b{font-size:20px;color:var(--text-primary)}
+.qty-lock p em{font-style:normal;font-weight:700;color:var(--accent-600,#00845f)}
+.qty-lock .btn{min-height:44px;padding-inline:18px}
+.qty-lock{scroll-margin-top:90px}
+.pb-cell-locked{display:flex;align-items:center;justify-content:center;gap:4px;min-height:44px;font-weight:700;font-size:16px;border-radius:10px;background:var(--bg-sunken,#f1f3f2);color:var(--text-primary)}
+.pb-cell-locked em{font-style:normal;font-size:13px;color:var(--accent-600,#00845f)}
+.pb-up{position:absolute;inset-inline-end:6px;bottom:6px;z-index:2;min-width:22px;height:22px;border-radius:99px;display:grid;place-items:center;background:rgba(255,255,255,.95);color:#0a7a55;font-size:12px;font-weight:800}
+.pb-up i{width:14px;height:14px;border-radius:99px;border:2px solid #cfd8d4;border-top-color:#0a7a55;animation:pb-spin .8s linear infinite}
+.pb-up[data-state=failed]{height:auto;background:#b42318;color:#fff}
+.pb-up[data-state=failed] button{border:0;background:none;color:#fff;font:inherit;font-size:11.5px;min-height:30px;padding:0 10px;cursor:pointer}
+@keyframes pb-spin{to{transform:rotate(360deg)}}
+.pb-up-line{margin:8px 0 0;font-size:13px;font-weight:600;color:var(--text-secondary)}
+.pb-up-line[data-state=done]{color:#0a7a55}.pb-up-line[data-state=failed]{color:#b42318}
+.pb-up-line[hidden]{display:none}
+.pb-picker-name{width:112px;height:34px;border:0;border-bottom:1.5px dashed currentColor;background:transparent;color:inherit;font:inherit;font-weight:600;font-size:15px;padding:0 2px;outline:0}
+.pb-picker-name:focus{border-bottom-style:solid}
+@media (prefers-reduced-motion:reduce){.pb-up i{animation:none}}
