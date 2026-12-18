@@ -54,11 +54,11 @@ const T = {
     title = "Test 1 · panels open while it talks"; await begin();
     await say("a1", "Hey Estalon, today we're working on the Hadi Test Store.");
     await say("a2", "The website. Show me how it's supposed to look.");
-    const u = say("a3", "Okay, good. I have fifty new products, all hoodies. Let me give you the photos."); await u;
+    await say("a3", "Okay, good. I have fifty new products, five zero, all hoodies. Let me give you the photos.");
     for (photos = 0; photos < 4; photos++) await wait(260); call.note("the person added 50 photos, all uploaded");
     await say("a4", "بدي ياهن بنفس الستايل، بس الضو يكون أدفى شوي.");
+    await say("a5", "Okay, photos are in, you can put that away. Tell me what you understood.");
     await say("c1", "Walk me through where we are. Start with the brief, then the look, then the photos. Put each one away as you finish it, and keep talking.");
-    await say("a5", "Photos are in. You can close that now, and the style too. Tell me what you understood.");
     await say("a6", "Perfect. Launch it."); await wait(600); return done("test1");
   },
   // the session changes in the middle of the call

@@ -133,8 +133,10 @@ export class Call {
   cues(all = false) {
     const plain = (x) => x.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, "").replace(/\s+/g, " ").trim(), heard = plain(this.said || "");
     while (this.waiting?.length) {
-      const c = this.waiting[0], at = heard.indexOf(plain(c.args.cue), c.after || 0); if (at < 0 && !all) return;
-      this.waiting.shift(); if (this.waiting[0]) this.waiting[0].after = Math.max(0, at);
+      // the exact cue, else its longest word (people and models rephrase), else the end of the answer
+      const c = this.waiting[0], cue = plain(c.args.cue), word = cue.split(" ").sort((a, b) => b.length - a.length)[0], from = c.after || 0;
+      let at = heard.indexOf(cue, from); if (at < 0 && word.length > 3) at = heard.indexOf(word, from); if (at < 0 && !all) return;
+      this.waiting.shift(); if (this.waiting[0]) this.waiting[0].after = at < 0 ? from : at + 1;
       sleep(Math.max(0, (this.nextAt - this.ctx.currentTime) * 1000)).then(() => this.panel(c.name, c.args, at < 0 ? "end" : "word"));
     }
   }
@@ -206,7 +208,7 @@ export class Call {
     if (this.rec) {
       await new Promise((ok) => { this.rec.onstop = ok; this.rec.stop(); });
       const blob = new Blob(this.bits, { type: this.rec.mimeType.split(";")[0] }); this.blob = blob;
-      const put = async (n, body, type) => { const { url } = await server(this.o.code, { do: "keep", name: n }); const r = await fetch(url, { method: "PUT", headers: { "content-type": type }, body }); if (!r.ok) throw new Error("upload " + r.status); return new URL(url).pathname.split("/")[1]; };
+      const put = async (n, body, type) => { const { url } = await server(this.o.code, { do: "keep", name: n }); const r = await fetch(url, { method: "PUT", headers: { "content-type": type }, body }); if (!r.ok) throw new Error("upload " + r.status); return new URL(url).pathname.split("/").pop(); };
       name = await put(`${kind}.${blob.type.includes("mp4") ? "mp4" : "webm"}`, blob, blob.type);
       this.ev("end", { name });
       await put(`${kind}.json`, new Blob([JSON.stringify({ kind, ua: navigator.userAgent, events: this.events, record: this.record, log: this.log, brief: this.brief, used: this.used })], { type: "application/json" }), "application/json");
