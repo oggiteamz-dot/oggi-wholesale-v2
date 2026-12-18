@@ -14,6 +14,7 @@
 //
 // State lives on the sheet's own `state` object: state.colours (the order), state.colourPhotos (Map colour→File),
 // state.sell ({ mode, curve }).
+import { pic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { esc } from "../lib/utils.js";
 import { t } from "../lib/i18n.js";
 import { COMMON_COLOURS } from "../lib/quick-draft.js";
@@ -67,7 +68,7 @@ export function mountColourCards(host, state, repaint) {
       const u = previewOf(f);
       return `<li class="qpc-row" data-i="${i}">
         <button type="button" class="qpc-photo${u ? " has-photo" : ""}" data-photo="${i}" aria-label="${esc(t("Photo for {colour}", { colour: c }))}">
-          ${u ? `<img src="${esc(u)}" alt="">` : `<span class="qpc-plus" aria-hidden="true">＋</span><small>${esc(t("Photo"))}</small>`}
+          ${u ? `<img src="${esc(pic(u, "thumb"))}" alt="">` : `<span class="qpc-plus" aria-hidden="true">＋</span><small>${esc(t("Photo"))}</small>`}
         </button>
         <span class="qpc-name"><i style="background:${esc(hexOf(c))}"></i><span><small>${esc(t("Colour {n}", { n: i + 1 }))}</small><b>${esc(t(c))}</b></span></span>
         <span class="qpc-moves">

@@ -42,7 +42,7 @@ for (const [vpName, vp] of [["folded", FOLDED], ["unfolded", UNFOLDED]]) {
     await p.goto(base + "#/shop/w1"); await p.waitForSelector('[data-anchor="collection"] .sa-tile');
     const tile = p.locator('[data-anchor="collection"] .sa-tile', { hasText: "Mary Jane" }).first();
     await tile.scrollIntoViewIfNeeded();
-    const pics = await tile.locator(".sv-track img").evaluateAll((l) => l.map((i) => i.src.split("/").pop()));
+    const pics = await tile.locator(".sv-track img").evaluateAll((l) => l.map((i) => (i.dataset.src || i.src).split("/").pop()));   // Desk #944: the ones nobody swiped to yet wait in data-src
     ok(["black-1.webp", "navy-2.webp", "beige-3.webp"].every((x) => pics.includes(x)), `the tile carries a picture of every colour (${pics.join(", ")})`);
     const at = () => tile.locator(".sv-track").evaluate((t) => Math.round(t.scrollLeft / t.clientWidth));
     ok(await at() === 0, "it starts on the main picture");

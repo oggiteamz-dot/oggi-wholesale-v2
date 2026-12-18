@@ -19,11 +19,12 @@
 // from Product photos, from Integrations, and from every order.
 //
 // Also exported for other screens (inserted there as single lines):
-//   whatsappDashboardCard()   waProductsLink()   waIntegrationsLink()
+//   waProductsLink()   waIntegrationsLink()   (the Dashboard tile: js/components/dashboard-tools.js)
 //   waButtonForImages(items)  orderWhatsappCard(order)
 // Arabic + English through js/lib/i18n.js.
 // =============================================================================
 
+import { pic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { devAuth } from "../lib/dev-auth.js";
 import { esc, pageHeader } from "../lib/utils.js";
 import { t, applyDir, langToggle } from "../lib/i18n.js";
@@ -133,7 +134,7 @@ async function sendPane(host) {
       card.setAttribute("aria-pressed", selected.has(p.id) ? "true" : "false");
       card.innerHTML = `
         <div class="wa-card-img">${p.images[0]
-          ? `<img src="${esc(p.images[0])}" alt="" loading="lazy">`
+          ? `<img src="${esc(pic(p.images[0], "tile"))}" alt="" loading="lazy">`
           : `<div class="wa-noimg" aria-hidden="true">📷</div>`}
           <span class="wa-tick" aria-hidden="true">✓</span>
           ${p.images.length > 1 ? `<span class="wa-count">${p.images.length} 🖼</span>` : ""}</div>
@@ -255,7 +256,7 @@ async function broadcastPane(host) {
     pick.innerHTML = `<p class="wa-label">${esc(t("Photo at the top"))}</p>
       <div class="wa-pickrow">${products.slice(0, 40).map((p) => `
         <button type="button" class="wa-pickimg" aria-pressed="${p.images[0] === imageUrl}" data-u="${esc(p.images[0])}" title="${esc(p.code || p.name)}">
-          <img src="${esc(p.images[0])}" alt="${esc(p.code || p.name)}" loading="lazy"></button>`).join("")}</div>`;
+          <img src="${esc(pic(p.images[0], "tile"))}" alt="${esc(p.code || p.name)}" loading="lazy"></button>`).join("")}</div>`;
     pick.querySelectorAll(".wa-pickimg").forEach((b) => {
       b.onclick = () => { imageUrl = b.dataset.u; pick.querySelectorAll(".wa-pickimg").forEach((x) => x.setAttribute("aria-pressed", x === b ? "true" : "false")); };
     });
@@ -471,20 +472,6 @@ async function businessPane(host) {
 // ================================================================== used by other screens
 
 /** The Dashboard card (the way in — no nav entry, see the header). */
-export function whatsappDashboardCard() {
-  const card = document.createElement("div");
-  card.className = "card wa-dash";
-  card.setAttribute("data-testid", "whatsapp-card");
-  card.innerHTML = `
-    <div class="wa-dash-text"><strong>💬 ${esc(t("WhatsApp"))}</strong>
-      <p class="muted">${esc(t("Pick products and send their photos to your customers, or broadcast to all of them from WhatsApp Business."))}</p></div>
-    <div class="wa-dash-btns">
-      <a class="btn btn-primary" href="#/wholesaler/whatsapp">${esc(t("Send photos"))}</a>
-      <a class="btn" href="#/wholesaler/whatsapp/broadcast">${esc(t("Broadcast"))}</a>
-    </div>`;
-  return card;
-}
-
 /** The link at the top of Inventory › Products. */
 export function waProductsLink() {
   const p = document.createElement("p");

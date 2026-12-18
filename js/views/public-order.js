@@ -33,6 +33,7 @@
 // "there will be no card needed... No money will be paid through this app."
 // =============================================================================
 
+import { pic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { getOrderByToken, orderLink, whatsappHref } from "../data/order-handoff.js";
 import { inviteByToken, redeemBuyerInvite } from "../data/buyer-invites.js";
 import { joinView } from "./join.js";
@@ -67,7 +68,7 @@ function lineRow(it, currency) {
   const swatch = it.colorHex
     ? `<span class="os-dot" style="background:${esc(it.colorHex)}"></span>` : "";
   const photo = it.imageUrl
-    ? `<img class="po-thumb" src="${esc(it.imageUrl)}" alt="" loading="lazy" decoding="async">`
+    ? `<img class="po-thumb" src="${esc(pic(it.imageUrl, "thumb"))}" alt="" loading="lazy" decoding="async">`
     : `<span class="po-thumb po-thumb-none" aria-hidden="true">🧵</span>`;
   const what = [it.color, it.size].filter(Boolean).map(esc).join(" · ");
   return `

@@ -16,6 +16,7 @@
 // old catalogue used (renderProductCard, handed in by buyer.js as ctx.makeCard), so there is still exactly one copy
 // of pricing, packs, stock holds and minimums. Tiles price through the same effectivePrice() the card, the cart and
 // the server use. The old long list is one tap away ("Classic list" in Me) — nothing was removed to make room.
+import { pic as sized } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { t, applyDir, lang, setLang, translateDom } from "../lib/i18n.js";
 import { esc, money } from "../lib/utils.js";
 import { cart } from "../data/cart.js";
@@ -278,6 +279,11 @@ export async function mountStoreApp(outlet, ctx) {
     state = { sa: slugKey, view: pending, q: "" };
     history.replaceState({ ...state }, "", location.href);
   }
+  // Desk #944: opened from a photo in the cart: straight to that item.
+  if (pending?.startsWith("pdp:") && products.some((p) => p.id === pending.slice(4))) {
+    state = { sa: slugKey, view: "pdp", id: pending.slice(4) };
+    history.replaceState({ ...state }, "", location.href);
+  }
   const filtersByView = new Map();
 
   function go(view, params = {}) {
@@ -434,7 +440,7 @@ export async function mountStoreApp(outlet, ctx) {
         ? `<span class="sa-price"><b>${esc(money(pr.lo, currency))}</b>${pr.hi > pr.lo ? `–${esc(money(pr.hi, currency))}` : ""} <small>${esc(t("per piece"))}</small>${pr.was ? ` <s>${esc(money(pr.was, currency))}</s>` : ""}</span>`
         : "";
     b.innerHTML = `
-      <span class="sa-ph">${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async">` : `<span class="sa-ph-empty" aria-hidden="true">${esc((p.name || "?").charAt(0))}</span>`}
+      <span class="sa-ph">${img ? `<img src="${esc(sized(img, "tile"))}" alt="" loading="lazy" decoding="async">` : `<span class="sa-ph-empty" aria-hidden="true">${esc((p.name || "?").charAt(0))}</span>`}
         ${offer ? `<span class="sa-flag is-offer">−${esc(String(Number.isInteger(offer.pct) ? offer.pct : offer.pct.toFixed(1)))}%</span>` : p.isNew ? `<span class="sa-flag">${esc(t("New"))}</span>` : ""}
         ${rule ? `<span class="sa-rule" data-kind="${esc(rule.kind)}">${esc(rule.short)}</span>` : ""}
       </span>
@@ -457,7 +463,7 @@ export async function mountStoreApp(outlet, ctx) {
       row.innerHTML = shown.map((c) => {
         const pic = colourPicture(p, c.name);
         return pic.url
-          ? `<img class="sa-cut is-${pic.kind}" src="${esc(pic.url)}" alt="${esc(c.name)}" title="${esc(c.name)}" data-colour="${esc(c.name)}" loading="lazy" decoding="async">`
+          ? `<img class="sa-cut is-${pic.kind}" src="${esc(sized(pic.url, "thumb"))}" alt="${esc(c.name)}" title="${esc(c.name)}" data-colour="${esc(c.name)}" loading="lazy" decoding="async">`
           : `<i class="sa-cut is-dot" style="background:${esc(c.hex || "#ccc")}" title="${esc(c.name)}" data-colour="${esc(c.name)}"></i>`;
       }).join("") + (all.length > shown.length ? `<em>+${all.length - shown.length}</em>` : "");
       row.querySelectorAll("img.sa-cut").forEach((im) => im.addEventListener("error", () => im.remove(), { once: true }));
@@ -467,9 +473,10 @@ export async function mountStoreApp(outlet, ctx) {
       b.classList.add("has-cuts");
     }
     // Desk #942. Hadi: "you don't see the prices, you still can swipe between the different colors." The picture is a strip:
-    // the main one, then one per colour. In a shelf that itself slides sideways, a tap on a colour changes the picture.
+    // the main one, then one per colour. Desk #944, in a shelf that itself slides ("New this week"): a swipe on the picture
+    // moves only this item's pictures, a swipe on the name or price moves the shelf (css .sv-track: overscroll-behavior).
+    // An item with one picture has no strip, so there the picture moves the shelf too.
     const strip = swipePhotos(b, colourPictures(p, img), { label: p.name });
-    if (strip && wide) strip.track.style.overflowX = "hidden";
     const img0 = strip ? null : b.querySelector(".sa-ph img");
     if (img0) img0.addEventListener("error", () => { img0.replaceWith(Object.assign(document.createElement("span"), { className: "sa-ph-empty", textContent: (p.name || "?").charAt(0) })); }, { once: true });
     paintInOrder(b.querySelector("[data-inorder]"));
@@ -532,13 +539,13 @@ export async function mountStoreApp(outlet, ctx) {
       if (s.kind === "media") {
         return `<div class="sa-slide" data-i="${i}">${s.mediaType === "video"
           ? `<video src="${esc(s.url)}" muted playsinline loop autoplay preload="auto" aria-hidden="true"></video>`
-          : `<img src="${esc(s.url)}" alt="">`}
+          : `<img src="${esc(sized(s.url, "page"))}" alt="">`}
           <div class="sa-slide-text"><span class="sa-kick">${esc(facts?.wholesalerName || storeName)}</span>
             <h1>${esc(storeName)}</h1>${facts?.tagline ? `<p>${esc(facts.tagline)}</p>` : ""}
             <span class="sa-cta" data-go="button" data-testid="sa-hero-button">${esc(ctaText())}</span></div></div>`;
       }
       const p = s.product;
-      return `<div class="sa-slide" data-i="${i}" data-pid="${esc(p.id)}">${bannerPictures(p, s.url).map((u, k) => (k ? `<img class="sv-rot" data-src="${esc(u)}" alt="">` : `<img class="sv-rot on" src="${esc(u)}" alt="" ${i > 1 ? 'loading="lazy"' : ""}>`)).join("")}
+      return `<div class="sa-slide" data-i="${i}" data-pid="${esc(p.id)}">${bannerPictures(p, s.url).map((u, k) => (k ? `<img class="sv-rot" data-src="${esc(sized(u, "page"))}" alt="">` : `<img class="sv-rot on" src="${esc(sized(u, "page"))}" alt="" ${i > 1 ? 'loading="lazy"' : ""}>`)).join("")}
         <div class="sa-slide-text"><span class="sa-kick">${esc(p.category || t("New in"))}</span>
           <h1>${esc(p.name)}</h1><span class="sa-cta" data-go="${buttonEverywhere ? "button" : "pdp"}">${esc(buttonEverywhere ? ctaText() : t("View this piece"))}</span></div></div>`;
     }).join("")}</div>
@@ -635,7 +642,7 @@ export async function mountStoreApp(outlet, ctx) {
       ban.className = "sa-offer";
       ban.setAttribute("data-testid", "sa-offer");
       const img = coverOf(offered[0]);
-      ban.innerHTML = `${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : ""}<span class="sa-offer-text"><span class="sa-kick">${esc(o.name || t("Offer"))}</span>
+      ban.innerHTML = `${img ? `<img src="${esc(sized(img, "page"))}" alt="" loading="lazy">` : ""}<span class="sa-offer-text"><span class="sa-kick">${esc(o.name || t("Offer"))}</span>
         <strong>−${esc(String(Number.isInteger(o.pct) ? o.pct : o.pct.toFixed(1)))}%</strong>
         <span>${esc(t("{n} styles", { n: offered.length }))}${o.endsOn ? ` · ${esc(t("ends {day}", { day: formatOfferDay(o.endsOn) }))}` : ""}</span>
         <span class="sa-cta">${esc(t("Shop the offer"))}</span></span>`;
@@ -696,7 +703,7 @@ export async function mountStoreApp(outlet, ctx) {
         r.innerHTML = list.map((x) => `<a class="sa-shop" href="#/shop/${encodeURIComponent(x.slug)}">
           <span class="sa-shop-media">${!x.heroUrl ? `<span class="sa-ph-empty">${esc((x.name || "?").charAt(0))}</span>`
             : x.heroMediaType === "video" ? `<video src="${esc(x.heroUrl)}#t=0.5" muted playsinline preload="metadata" aria-hidden="true"></video>`
-            : `<img src="${esc(x.heroUrl)}" alt="" loading="lazy">`}</span><span><bdi>${esc(x.name)}</bdi></span></a>`).join("");
+            : `<img src="${esc(sized(x.heroUrl, "tile"))}" alt="" loading="lazy">`}</span><span><bdi>${esc(x.name)}</bdi></span></a>`).join("");
         s.appendChild(r);
         slot.replaceWith(s);
       }).catch(() => {});
@@ -715,7 +722,7 @@ export async function mountStoreApp(outlet, ctx) {
     b.type = "button";
     b.className = "sa-cattile";
     b.dataset.cat = c.key;
-    b.innerHTML = `${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy">` : `<span class="sa-ph-empty">${esc(c.label.charAt(0))}</span>`}
+    b.innerHTML = `${c.image ? `<img src="${esc(sized(c.image, "tile"))}" alt="" loading="lazy">` : `<span class="sa-ph-empty">${esc(c.label.charAt(0))}</span>`}
       <span class="sa-cattile-text"><b>${esc(c.label)}</b><small>${esc(t("{n} styles", { n: c.count }))}</small></span>`;
     b.addEventListener("click", () => go("cat", { key: c.key }));
     return b;

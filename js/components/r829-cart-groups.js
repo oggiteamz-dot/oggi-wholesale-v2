@@ -14,6 +14,8 @@
 // own (js/views/buyer.js) — this only adds the header and the open / closed state. Nothing is removed.
 // =============================================================================
 
+import { makeCartPhotoOpen } from "./cart-extras.js";   // Desk #944
+import { pic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { esc } from "../lib/utils.js";
 import { t, AR, lang } from "../lib/i18n.js";
 import { getBuyerStore } from "../data/catalog.js";
@@ -116,7 +118,7 @@ export function collapseCartGroups(list, { wid = "", accountId = "", current = [
     const bodyId = `r829-body-${Math.random().toString(36).slice(2, 9)}`;
     head.setAttribute("aria-controls", bodyId);
     head.innerHTML = `
-      <span class="r829-ph">${photo ? `<img src="${esc(photo)}" alt="" loading="lazy" decoding="async">` : `<i aria-hidden="true">🧵</i>`}</span>
+      <span class="r829-ph">${photo ? `<img src="${esc(pic(photo, "thumb"))}" alt="" loading="lazy" decoding="async">` : `<i aria-hidden="true">🧵</i>`}</span>
       <span class="r829-mid">
         <b class="r829-name">${esc(name)}</b>
         <span class="r829-code" hidden></span>
@@ -125,6 +127,8 @@ export function collapseCartGroups(list, { wid = "", accountId = "", current = [
       <span class="r829-sum"><b class="r829-total"><bdi>${esc(currency)}${total.toFixed(2)}</bdi></b><small>${esc(t("{n} pieces", { n: pieces }))} · ${esc(t("{n} lines", { n }))}</small></span>
       <span class="r829-arrow" aria-hidden="true"></span>`;
     head.querySelectorAll(".r829-ph img").forEach((im) => im.addEventListener("error", () => im.remove(), { once: true }));
+
+    makeCartPhotoOpen(head.querySelector(".r829-ph"), lineForPhoto, photos, name);   // Desk #944
 
     const body = document.createElement("div");
     body.className = "r829-body";

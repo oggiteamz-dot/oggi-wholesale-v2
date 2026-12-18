@@ -33,6 +33,7 @@
 
 // money comes from utils rather than a local copy: two money formatters in
 // one app is how $17.6 and $17.60 end up on the same screen.
+import { pic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { esc, pageHeader, money } from "../lib/utils.js";
 import { emptyState } from "../components/empty-state.js";
 import { feedPage, loadRails, searchProducts } from "../data/marketplace-feed.js";
@@ -63,7 +64,7 @@ function tile(item, { wide = false } = {}) {
   frame.style.cssText = "position:relative;aspect-ratio:4/5;background:var(--bg-sunken);flex:none;";
   if (item.imageUrl) {
     const img = document.createElement("img");
-    img.src = item.imageUrl;
+    img.src = pic(item.imageUrl, "tile");
     img.alt = "";
     img.loading = "lazy";
     img.style.cssText = "width:100%;height:100%;object-fit:cover;display:block;";

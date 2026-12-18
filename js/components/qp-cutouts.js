@@ -8,6 +8,7 @@
 //
 // State: state.colourCuts — Map colour(lower-case) → { status: "working"|"ok"|"own"|"busy"|"empty"|"off", blob, url, from }
 //   from = the photo File it was made from, so a new photo makes a new cut-out.
+import { pic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { esc } from "../lib/utils.js";
 import { t } from "../lib/i18n.js";
 import { makeCutout } from "../lib/auto-cutout.js";
@@ -77,7 +78,7 @@ export function decorateCuts(host, state, repaint) {
     line.setAttribute("data-testid", "qpc-cut");
     if (e && (e.status === "ok" || e.status === "own")) {
       line.classList.add("is-ok");
-      line.innerHTML = `<img src="${esc(e.url)}" alt="${esc(t("Cut-out for {colour}", { colour: c }))}">
+      line.innerHTML = `<img src="${esc(pic(e.url, "thumb"))}" alt="${esc(t("Cut-out for {colour}", { colour: c }))}">
         <span><b>${esc(t("Cut-out"))}</b><small>${esc(e.status === "ok" ? t("Made from the photo — check it looks clean.") : t("Cut-out"))}</small></span>
         <button type="button" class="qpc-mv is-x" data-cutx aria-label="${esc(t("Remove cut-out"))}">✕</button>`;
     } else if (e && e.status === "working") {

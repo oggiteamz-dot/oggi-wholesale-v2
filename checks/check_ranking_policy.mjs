@@ -37,6 +37,7 @@
 // =============================================================================
 import { JSDOM } from "jsdom";
 import { readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 
 const dom = new JSDOM("<!doctype html><html><body><div id='app-root'></div></body></html>", {
   url: "https://check.local/", pretendToBeVisual: true,
@@ -226,7 +227,9 @@ ok(!navSrc.includes('"/wholesaler/ranking-policy"'),
 // it: the visibility screen's link is built by ONE helper CALLED TWICE, so the
 // string appears twice in the file while the link appears in three places.
 // Count what actually renders — the helper's call sites — not the text.
-ok((wsSrc.match(/#\/wholesaler\/ranking-policy/g) || []).length >= 2,
+// Desk #944 (18 Dec 2026): the dashboard's link is a tile in js/components/dashboard-tools.js now.
+ok((wsSrc.match(/#\/wholesaler\/ranking-policy/g) || []).length >= 1 && /dashboardTools\(/.test(wsSrc)
+   && /"#\/wholesaler\/ranking-policy"/.test(readFileSync(new URL("../js/components/dashboard-tools.js", import.meta.url), "utf8")),
    "the dashboard and the visibility screen both carry the link");
 ok((wsSrc.match(/appendChild\(policyLink\(\)\)/g) || []).length >= 2,
    "and the visibility screen's link is rendered in BOTH its branches — one helper, defined once and appended in each");

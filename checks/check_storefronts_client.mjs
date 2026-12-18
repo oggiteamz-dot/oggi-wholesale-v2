@@ -129,7 +129,7 @@ const wNav = NAV_BY_ROLE.wholesaler.filter((x) => x && x.path);
 ok(wNav.length === 9, `the wholesaler navigation is still nine entries (found ${wNav.length})`);
 ok(wNav.some((x) => x.path === "/wholesaler/storefronts") && !NAV_BY_ROLE.wholesaler.some((x) => /atalog/.test(x.path + x.label)), "Storefronts is in the menu and no catalogue is (Desk #937)");
 const wsrc = readFileSync(join(ROOT, "js/views/wholesaler.js"), "utf8");
-ok(wsrc.includes("storefrontsDashboardCard()") && wsrc.includes("openWebsiteLink()"),
+ok(wsrc.includes("dashboardTools({ wid })") && wsrc.includes("openWebsiteLink()"),
    "and from the Dashboard card and the Products screen, straight to the real website");
 
 console.log("----------------------------------------------------------------");

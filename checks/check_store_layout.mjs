@@ -130,7 +130,7 @@ ok(/decorateColourRow\(row, c, idx, cutCtx\)/.test(pf) && /applyPendingCuts\(cut
   "3h every colour row gets ↑↓ and its cut-out; pending cut-outs are saved after create");
 const wh = read("js/views/wholesaler.js");
 ok(/colorRank: v\.extra_attrs\?\.colorRank \?\? null/.test(wh) && /cutoutUrl: v\.extra_attrs\?\.cutoutUrl \|\| null/.test(wh), "3i the editor gets each variant's colour rank and cut-out");
-ok(/renderStoreChecklist\(\{ compact: true \}\)/.test(wh), "3j the Dashboard shows the store checklist");
+ok(/renderStoreChecklist\(\{ compact: true \}\)/.test(read("js/components/dashboard-tools.js")) && /dashboardTools\(/.test(wh), "3j the Dashboard shows the store checklist");
 ok(/renderStoreChecklist\(\{ wid, compact: true, owner: true \}\)/.test(read("js/views/owner-wholesaler-detail.js")), "3k the owner sees each wholesaler's checklist");
 ok(/seedColourPhotos\(colours, photos, initial\?\.variants\)/.test(pf) && /imageUrl: v\.image_url \|\| null/.test(wh), "3n the editor gets each colour's photos and ticks them before it paints");
 const mig = "supabase/migrations/152_the_wholesaler_builds_the_store_app.sql";

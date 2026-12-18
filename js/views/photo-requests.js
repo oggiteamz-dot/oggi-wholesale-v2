@@ -17,7 +17,6 @@
 import { supabase, sbCall } from "../lib/supabase-client.js";
 import { devAuth } from "../lib/dev-auth.js";
 import { esc, pageHeader } from "../lib/utils.js";
-import { homeStorefront, storefrontFacts, storefrontUrl } from "../data/storefronts.js";
 import { emptyState } from "../components/empty-state.js";
 import { toast } from "../components/toast.js";
 // 148 (Chat 8, Desk #778): the Desk's voice notes, notes thread and "Open my Desk" (inserted lines only)
@@ -461,44 +460,6 @@ async function photosView(outlet, params = {}) {
 }
 
 // A card for the top of the wholesaler Dashboard: the way in, plus the wholesaler's own storefront link.
-export async function photosDashboardCard() {
-  injectStyles();
-  const card = document.createElement("div");
-  card.className = "card";
-  card.style.cssText = "padding:16px;border-radius:16px;margin-bottom:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;justify-content:space-between";
-  card.innerHTML = `<div style="flex:1;min-width:220px"><strong style="font-size:17px">📸 Product photos by Estalon</strong>
-    <p class="muted" style="margin:4px 0 0">Snap your products, we make studio-quality images, you approve, and they fill your store.</p></div>`;
-  const btns = document.createElement("div");
-  btns.style.cssText = "display:flex;gap:8px;flex-wrap:wrap";
-  btns.innerHTML = `<a class="btn btn-primary" href="#/wholesaler/photos">New request</a><a class="btn" href="#/wholesaler/photos/mine">My requests</a>`;
-  card.appendChild(btns);
-  btns.appendChild(deskButton());   // 148: "Open my Desk"
-  // the store's own website: its main storefront, or the first one that is on (174)
-  try {
-    const wid = devAuth.getSession()?.wid;
-    const slug = await homeStorefront(wid);
-    const data = slug ? await storefrontFacts(slug) : null;
-    if (data) {
-      const url = storefrontUrl(slug);
-      const row = document.createElement("div");
-      row.style.cssText = "flex-basis:100%;display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--border,#e4e4e7);padding-top:12px";
-      row.innerHTML = `<span><strong>Your website:</strong> <a href="${esc(url)}" target="_blank" rel="noopener">${esc(data.name || "Open")}</a></span>`;
-      const copy = document.createElement("button");
-      copy.className = "btn";
-      copy.textContent = "Copy link";
-      copy.onclick = async () => {
-        try {
-          if (navigator.share) await navigator.share({ title: data.name || "Our store", url });
-          else { await navigator.clipboard.writeText(url); toast("Link copied", { type: "success" }); }
-        } catch { /* cancelled */ }
-      };
-      row.appendChild(copy);
-      card.appendChild(row);
-    }
-  } catch { /* the card still works without the link */ }
-  return card;
-}
-
 export function registerPhotoRequestRoutes(router) {
   router.register("/wholesaler/photos", (outlet) => photosView(outlet));
   router.register("/wholesaler/photos/mine", (outlet) => photosView(outlet, { tab: "mine" }));

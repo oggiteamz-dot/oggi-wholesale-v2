@@ -4,6 +4,7 @@
 // updates the cart line for the selected variant directly (in-place, no
 // delete-and-re-add -- the #1 buyer complaint fixed per Research 3).
 
+import { pic as sized } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { cart } from "../data/cart.js";
 import { toast } from "./toast.js";
 import { tierForQty, nextTier, effectivePrice, marginPct, round2 } from "../data/pricing.js";
@@ -176,7 +177,7 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
       // A storage object can be deleted, made private, or simply 404. Whatever
       // the reason, the reader gets the placeholder, not a torn-page icon.
       img.addEventListener("error", renderPlaceholder, { once: true });
-      img.src = shownUrl;
+      img.src = sized(shownUrl, "page");
       img.addEventListener("click", () => openPhotoViewer(all, { label: product.name, start: Math.max(0, all.indexOf(shownUrl)) }));
       photo.appendChild(img);
     }
@@ -196,7 +197,7 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
         im.alt = "";
         im.style.cssText = "width:100%;height:100%;object-fit:cover;display:block;";
         im.addEventListener("error", () => b.remove(), { once: true });
-        im.src = u;
+        im.src = sized(u, "thumb");
         b.appendChild(im);
         b.addEventListener("click", () => { if (!own.length) { openPhotoViewer(all, { label: product.name, start: Math.max(0, all.indexOf(u)) }); return; } shownUrl = u; renderPhoto(); });
         row.appendChild(b);
@@ -405,13 +406,13 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
         pic.className = `pc-pack-pic${packPics.length > 1 ? " is-mosaic" : ""}`;
         pic.setAttribute("aria-label", pack.color ? t("See {colour} big", { colour: pack.color }) : t("See the colours big"));
         pic.style.cssText = `flex:none;width:64px;height:80px;border-radius:10px;overflow:hidden;padding:0;border:1px solid var(--border-subtle,#e5e5e5);background:#f4f2ee;display:grid;cursor:zoom-in;${packPics.length > 1 ? "grid-template-columns:1fr 1fr;gap:1px;" : ""}`;
-        pic.innerHTML = packPics.map((u) => `<img src="${esc(u)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;">`).join("");
+        pic.innerHTML = packPics.map((u) => `<img src="${esc(sized(u, "thumb"))}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;">`).join("");
         // 13 Dec 2026, 00:40 (Hadi's Moow video): where the colours have cut-outs, the pack shows the garment itself on
         // a see-through background instead of the photo. A tap still opens the real photos big.
         const packCuts = packCutouts(product, pack);
         if (packCuts.length) {
           pic.classList.add("is-cut");
-          pic.innerHTML = packCuts.map((u) => `<img src="${esc(u)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:contain;display:block;">`).join("");
+          pic.innerHTML = packCuts.map((u) => `<img src="${esc(sized(u, "thumb"))}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:contain;display:block;">`).join("");
         }
         pic.addEventListener("click", () => openPhotoViewer(packPics, { label: pack.color || pack.name || "" }));
         row.insertBefore(head, info);
@@ -648,10 +649,10 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
       img.alt = "";
       img.setAttribute("loading", "lazy");
       img.setAttribute("decoding", "async");
-      img.src = pics[0];
+      img.src = sized(pics[0], "thumb");
       // 13 Dec 2026, 00:40: the colour's see-through cut-out, where it has one, instead of the photo.
       const cutUrl = cutoutOf(product, c.name);
-      if (cutUrl) { img.src = cutUrl; sw.classList.add("pc-swatch-cut"); }
+      if (cutUrl) { img.src = sized(cutUrl, "thumb"); sw.classList.add("pc-swatch-cut"); }
       // A dead photo turns the tile back into the plain colour dot it was.
       img.addEventListener("error", () => {
         img.remove();
@@ -891,7 +892,7 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
         const head = document.createElement("td");
         head.className = "os-cc";
         head.innerHTML = `<div class="os-ccwrap">${
-          photo ? `<img src="${esc(photo)}" alt="" class="os-cthumb">`
+          photo ? `<img src="${esc(sized(photo, "thumb"))}" alt="" class="os-cthumb">`
                 : `<span class="os-cdot" style="background:${esc(c.hex)}"></span>`
         }<span class="os-cname">${esc(c.name)}</span></div>`;
         // The thumbnail is the swatch's job too: tapping a colour's picture sets

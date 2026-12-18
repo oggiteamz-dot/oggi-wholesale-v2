@@ -34,6 +34,7 @@
 // garments rather than a row of identical grey squares.
 // =============================================================================
 
+import { pic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { esc } from "../lib/utils.js";
 
 /** A short, stable label for a product with no photograph. Initials rather
@@ -119,7 +120,7 @@ export function productThumb({
       img.remove();
       el.setAttribute("data-thumb-failed", "1");
     });
-    img.src = imageUrl;
+    img.src = pic(imageUrl, "thumb");
     el.appendChild(img);
   }
 

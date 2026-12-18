@@ -29,12 +29,14 @@
 // Arabic + English through js/lib/i18n.js (Chat 2's foundation).
 // =============================================================================
 
+import { pic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { devAuth } from "../lib/dev-auth.js";
 import { esc, pageHeader } from "../lib/utils.js";
 import { t, applyDir, langToggle } from "../lib/i18n.js";
 import "../lib/store-visitor-ar.js";   // Desk #942: its Arabic
 import { toast } from "../components/toast.js";
-import { emptyState } from "../components/empty-state.js";
+import { emptyState, didNotLoad } from "../components/empty-state.js";
+import { readFailedHere } from "../lib/net.js";   // Desk #944
 import { renderStorefrontHero, renderCategoryChips, renderOtherShops } from "../components/storefront-hero.js";
 import {
   storefrontFacts, storefrontSiblings, storefrontPreview, storefrontUrl,
@@ -99,6 +101,7 @@ export async function storefrontView(outlet, params) {
   // tab that chose the classic list.
   if (storeAppWanted()) {
     const visitorItems = facts.showBeforeApproval ? await storefrontGoods(facts.slug) : [];   // Desk #942: every colour, no price
+    if (facts.showBeforeApproval && !visitorItems.length && readFailedHere()) { page.replaceChildren(didNotLoad()); return; }   // Desk #944
     const signupLink = facts.storeToken ? `#/s/${encodeURIComponent(facts.storeToken)}` : "#/";
     const opened = mountStoreApp(outlet, {
       wid: facts.wid, storeName: facts.name, currency: facts.currency, storefront: facts,
@@ -152,7 +155,7 @@ export async function storefrontView(outlet, params) {
     const card = (p) => `
       <article class="preview-card" data-product-id="${esc(p.id)}">
         <div class="preview-img">${p.imageUrl
-          ? `<img src="${esc(p.imageUrl)}" alt="${esc(p.name)}" loading="lazy">`
+          ? `<img src="${esc(pic(p.imageUrl, "tile"))}" alt="${esc(p.name)}" loading="lazy">`
           : `<span class="preview-ph" aria-hidden="true">${esc((p.name || "?").trim().charAt(0).toUpperCase())}</span>`}</div>
         <div class="preview-body">
           <strong>${esc(p.name)}</strong>
@@ -217,29 +220,6 @@ const CTA_LABEL = { collection: "Every product", category: "One category", produ
 function websiteHref(list) {
   const home = list.find((s) => s.isMain && s.active) || list.find((s) => s.active);
   return home ? `#/shop/${encodeURIComponent(home.slug)}` : "";
-}
-
-/** The card on the wholesaler's Dashboard (the way in; see the header). */
-export async function storefrontsDashboardCard() {
-  const list = await myStorefronts().catch(() => []);
-  const site = websiteHref(list);
-  const card = document.createElement("div");
-  card.className = "card sf-dash-card";
-  card.setAttribute("data-testid", "storefronts-card");
-  card.innerHTML = `
-    <div class="sf-dash-text">
-      <strong>🏬 ${esc(t("Your website"))}</strong>
-      <p class="muted">${esc(!site
-        ? t("Every storefront is off, so nobody can open your shop. Switch one on.")
-        : list.length > 1
-          ? t("{n} storefronts, {m} switched on. Each has its own link, picture and products.", { n: list.length, m: list.filter((s) => s.active).length })
-          : t("One shop per brand, or women and men apart — each with its own link and its own picture or video."))}</p>
-    </div>
-    <div class="sf-dash-btns">
-      ${site ? `<a class="btn btn-primary" href="${site}" target="_blank" rel="noopener" data-testid="open-website">${esc(t("Open my website"))}</a>` : ""}
-      <a class="btn${site ? "" : " btn-primary"}" href="#/wholesaler/storefronts">${esc(t("Storefronts"))}</a>
-    </div>`;
-  return card;
 }
 
 /** One line for the Products screen: straight to the real website. Fills itself in; nothing when every storefront is off. */

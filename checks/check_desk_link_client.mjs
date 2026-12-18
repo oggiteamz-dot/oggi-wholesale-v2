@@ -38,7 +38,7 @@ const di = read("js/views/desk-in.js");
 ok(/for \(const im of it\.images\) out\.appendChild\(imageCard\(im, \(\) => renderMine\(box\)\)\);/.test(pr), "1a the old image cards are still drawn the old way");
 ok(/out\.querySelectorAll\(":scope > \.pr-img"\)\.forEach\(\(c, k\) => decorateImageCard\(c, it\.images\[k\]/.test(pr), "1b every image card gets the Desk's tools");
 ok(/r\.source === "desk"\) card\.querySelector\("\.pr-req-head strong"\)\?\.appendChild\(fromDeskBadge\(\)\)/.test(pr), "1c a Desk job is labelled From your Desk");
-ok((pr.match(/deskButton\(\)/g) || []).length === 2, "1d Open my Desk on the Product photos page and the Dashboard card");
+ok((pr.match(/deskButton\(\)/g) || []).length === 1 && /deskButton\(\)/.test(readFileSync(new URL("../js/components/dashboard-tools.js", import.meta.url), "utf8")), "1d Open my Desk on the Product photos page and the Dashboard card");
 ok(/v2_photo_note/.test(ex) && /v2_photo_thread/.test(ex) && /v2_photo_voice/.test(ex), "1e voice notes, the thread and playback go through the 148 functions");
 ok(/im\.published \|\| im\.file_status === "approved"\) && !im\.change_open/.test(ex), "1f an approved / published image can still be changed");
 

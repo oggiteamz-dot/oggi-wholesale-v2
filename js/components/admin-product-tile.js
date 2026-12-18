@@ -22,6 +22,7 @@
 // component with a different `actions` list rather than growing three card
 // layouts that drift apart.
 
+import { pic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { esc } from "../lib/utils.js";
 import { openGallery } from "./image-gallery.js";
 
@@ -44,7 +45,7 @@ export function renderProductTile({ id, name, images = [], facts = [], badges = 
   const media = document.createElement("div");
   media.className = "pcard-media";
   if (images.length) {
-    media.innerHTML = `<img src="${esc(images[0])}" alt="" loading="lazy">` +
+    media.innerHTML = `<img src="${esc(pic(images[0], "tile"))}" alt="" loading="lazy">` +
       (images.length > 1 ? `<span class="pcard-count">${images.length} photos</span>` : "");
     // The photo opens the gallery rather than the product, because a person
     // who taps a picture is asking to see the picture. Everything else on the

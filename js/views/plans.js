@@ -16,7 +16,7 @@
 // Exported for other screens (each inserted there as a single line):
 //   planPicker(wid, onChange)   the plan on each card of the owner's Wholesalers page
 //   ownerPlansLink()            the way into #/owner/plans from that page
-//   myPlanDashboardCard()       the way into #/wholesaler/plan from the Dashboard
+//   myPlanLine()                the line on the Dashboard's My plan tile
 //   planGate(outlet, module)    an upgrade card on a screen the plan does not include
 //   quoteLine(items)            "≈ $8 for 2 items" under the photo request's send button
 //
@@ -431,21 +431,12 @@ async function myPlanView(outlet) {
   }
 }
 
-/** The way into My plan, on the wholesaler's Dashboard. */
-export async function myPlanDashboardCard() {
-  injectStyles();
+/** One line for the Dashboard's "My plan" tile: the plan, and this month's photos. Desk #944 (was a card of its own). */
+export async function myPlanLine() {
   const mine = await myPlanOnce();
-  const card = document.createElement("div");
-  card.className = "card pl-dash";
-  card.setAttribute("data-testid", "my-plan-card");
-  applyDir(card);
-  const name = mine ? (lang() === "ar" ? mine.name_ar : mine.name_en) : "";
-  card.innerHTML = `<div class="txt"><strong>💳 ${esc(t("My plan"))}${name ? `: ${esc(name)}` : ""}</strong>
-    <p class="muted">${esc(mine && mine.month_items > 0
-      ? t("{n} AI photo items this month · {p}", { n: mine.month_items, p: price(mine.month_quoted, "$") })
-      : t("What your plan includes, and the price per item for AI photos."))}</p></div>
-    <div class="pl-actions"><a class="btn" href="#/wholesaler/plan">${esc(t("My plan"))}</a></div>`;
-  return card;
+  if (!mine) return "";
+  const name = lang() === "ar" ? mine.name_ar : mine.name_en;
+  return mine.month_items > 0 ? `${name} · ${t("{n} AI photo items this month · {p}", { n: mine.month_items, p: price(mine.month_quoted, "$") })}` : name || "";
 }
 
 // ===================================================== the upgrade prompts

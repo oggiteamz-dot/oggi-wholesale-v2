@@ -68,7 +68,16 @@ export async function getLocations(wid) {
 // Receive button on them work -- receiving needs somewhere to receive into.
 // =============================================================================
 
-export async function getStockTable(wid) {
+/** Desk #944 (18 Dec 2026). Hadi: Stock showed 3 items while Products showed all 12. "Wants every item in Stock; ones
+ *  without quantities marked Needs setup." The Stock screen asks for everything through getStockByProduct(wid, { all:
+ *  true }). Every REPORT still comes through here without it, so low stock, reorder, dead stock and stock value stay
+ *  free of items nobody has counted — the decision of 20 Aug below stands for them. */
+export async function getStockTable(wid, { all = false } = {}) {
+  return (await readStock(wid, all)).rows;
+}
+
+async function readStock(wid, all) {
+  const none = { rows: [], products: [] };
   const { data: products } = await sbCall(
     // CHANGED 20 Aug 2026 (migration 062): catalog-only products are
     // excluded from Inventory entirely. Hadi: "this is a catalog-only
@@ -81,9 +90,10 @@ export async function getStockTable(wid) {
     // six different reports forever, training the wholesaler to ignore
     // them. Filtering in each report instead would be six chances to
     // forget one.
-    supabase.from("v2_products").select("id,name").eq("wid", wid).eq("catalog_only", false)
+    all ? supabase.from("v2_products").select("id,name,catalog_only,archived,gallery,created_at").eq("wid", wid)
+      : supabase.from("v2_products").select("id,name").eq("wid", wid).eq("catalog_only", false)
   );
-  if (!products || !products.length) return [];
+  if (!products || !products.length) return none;
   const productById = new Map(products.map((p) => [p.id, p.name]));
   const productIds = products.map((p) => p.id);
 
@@ -91,7 +101,7 @@ export async function getStockTable(wid) {
     "v2_product_variants", "*", "product_id", productIds, (q) => q.eq("archived", false)
   );
   const variantIds = (variants || []).map((v) => v.id);
-  if (!variantIds.length) return [];
+  if (!variantIds.length) return { rows: [], products };
 
   const [{ data: balances }, locations] = await Promise.all([
     // v2_inventory_balances_live, NOT the table. The table's qty_reserved is a
@@ -185,7 +195,7 @@ export async function getStockTable(wid) {
     });
   });
 
-  return rows.sort((a, b) => a.available - b.available); // low stock first -- most actionable
+  return { rows: rows.sort((a, b) => a.available - b.available), products }; // low stock first -- most actionable
 }
 
 export async function receiveStock(variantId, locationId, qty, note) {
@@ -254,14 +264,14 @@ export async function adjustStock(variantId, locationId, qty, note) {
  *  Nothing is thrown away: every original row is kept on `variants`, so the
  *  breakdown, Receive and Transfer all still work on the exact rows they
  *  always did. This is a regrouping, not a second source of truth. */
-export async function getStockByProduct(wid) {
+export async function getStockByProduct(wid, { all = false } = {}) {
   // Batch 1: "low" is no longer a flat 15 units held privately by this file.
   // 15 units of a slow mover is six months of cover; 15 of a fast mover is a
   // week. The status comes from js/data/inventory-signals.js, which is the
   // same definition the dashboard and the intelligence screen use, so the
   // three cannot disagree about the same SKU.
   const statusByVariant = await getVariantStatuses(wid);
-  const rows = await getStockTable(wid);
+  const { rows, products: allProducts } = await readStock(wid, all);
   const byProduct = new Map();
 
   rows.forEach((r) => {
@@ -285,6 +295,15 @@ export async function getStockByProduct(wid) {
     p.reserved += r.reserved;
     (r.images || []).forEach((u) => { if (!p.images.includes(u)) p.images.push(u); });
   });
+
+  const infoOf = new Map(allProducts.map((x) => [x.id, x]));
+  if (all) {
+    // An archived item nobody counted is not for sale and not in the building: it stays out, as in Products' own list of
+    // what is on display. One with no colours or sizes yet has no row above, so it is added here or it would be missing.
+    for (const [key, p] of byProduct) { const x = infoOf.get(p.productId); if (x?.archived && x.catalog_only) byProduct.delete(key); }
+    allProducts.forEach((x) => { if (!byProduct.has(x.id) && !x.archived) byProduct.set(x.id, { productId: x.id, productName: x.name, images: [], variants: [], onHand: 0, available: 0, reserved: 0 }); });
+    byProduct.forEach((p) => { const own = (infoOf.get(p.productId)?.gallery || []).map((g) => g?.url).filter(Boolean); p.images = [...new Set([...own, ...p.images])]; });
+  }
 
   return [...byProduct.values()].map((p) => {
     // Counted per COLOUR+SIZE, not per row: the same variant can appear once
@@ -321,8 +340,12 @@ export async function getStockByProduct(wid) {
       byLoc.set(v.locationId, cur);
     });
 
+    // Desk #944: nothing was ever counted into it, so it is not fully in the system yet.
+    const needsSetup = all && (!!infoOf.get(p.productId)?.catalog_only || list.every((v) => v.neverStocked));
+
     return {
       ...p,
+      needsSetup,
       byLocation: [...byLoc.values()].sort((a, b) => a.locationName.localeCompare(b.locationName)),
       variantCount: list.length,
       // Derived from the shared signal where it knows this variant, and from

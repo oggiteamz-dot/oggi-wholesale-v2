@@ -11,6 +11,7 @@
 // not honour is a complaint. See migration 092's header.
 // =============================================================================
 
+import { pic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { pageHeader } from "../lib/utils.js";
 import { emptyState } from "../components/empty-state.js";
 import { searchProducts } from "../data/search.js";
@@ -31,7 +32,7 @@ function resultCard(r) {
   thumb.className = "sr-thumb";
   if (r.imageUrl) {
     const img = document.createElement("img");
-    img.src = r.imageUrl;
+    img.src = pic(r.imageUrl, "tile");
     img.alt = "";
     img.loading = "lazy";
     thumb.appendChild(img);

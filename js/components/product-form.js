@@ -64,6 +64,7 @@
 // already covered. Stated rather than hidden, because it is a real limit.
 // =============================================================================
 
+import { pic, loadPic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { ensurePicksCss } from "./product-picks.js";   // Desk #937
 import { esc } from "../lib/utils.js";
 import { toast } from "./toast.js";
@@ -429,7 +430,7 @@ export function renderProductForm({
       cell.className = "pb-photo";
       cell.dataset.photoId = p.id;
       cell.innerHTML = `
-        <img src="${p.url}" alt="Product photo ${i + 1}">
+        <img src="${pic(p.url, "tile")}" alt="Product photo ${i + 1}">
         ${i === 0 ? '<span class="pb-photo-primary">Main</span>' : ""}
       `;
       // 173 (Desk #937): what this picture is — the colour it belongs to, or that it belongs to the whole item.
@@ -594,6 +595,7 @@ export function renderProductForm({
       const photo = photos[index];
       if (!photo) return;
       const img = new Image();
+      loadPic(img, photo.url, "page");   // Desk #944: before the handlers, so a missing small copy is asked for in full first
       img.onload = () => {
         const scale = Math.min(1, MAX_EDGE / Math.max(img.naturalWidth, img.naturalHeight));
         canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
@@ -605,7 +607,6 @@ export function renderProductForm({
         // leaving a blank rectangle that reads as "the app is broken".
         liveName.textContent = "This photo could not be read";
       };
-      img.src = photo.url;
     }
 
     function hexAt(ev) {
@@ -668,7 +669,7 @@ export function renderProductForm({
         b.className = "pb-picker-thumb" + (i === index ? " is-active" : "");
         b.setAttribute("aria-label", `Photo ${i + 1}`);
         b.setAttribute("aria-pressed", String(i === index));
-        b.innerHTML = `<img src="${p.url}" alt="">`;
+        b.innerHTML = `<img src="${pic(p.url, "thumb")}" alt="">`;
         b.addEventListener("click", () => { index = i; drawPhoto(); paintStrip(); });
         stripHost.appendChild(b);
       });
@@ -773,7 +774,7 @@ export function renderProductForm({
         <input class="input pb-colour-name" data-colour-name="${c.id}"
                value="${esc(c.name)}" placeholder="Name this colour" autocomplete="off"
                aria-label="Name for colour ${idx + 1}">
-        ${tagged.map((p, i) => `<img class="pb-colour-photo" src="${p.url}" alt=""${i ? ' style="margin-left:-8px"' : ""}>`).join("")}
+        ${tagged.map((p, i) => `<img class="pb-colour-photo" src="${pic(p.url, "thumb")}" alt=""${i ? ' style="margin-left:-8px"' : ""}>`).join("")}
       `;
 
       // ── CR-0004: which photographs belong to THIS colour ──────────────────
@@ -808,7 +809,7 @@ export function renderProductForm({
           btn.setAttribute("aria-label",
             `${on ? "Take this picture off" : "Put this picture on"} ${c.name || "this colour"} (it stays on the item)`);
           btn.title = btn.getAttribute("aria-label");
-          btn.innerHTML = `<img src="${p.url}" alt="">`;
+          btn.innerHTML = `<img src="${pic(p.url, "thumb")}" alt="">`;
           btn.addEventListener("click", () => {
             // A photo may belong to SEVERAL colours -- one flat-lay can show
             // two colourways -- so this toggles membership rather than moving
@@ -2275,6 +2276,15 @@ export function renderProductForm({
       updateTotal(c);
     },
     focus: () => el.querySelector(`#${ids.name}`)?.focus(),
+    /** Desk #944: opened to set quantities (Stock, "Needs setup"): they are unlocked and on screen. With no sizes yet there
+     *  is nothing to count, so the colours and sizes are what comes into view. */
+    openQuantities() {
+      const any = colours.some((c) => c.sizes.length);
+      if (any) { stockOpen = true; paintGrid(); }
+      const at = any ? lock : gridHost;
+      at.style.scrollMarginTop = "76px";
+      requestAnimationFrame(() => { at.scrollIntoView({ block: "start" }); if (any) lock.querySelector("[data-set-qty]")?.focus({ preventScroll: true }); });
+    },
     reset: () => {
       photos.splice(0).forEach((p) => URL.revokeObjectURL(p.url));
       colours.splice(0);
