@@ -120,6 +120,9 @@ try {
   ok(await page.locator(".pb-photo:not(.pb-photo-add)").count() === 4, "after taking it off Black it is still on the item");
   console.log("\n2. stock goes in while that is still unsaved");
   const plus = page.locator('.pb-cell-add input');
+  // Desk #942, 18 Dec 2026: stock is locked until "Set quantity" is tapped — he kept changing it by scrolling past.
+  ok(!await page.locator(".bks-row").first().isVisible(), "stock is locked until 'Set quantity'");
+  await page.locator("[data-set-qty]").first().click();
   ok(await plus.count() === 4, "every colour and size has a '+ add' box");
   await page.locator('.bks-row').first().locator("[data-size]").nth(0).fill("1");
   await page.locator('.bks-row').first().locator("[data-size]").nth(1).fill("2");
@@ -134,9 +137,10 @@ try {
   product().gallery.push({ url: LATE, kind: "worn" });
   console.log("\n3. save");
   await page.locator("#pb-save").click();
-  ok(await page.locator(".pb-inv-warn").isVisible() && product().gallery.length === 5 && variants("Black")[0].image_url === BLACK, "10 pieces short of the invoice: it warns first and saves nothing");
+  await page.getByRole("button", { name: "Continue anyway" }).waitFor();
+  ok(product().gallery.length === 5 && variants("Black")[0].image_url === BLACK, "10 pieces short of the invoice: it warns first and saves nothing");
   await shot(page, "3-warning");
-  await page.locator("#pb-save").click();
+  await page.getByRole("button", { name: "Continue anyway" }).click();
   await page.locator(".pb-photo").first().waitFor({ state: "detached" });
   const g = product().gallery.map((x) => x.url);
   ok([BLACK, NAVY, CLOSE, WORN].every((u) => g.includes(u)), "all four pictures are still on the item");
@@ -167,6 +171,7 @@ try {
   console.log("\n5. receiving stock with the form open");
   ({ ctx, page } = await open());
   await page.locator(".pb-colour-photos-strip").first().locator(".pb-photo-tag").first().click();
+  await page.locator("[data-set-qty]").click();
   await page.locator("[data-onhand-for]").first().click();
   await page.waitForTimeout(500); await shot(page, "5-receive");
   await page.locator("#rcv-qty").fill("7");

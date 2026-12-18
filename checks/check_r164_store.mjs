@@ -137,7 +137,7 @@ console.log("\n4. size sheet as colours that open (F4), each + saves");
   card.querySelector('.r164-size[data-v="b-m"] .r164-b[data-d="1"]').click();
   await wait(50);
   ok(cart.get("w1").some((l) => l.variantId === "b-m" && l.qty === 1), "4e one + put the piece in the cart, no button to press");
-  ok(card.querySelector('.r164-col[data-c="Beige"] .r164-min.is-short') !== null, "4f under the minimum the chip is the green 'more to reach' one");
+  ok(card.querySelector(".r164-min") === null, "4f no minimum chip on a colour (Desk #942: MOQ removed)");
   ok(/r164-min\.is-short\{background:#dcfce7;color:#15803d/.test(read("css/r164.css").replace(/\s/g, "")), "4g the minimum is green, not red");
   card.querySelector('.r164-size[data-v="b-m"] .r164-b[data-d="-1"]').click();
   await wait(50);

@@ -81,11 +81,11 @@ ok([...el.querySelectorAll("button")].some((b) => /360/.test(txt(b))), "04 the 3
 
 // ── 5-11 what the header tells a buyer ─────────────────────────────────────
 ok(/New/.test(all()), "05 the New badge");
-ok(/Min 24/.test(all()), "06 the product minimum is stated as a badge");
+ok(!/Min \d|minimum/i.test(all()), "06 no product minimum on the card (Desk #942: MOQ removed)");
 ok(/per piece/.test(all()), "07 the price is stated PER PIECE, not per pack");
 ok(!!el.querySelector(".pc-multiplier"), "08 the base-unit multiplier badge (x12)");
 ok(/Sold in units of 12/.test(all()), "09 'Sold in units of 12' is spelled out");
-ok(/At least 24 pieces of each colour/.test(all()), "10 the per-colour minimum is stated up front");
+ok(!/pieces of each colour/.test(all()), "10 no per-colour minimum either");
 ok(/100\+ pieces/.test(all()), "11 the quantity-break ladder is shown");
 
 // ── 12-13 choosing ─────────────────────────────────────────────────────────
@@ -122,8 +122,8 @@ ok(!!valEl && txt(valEl) === "12", `18 one press of + adds a whole unit (got ${v
 ok(!!valEl, "16 the control steps by the base unit, proved by 18 above");
 const after = all();
 ok(/12<\/strong> pieces|12 pieces/.test(el.innerHTML), "19 the pieces x price arithmetic is written out");
-ok(/Add \d+ more of this product/.test(after) || /min 24/i.test(after), "20 a product-minimum shortfall is warned about");
-ok(/Add \d+ more in Red/.test(after), "21 a per-colour shortfall names the colour");
+ok(!/more of this product|min 24/i.test(after), "20 nothing tells the buyer he is short of a minimum");
+ok(!/more in Red/.test(after), "21 nor on a colour");
 ok(/to reach \$9/.test(after), "22 the next quantity break is offered as a nudge");
 ok([...el.querySelectorAll("button")].some((b) => /Add to cart|Update/.test(txt(b))), "23 an add-to-cart control exists");
 ok(!!el.querySelector(".bs-grid thead th[data-size]"), "31 sizes are named ONCE, across the top");
