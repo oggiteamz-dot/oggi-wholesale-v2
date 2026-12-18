@@ -30,6 +30,9 @@ const SVG = {
 // One is Main = already picked for every new batch; each batch can take another one (app.js: renderDest, boardSheet).
 const RULES = ["Shoes", "Pants", "Tops", "Jackets", "Dresses", "Accessories"];
 
+import { picImg, picBg } from "/estalon/pics.js";
+import { canRecord, record, meter, clock, toB64, talkRow, join as joinWords } from "/estalon/voice.js";
+
 let X = null;                     // helpers handed over by app.js
 const G = { home: null, loading: null };
 let deck = null;
@@ -91,12 +94,13 @@ export function boardTags(d) {
 export function boardArt(d, cls = "") {
   const c = (d.covers || []).slice(0, 4);
   if (!c.length && d.is_default) return h("div", { class: `b-art n0 home ${cls}` }, h("i", { html: SVG.heart }));
-  return h("div", { class: `b-art n${c.length} ${cls}` }, c.length ? c.map((u) => h("span", { style: { backgroundImage: `url("${pic(u)}")` } })) : h("i", { html: SVG.photo }));
+  return h("div", { class: `b-art n${c.length} ${cls}` }, c.length ? c.map((u) => picBg(h("span"), pic(u), 240)) : h("i", { html: SVG.photo }));
 }
 export function boardLine(d) {
-  if (studying(d)) return "Studying the photos…";
+  if (studying(d)) return "Studying it…";
   if (d.study === "failed") return "Photos or links couldn't be opened";
   if (d.study_photos) return `${d.study_photos} photo${d.study_photos === 1 ? "" : "s"} studied`;
+  if (d.look) return "Your words studied";
   if (d.note) return d.note;
   return d.is_default ? "The style OGGI uses for you today" : d.notes ? `${d.notes} note${d.notes === 1 ? "" : "s"}` : "Empty. Add photos to it";
 }
@@ -423,7 +427,7 @@ function renderNotes(box, notes, reload) {
         try { await rpc("sg_note_delete", { p_id: n.id }); reload(); } catch (e) { X.toast(friendly(e)); }
       } }) : null),
     n.text ? h("div", {}, n.text) : null,
-    n.link ? (isImg(n.link) ? h("img", { src: n.link, alt: "", loading: "lazy", style: { width: "100%", maxHeight: "260px", objectFit: "cover", borderRadius: "10px", marginTop: "6px" } })
+    n.link ? (isImg(n.link) ? picImg(h, n.link, 800, { style: { width: "100%", maxHeight: "260px", objectFit: "cover", borderRadius: "10px", marginTop: "6px" } })
       : h("a", { href: n.link, target: "_blank", rel: "noopener" }, n.link)) : null,
     n.pics?.length ? h("div", { class: "n-pics" }, n.pics.map((u) => h("img", { src: u, alt: "", loading: "lazy" }))) : null,
     n.study ? h("div", { class: `n-study ${n.study}` }, n.study === "waiting" ? h("span", { class: "spin sm" }) : null,
@@ -438,10 +442,12 @@ async function playVoice(id) {
     await new Audio(`data:${r.mime || "audio/webm"};base64,${r.b64}`).play();
   } catch (e) { X.toast(friendly(e)); }
 }
-const toB64 = (blob) => new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.readAsDataURL(blob); });
+const INSTA = /^(https?:\/\/)?([a-z0-9-]+\.)*(instagram\.com|instagr\.am)(\/|$)/i, NO_INSTA = "Instagram doesn't let apps open its posts. Take a screenshot and add it as a photo.";
+// "Talk instead" under a text box of a mood board
+const talkTo = (ta) => talkRow({ kind: "board", add: (t) => { ta.value = joinWords(ta.value, t); } });
 
 function composer({ item = null, direction = null, photos = false, onSaved }) {
-  let voice = null, rec = null, timer = null, t0 = 0;
+  let voice = null, rec = null, timer = null;
   const ta = h("textarea", { class: "field", placeholder: item ? "e.g. love the light, but the background is too busy" : "Describe the look you want" });
   const linkIn = direction ? h("input", { class: "field", type: "url", placeholder: "Pinterest link (optional)", inputmode: "url" }) : null;
   const vInfo = h("div", { class: "t-small" });
@@ -453,27 +459,18 @@ function composer({ item = null, direction = null, photos = false, onSaved }) {
   };
   async function toggleRec() {
     if (rec) { rec.stop(); return; }
-    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return X.toast("Voice notes don't work on this browser");
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mime = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"].find((m) => MediaRecorder.isTypeSupported?.(m)) || "";
-      const chunks = [];
-      rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-      rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-      rec.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
-        clearInterval(timer);
-        voice = new Blob(chunks, { type: (rec.mimeType || mime || "audio/webm").split(";")[0] });
-        rec = null; mic.classList.remove("rec"); mic.replaceChildren(ic("mic"), "Voice note"); paintV();
-      };
-      rec.start(); t0 = Date.now(); mic.classList.add("rec");
-      const tick = () => { const s = Math.round((Date.now() - t0) / 1000); mic.replaceChildren(ic("mic"), `Stop · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`); };
-      tick(); timer = setInterval(tick, 500);
-    } catch { X.toast("Allow the microphone to record a voice note"); }
+    if (!canRecord()) return X.toast("Voice notes don't work on this browser");
+    const m = meter();
+    try { rec = await record({ level: m.level, done: (v) => { clearInterval(timer); rec = null; voice = v?.blob || null; mic.classList.remove("rec"); mic.replaceChildren(ic("mic"), "Voice note"); paintV(); } }); }
+    catch { return X.toast("Allow the microphone to record a voice note"); }
+    mic.classList.add("rec"); vInfo.replaceChildren(m.el);
+    const tick = () => { if (!rec) return; if (!mic.isConnected) return rec.stop(); mic.replaceChildren(ic("mic"), `Stop · ${clock(Date.now() - rec.since)}`); };
+    tick(); timer = setInterval(tick, 500);
   }
   async function doSave() {
     const text = ta.value.trim(), link = linkIn?.value.trim() || "";
     if (!text && !voice && !link) return X.toast(friendly("empty"));
+    if (INSTA.test(link)) return X.toast(NO_INSTA, 5000);
     save.disabled = true; save.replaceChildren(h("span", { class: "spin" }));
     try {
       await rpc("sg_note", { p_item: item, p_direction: direction, p_text: text, p_b64: voice ? await toB64(voice) : null, p_mime: voice ? voice.type : null, p_link: link || null });
@@ -537,7 +534,7 @@ async function direction(id) {
         : d.study === "failed" ? h("div", { class: "b-study bad" }, h("div", { class: "grow" }, h("b", {}, "Not used yet"), h("div", { class: "t-small" }, d.study_error || "")),
             h("button", { class: "btn ghost sm", onclick: async () => { try { const r = await rpc("sg_direction_study", { p_id: id }); G.home.directions = r.directions; load(); } catch (e) { X.toast(friendly(e)); } } }, "Try again"))
         : d.look ? h("div", { class: "b-study ok" }, h("div", { class: "grow" },
-            h("b", {}, `${d.study_photos} photo${d.study_photos === 1 ? "" : "s"} studied and used`),
+            h("b", {}, d.study_photos ? `${d.study_photos} photo${d.study_photos === 1 ? "" : "s"} studied and used` : "Your words studied and used"),
             h("div", { class: `t-small b-look ${openLook ? "open" : ""}` }, d.look),
             h("button", { class: "b-more", onclick: () => { openLook = !openLook; drawTop(); } }, openLook ? "Show less" : "See what we learned"))) : null].filter(Boolean));
   };
@@ -547,7 +544,7 @@ async function direction(id) {
       const pics = all.filter((n) => n.link && isImg(n.link));
       drawTop();
       grid.replaceChildren(...pics.map((n, k) => h("button", { class: `sg-tile ${n.study || ""}`, onclick: () => X.viewer(pics.map((p) => ({ url: p.link, label: p.study === "failed" ? `Not used. ${p.study_why || ""}` : p.by })), k) },
-        h("img", { src: n.link, alt: "", loading: "lazy" }),
+        picImg(h, n.link, 240),
         n.study === "waiting" ? h("span", { class: "st-b" }, h("span", { class: "spin sm" })) : n.study === "failed" ? h("span", { class: "st-b bad" }, "Not used") : null)));
       renderNotes(notes, all.filter((n) => !(n.link && isImg(n.link))), load);
       if (!all.length) notes.replaceChildren(h("div", { class: "t-small" }, "Nothing here yet. Add photos you love, a Pinterest link, a note or a voice note."));
@@ -587,17 +584,18 @@ function newDirection() {
   const rule = rulePicker("");
   openSheet((c) => [
     h("div", { class: "t-title", style: { marginBottom: "14px" } }, "New mood board"),
-    name, note, link, rule.el,
+    name, note, talkTo(note), link, rule.el,
     h("div", { class: "btns" },
       h("button", { class: "btn primary wide", onclick: async (e) => {
         if (!name.value.trim()) return X.toast(friendly("need_name"));
+        if (INSTA.test(link.value.trim())) return X.toast(NO_INSTA, 5000);
         const b = e.currentTarget; b.disabled = true;
         try {
           const r = await rpc("sg_direction_new", { p_name: name.value.trim(), p_note: note.value.trim(), p_activate: false, p_use_for: rule.v });
           if (link.value.trim()) await rpc("sg_note", { p_item: null, p_direction: r.id, p_text: "", p_link: link.value.trim() });
           if (G.home) G.home.directions = r.directions;
           c(); location.hash = `#/style/dir/${r.id}`;
-          X.toast("Made. Now add photos to it.");
+          X.toast(note.value.trim() ? "Made. We're studying your words. Add photos too if you have them." : "Made. Now add photos, or talk about it.", 4000);
         } catch (x) { b.disabled = false; X.toast(friendly(x)); }
       } }, "Create"),
       h("button", { class: "btn ghost wide", onclick: () => c() }, "Cancel"))]);
@@ -610,7 +608,7 @@ function editDirection(dir) {
   const rule = rulePicker(dir.use_for);
   openSheet((c) => [
     h("div", { class: "t-title", style: { marginBottom: "12px" } }, "Edit mood board"),
-    name, note, rule.el,
+    name, note, talkTo(note), rule.el,
     h("div", { class: "btns" },
       h("button", { class: "btn primary wide", onclick: async () => {
         try {

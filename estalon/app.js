@@ -14,8 +14,11 @@
 // Lives inside the Wholesale v2 site, so a wholesaler signed in there is signed in here (same auth storage key).
 
 import { initStyle, tile as styleTile, renderStyle, resetStyle, loadHome as loadBoards, boards, boardName, boardTags, boardArt, boardLine, boardFor, studying } from "/estalon/style.js";
+import { picImg, picBg, sharp, warm } from "/estalon/pics.js";
 import { initReview, renderReview, counts as reviewCounts, reviewBusy, stateOf } from "/estalon/review.js";
 import { hasCamera, openCamera } from "/estalon/camera.js";
+import { initVoice, talkRow, stopRecording, join as joinWords } from "/estalon/voice.js";
+import { initCategories, renderCategories, picker, loadCats, resetCats, homeTile as catsTile, path as catPath } from "/estalon/categories.js";
 import { initColours, renderColours as renderMissing, loadMissing, resetColours, homeRow, itemChip, formBlock as missingBlock } from "/estalon/colours.js";
 
 // Dec 14 2026: Style Guide tab (the Desk's own style guide, style.js), "Add to my store" on finished batches
@@ -31,6 +34,9 @@ import { initColours, renderColours as renderMissing, loadMissing, resetColours,
 
 // Dec 16 2026 (Desk #914): every batch has its own mood board, picked on the new-batch screen; Main is already picked. Sent as item.board
 // with the first product; the server keeps a copy of the look on the batch (migration 167), so a later change never touches it.
+
+// Dec 18 2026 (Desk #949): own categories (categories.js), "Talk instead" (voice.js), as many heroes and close-ups as the store wants (setOf),
+// and small copies of every picture in lists (pics.js).
 
 const SB_URL = "https://olaipgdckbgjediddloj.supabase.co";
 const SB_KEY = "sb_publishable_GnN_sh_xneseBc9dya4Vpg_eziJoPI5";
@@ -74,6 +80,7 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 const I = {
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  minus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
@@ -94,12 +101,6 @@ const KINDS = [
   { id: "colour", name: "Each colour", desc: "One image for each colour in your photos" },
 ];
 const KIND_LABEL = { hero: "Hero", colours: "Multicolour", closeup: "Close-up", creative: "Creative", colour: "Colour", main: "Product", worn: "Hero" };
-// a store with a fixed set (SpeedX, Dec 16 2026, Desk #907): nothing to tick, every product gets the same images
-const FIXED_SET = [
-  { ico: "hero", name: "Hero", desc: "On a model, in a real place" },
-  { ico: "colour", name: "Product image", desc: "On light grey, one for each colour" },
-  { ico: "closeup", name: "3 close-ups", desc: "The details, in the main colour" },
-];
 const DEFAULT_KINDS = ["hero", "colours", "closeup"];
 const DEST = {
   store: { name: "My store", desc: "Onto the products in your online wholesale store", btn: "Add to my store", done: "In store", going: "Going in…",
@@ -182,7 +183,7 @@ const activeProduct = (d) => d?.products.find((p) => p.phase === "editing") || n
 
 function newProduct(prev) {
   return {
-    key: uid(), code: "", price: "", colours: [], missing: [], sizes: prev ? [...prev.sizes] : [], sizesFrom: prev?.sizes?.length ? (prev.code || "the last product") : "", gender: prev?.gender || "", dept: "",
+    key: uid(), code: "", price: "", colours: [], missing: [], sizes: prev ? [...prev.sizes] : [], sizesFrom: prev?.sizes?.length ? (prev.code || "the last product") : "", gender: prev?.gender || "", dept: "", cat: catPath(prev?.cat)[0]?.id || "", set: prev?.set ? { ...prev.set } : null,
     note: "", styles: prev ? [...prev.styles] : [...DEFAULT_KINDS], photos: [], phase: "editing", error: "", sent: null,
   };
 }
@@ -192,9 +193,11 @@ function newDraft() {
   saveDrafts();
   return d;
 }
-function imageCount(p) {
-  return p.styles.reduce((n, s) => n + (s === "colour" ? Math.max(p.colours.length, 1) : 1), 0);   // "Each colour" counts 1 here; the real number is one per colour in the photos
+function imageCount(p) {          // without the colour images: their number is only known once the photos are read
+  const set = setOf(p);
+  return set.hero + set.closeups + (oneSet() ? 0 : p.styles.filter((x) => !["hero", "closeup", "colour"].includes(x)).length);
 }
+const stylesOf = (p) => ["hero", "closeup"].filter((k) => setOf(p)[k === "hero" ? "hero" : "closeups"] > 0).concat(p.styles.filter((x) => !["hero", "closeup"].includes(x)));
 
 // ------------------------------------------------------------------ photos: shrink, keep, upload (with progress)
 async function shrink(file) {
@@ -250,14 +253,28 @@ function uploadOne(ph, productKey) {
     x.setRequestHeader("Authorization", `Bearer ${token}`);
     x.setRequestHeader("apikey", SB_KEY);
     x.setRequestHeader("x-upsert", "true");
+    x.setRequestHeader("cache-control", "max-age=31536000");      // a photo never changes: the phone keeps it
     x.setRequestHeader("Content-Type", ph.mime || "image/jpeg");
     x.upload.onprogress = (e) => { if (e.lengthComputable) { ph.progress = e.loaded / e.total; paintRing(ph); } };
-    x.onload = () => (x.status >= 200 && x.status < 300) ? ok(path) : no(new Error(`upload ${x.status}: ${x.responseText.slice(0, 120)}`));
+    x.onload = () => (x.status >= 200 && x.status < 300) ? (littleCopy(blob, path, token), ok(path)) : no(new Error(`upload ${x.status}: ${x.responseText.slice(0, 120)}`));
     x.onerror = () => no(new Error("network"));
     x.ontimeout = () => no(new Error("timeout"));
     x.timeout = 120000;
     x.send(blob);
   });
+}
+
+// a 400 px copy beside the photo, for lists and cards (pics.js). Only a help: if it fails, the photo itself is shown.
+async function littleCopy(blob, path, token) {
+  try {
+    const bmp = await createImageBitmap(blob), k = Math.min(1, 400 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const b = await new Promise((ok) => c.toBlob(ok, "image/jpeg", .8));
+    if (b) await fetch(`${SB_URL}/storage/v1/object/${BUCKET}/${path}.s.jpg`, { method: "POST", body: b,
+      headers: { Authorization: `Bearer ${token}`, apikey: SB_KEY, "x-upsert": "true", "cache-control": "max-age=31536000", "Content-Type": "image/jpeg" } });
+  } catch { /* the full photo is used */ }
 }
 
 // ------------------------------------------------------------------ the engine: uploads, then sends products in order
@@ -296,9 +313,10 @@ async function send() {
         const live = p.photos.filter((x) => x.state !== "error");
         if (!live.length) { p.phase = "error"; p.error = "No photo uploaded — open the batch and add one."; continue; }
         if (live.some((x) => x.state !== "done")) continue;             // still uploading: comes back here when they land
+        if (p.talking) continue;                                         // what they said is still being written down
         p.phase = "sending"; renderSent();
-        const item = { key: p.key, code: p.code.trim(), price: String(p.price || "").trim(), colours: p.colours, sizes: p.sizes, gender: p.gender, dept: p.dept || "", note: p.note.trim(), missing: p.missing || [],
-          styles: S.shop && (d.dest || "store") === "store" ? ["hero", "closeup", "colour"] : p.styles, photos: live.map((x) => x.path), dest: d.dest || "store", wa: d.wa || "", board: d.board ? String(d.board) : "" };
+        const item = { key: p.key, code: p.code.trim(), price: String(p.price || "").trim(), colours: p.colours, sizes: p.sizes, gender: p.gender, dept: p.dept || "", cat: /^[0-9a-f-]{36}$/.test(p.cat || "") ? p.cat : "", set: p.set || undefined, note: p.note.trim(), missing: p.missing || [],
+          styles: S.shop && (d.dest || "store") === "store" ? ["hero", "closeup", "colour"] : stylesOf(p), photos: live.map((x) => x.path), dest: d.dest || "store", wa: d.wa || "", board: d.board ? String(d.board) : "" };
         const { data, error } = await sb.rpc("v2_estalon_add_item", { p_batch_key: d.key, p_item: item, p_note: "" });
         if (error) {
           const m = String(error.message || error);
@@ -350,7 +368,7 @@ async function refresh() {
   if (!S.destInfo) sb.rpc("v2_estalon_dest_info").then(({ data: di }) => { if (di) S.destInfo = di; }).catch(() => {});
   S.loaded = true;
   loadMissing().then((l) => { const k = JSON.stringify(l); if (k !== S.missKey) { S.missKey = k; rerender(); } }).catch(() => {});
-  if (location.hash.startsWith("#/b/")) renderDetail(); else if (!location.hash.startsWith("#/batch")) renderHome(); else renderSent();
+  if (location.hash.startsWith("#/b/")) renderDetail(); else if (!location.hash.startsWith("#/batch")) renderHome(); else { renderSent(); if (!S.sawShop) { S.sawShop = true; if (formEl?.isConnected) renderKinds(); } }
   pump();
   clearTimeout(pollT);
   const busy = S.batches.some((b) => (b.items || []).some((i) => ["queued", "photos", "planning"].includes(i.status) || i.making > 0) || reviewBusy(b) || goingLive(b));
@@ -410,6 +428,7 @@ function route() {
   if (S.notWholesaler) return renderNotWholesaler();
   if (hash.startsWith("#/style")) return renderStyle(hash);
   if (hash.startsWith("#/colours")) return renderMissing(hash);      // Missing colours (Desk #929)
+  if (hash.startsWith("#/categories")) return renderCategories();
   if (hash.startsWith("#/batch")) return renderBatch();
   if (hash.startsWith("#/b/")) return renderDetail();
   return renderHome();
@@ -547,12 +566,12 @@ function renderHome() {
   S.batches.forEach((b, i) => {
     const items = b.items || [];
     const imgs = items.flatMap((x) => (x.images || []).map((m) => m.url)).filter(Boolean);
-    const tiles = (imgs.length ? imgs : items.map((x) => x.photo).filter(Boolean)).slice(0, 4);
+    const tiles = (imgs.length ? imgs : items.map((x) => x.photo || x.photos?.[0]).filter(Boolean)).slice(0, 4);
     const st = batchState(b);
     const nImg = items.reduce((n, x) => n + (x.images || []).length, 0);
     const when = new Date(b.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
     list.append(h("button", { class: "batch-card", style: { animationDelay: `${Math.min(i, 6) * 40}ms` }, onclick: () => location.hash = `#/b/${b.id}` },
-      h("div", { class: "mosaic" }, [0, 1, 2, 3].map((k) => h("div", { style: tiles[k] ? { backgroundImage: `url("${tiles[k]}")` } : {} }))),
+      h("div", { class: "mosaic" }, [0, 1, 2, 3].map((k) => picBg(h("div"), tiles[k], 240))),
       h("div", { class: "meta" },
         h("div", { class: "grow" },
           h("div", { class: "t-head" }, `${items.length} product${items.length === 1 ? "" : "s"} · ${nImg} image${nImg === 1 ? "" : "s"}`),
@@ -574,6 +593,7 @@ function renderHome() {
         h("span", { html: I.back, style: { transform: "rotate(180deg)", width: "20px", display: "grid" } })) : null,
       h("div", { class: "tabs-row", role: "navigation", "aria-label": "Tabs" }, styleTile()),
       homeRow(),
+      S.loaded ? catsTile() : null,
       h("button", { class: "hero-create", onclick: createBatch },
         h("span", { class: "blob b1" }), h("span", { class: "blob b2" }),
         h("div", { class: "plus", html: I.plus }),
@@ -685,7 +705,7 @@ function renderBoardRow() {
   if (!box || !d) return;
   if (!d.board) { const m = mainBoard(); if (!m) return box.replaceChildren(); d.board = m.id; d.boardName = boardName(m); saveDrafts(); }
   const b = boardOf(d), locked = boardLocked(d);
-  const fit = !locked && p ? boardFor(`${p.dept === "shoes" ? "shoe" : p.dept === "accessories" ? "accessory" : ""} ${p.note} ${p.code}`, d.board) : null;
+  const fit = !locked && p ? boardFor(`${p.dept === "shoes" ? "shoe" : p.dept === "accessories" ? "accessory" : ""} ${p.catWords || ""} ${p.note} ${p.code}`, d.board) : null;
   const row = h("button", { class: "b-row", "aria-label": "Mood board of this batch", onclick: () => locked ? toast("This batch already started with this board. Start a new batch for another one.") : boardSheet(d) },
     b ? boardArt(b, "sm") : null,
     h("div", { class: "grow" }, h("div", { class: "t-small" }, "Mood board"), h("div", { class: "name" }, b ? boardName(b) : d.boardName || "Picked board", b ? boardTags(b) : null)),
@@ -778,20 +798,20 @@ function renderSent() {
     if (p.phase === "error") st = { cls: "bad", text: p.error || "Couldn't send" };
     else if (p.phase === "queued") {
       const left = p.photos.filter((x) => x.state !== "done" && x.state !== "error").length;
-      st = { cls: "go", text: left ? `Uploading photos · ${p.photos.length - left} of ${p.photos.length}` : "Sending…", p: .03 };
+      st = { cls: "go", text: p.talking && !left ? "Writing down what you said…" : left ? `Uploading photos · ${p.photos.length - left} of ${p.photos.length}` : "Sending…", p: .03 };
     } else if (p.phase === "sending") st = { cls: "go", text: "Sending…", p: .05 };
     else if (si) st = itemState(si, { channel: d.dest });
     else st = { cls: "go", text: "Sent — starting", p: .06 };
     const thumbPh = p.photos.find((x) => S.blobUrls.has(x.id));
-    const th = si?.photo || (thumbPh && S.blobUrls.get(thumbPh.id));
+    const th = (thumbPh && S.blobUrls.get(thumbPh.id)) || si?.photo || si?.photos?.[0];
     const imgs = (si?.images || []).map((m) => m.url).filter(Boolean);
     return h("div", { class: "sent", onclick: p.phase === "error" ? () => reopen(p) : null },
-      h("div", { class: `th ${st.cls === "go" ? "shine" : ""}`, style: th ? { backgroundImage: `url("${th}")` } : {} }),
+      picBg(h("div", { class: `th ${st.cls === "go" ? "shine" : ""}` }), th, 240),
       h("div", { class: "grow" },
         h("div", { class: "code" }, `${d.products.indexOf(p) + 1}. ${p.code}`),
         h("div", { class: "st" }, h("span", { class: `dot-s ${st.cls}` }), st.text),
         st.cls === "go" ? h("div", { class: "bar-p" }, h("b", { style: { width: `${Math.round((st.p || 0) * 100)}%` } })) : null,
-        imgs.length ? h("div", { class: "imgs" }, imgs.map((u, k) => h("img", { src: u, alt: "", loading: "lazy", onclick: (e) => { e.stopPropagation(); viewer(imgs.map((x) => ({ url: x })), k); } }))) : null));
+        imgs.length ? h("div", { class: "imgs" }, imgs.map((u, k) => picImg(h, u, 240, { onclick: (e) => { e.stopPropagation(); viewer(imgs.map((x) => ({ url: x })), k); } }))) : null));
   }));
 }
 function reopen(p) {
@@ -810,6 +830,8 @@ function buildForm(p, n) {
   const note = h("textarea", { class: "field", placeholder: "What is it made of? e.g. 100% cotton, fleece inside, metal zip. Anything else we should know.",
     oninput: (e) => { p.note = e.target.value; saveDrafts(); renderBoardRow(); } });
   note.value = p.note;
+  const talk = talkRow({ kind: "product", busy: (on) => { p.talking = on; saveDrafts(); if (!on) send(); },
+    add: (t) => { p.note = joinWords(p.note, t); saveDrafts(); if (formProduct === p && formEl?._note) formEl._note.value = p.note; renderBoardRow(); } });
   const colourIn = h("input", { class: "field", placeholder: "Type a colour", enterkeyhint: "done",
     onkeydown: (e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addColour(colourIn.value); colourIn.value = ""; } } });
   const sizeIn = h("input", { class: "field", placeholder: "Other size (e.g. 38, 40)", enterkeyhint: "done",
@@ -837,21 +859,21 @@ function buildForm(p, n) {
         h("input", { class: "field", type: "text", inputmode: "decimal", placeholder: "e.g. 12.50 per piece", value: p.price || "",
           oninput: (e) => { p.price = e.target.value.replace(/[^0-9.]/g, ""); saveDrafts(); } })),
       h("div", { class: "t-small", style: { marginTop: "6px" } }, "With a price, the product shows in your store as soon as you add its images. Without one it is saved hidden until you add a price.")),
-    h("div", { class: "block" }, h("div", { class: "t-label" }, auto ? "Category" : "For"), h("div", { class: "seg", id: "seg" }),
-      auto ? h("div", { id: "deptBox" }) : null),
+    h("div", { class: "block" }, h("div", { class: "t-label" }, "Category"),
+      picker(p, { site: auto, changed: () => { saveDrafts(); renderSizes(); renderBoardRow(); const e = $("#formErr"); if (e) e.textContent = ""; } })),
     auto ? "" : h("div", { class: "block" }, h("div", { class: "t-label" }, "Sizes"), h("div", { class: "chips", id: "sizeChips" }),
       h("div", { class: "chip-input" }, sizeIn, h("button", { class: "btn ghost", type: "button", onclick: () => { addSize(sizeIn.value); sizeIn.value = ""; } }, "Add"))),
-    h("div", { class: "block" }, h("div", { class: "t-label" }, "Additional info"), note, h("div", { id: "boardHint" })),
+    h("div", { class: "block" }, h("div", { class: "t-label" }, "Additional info"), note, talk, h("div", { id: "boardHint" })),
+    h("div", { class: "block" }, h("div", { class: "t-label" }, "What should we make?", h("span", {}, "as many as you want")), h("div", { class: "kinds", id: "kinds" }),
+      h("div", { class: "total", id: "imgTotal" }), auto ? null : err),
     auto ? h("div", { class: "block" }, h("div", { class: "shop-note" }, h("span", { class: "ico", html: DEST.store.icon }),
         h("div", { class: "grow" }, h("div", { class: "t-head" }, S.shop.approve ? `You approve it, then it goes live on the ${S.shop.name}` : `Goes live on the ${S.shop.name} by itself`),
           h("div", { class: "t-small" }, S.shop.approve ? "The price, sizes and stock come from your system. It goes live once you approve all its images."
-            : "The price, sizes and stock come from your system. Nothing to approve."))), err)
-      : h("div", { class: "block" }, h("div", { class: "t-label" }, S.fixed ? "Every product gets" : "What should we make?"), h("div", { class: "kinds", id: "kinds" }),
-        h("div", { class: "total", id: "imgTotal" }), err),
+            : "The price, sizes and stock come from your system. Nothing to approve."))), err) : "",
   );
   // these need the card in the page to find their boxes
-  queueMicrotask(() => { renderPhotos(); renderSeg(); renderColours(); renderSizes(); renderKinds(); });
-  card._code = code;
+  queueMicrotask(() => { renderPhotos(); renderColours(); renderSizes(); renderKinds(); });
+  card._code = code; card._note = note;
   return card;
 }
 function paintRing(ph) {
@@ -903,26 +925,6 @@ function renderPhotos() {
   const c = $("#phCount");
   if (c) c.textContent = `${p.photos.length} / ${MAX_PHOTOS}`;
 }
-function renderSeg() {
-  const p = formProduct, box = $("#seg");
-  if (!box) return;
-  box.replaceChildren(...[["men", "Men"], ["women", "Women"], ["kids", "Kids"]].map(([id, label]) =>
-    h("button", { type: "button", class: p.gender === id ? "on" : "", onclick: () => { p.gender = p.gender === id ? "" : id; saveDrafts(); renderSeg(); renderSizes(); $("#formErr").textContent = ""; } }, label)));
-  renderDept();
-}
-// the website's own menu: Women / Men / Kids, each with Clothing, Shoes and Accessories
-const DEPTS = [["clothing", "Clothing"], ["shoes", "Shoes"], ["accessories", "Accessories"]];
-function renderDept() {
-  const p = formProduct, box = $("#deptBox");
-  if (!box) return;
-  if (!p.gender) return box.replaceChildren(h("div", { class: "t-small", style: { marginTop: "8px" } }, "Pick where it goes on the website."));
-  const g = { men: "Men", women: "Women", kids: "Kids" }[p.gender], d = DEPTS.find((x) => x[0] === p.dept)?.[1];
-  box.replaceChildren(
-    h("div", { class: "t-label", style: { margin: "16px 0 8px" } }, `Section in ${g}`, h("span", {}, "optional")),
-    h("div", { class: "seg" }, DEPTS.map(([id, label]) => h("button", { type: "button", class: p.dept === id ? "on" : "", "aria-pressed": p.dept === id ? "true" : "false",
-      onclick: () => { p.dept = p.dept === id ? "" : id; saveDrafts(); renderDept(); renderBoardRow(); } }, label))),
-    h("div", { class: "goes-in" }, "Goes into ", h("b", {}, d ? `${g} › ${d}` : g), d ? "" : " — the section comes from your system"));
-}
 function renderColours() {
   const p = formProduct, box = $("#colChips"), sug = $("#colSuggest");
   if (!box) return;
@@ -947,43 +949,50 @@ function renderSizes() {
     h("span", { class: "grow" }, `Sizes copied from ${p.sizesFrom}: ${p.sizes.join(", ")}. Check them.`),
     h("button", { type: "button", class: "btn ghost", onclick: () => { p.sizes = []; p.sizesFrom = ""; saveDrafts(); renderSizes(); } }, "Clear")));
 }
+// how many of each (migration 181): as many heroes and close-ups as they want. The images of the colours follow from the photos and the written colours.
+const oneSet = () => S.fixed || (!!S.shop && (openDraft()?.dest || "store") === "store");      // the same kinds for every product (Orca's website, SpeedX)
+const MOST = 40;                // only against a slipped finger; the server has the same ceiling
+function setOf(p) {
+  return p.set ||= oneSet() ? { hero: 1, closeups: 3 } : { hero: p.styles.includes("hero") ? 1 : 0, closeups: p.styles.includes("closeup") ? 1 : 0 };
+}
+function stepper(label, n, set) {
+  const put = (v) => { set(Math.min(MOST, Math.max(0, v || 0))); saveDrafts(); renderKinds(); $("#formErr").textContent = ""; };
+  return h("div", { class: "step" },
+    h("button", { type: "button", "aria-label": `One ${label} less`, disabled: n <= 0, html: I.minus, onclick: () => put(n - 1) }),
+    h("input", { type: "text", inputmode: "numeric", maxlength: 2, value: n, "aria-label": `How many ${label} images`, onfocus: (e) => e.target.select(), onchange: (e) => put(parseInt(e.target.value, 10)) }),
+    h("button", { type: "button", "aria-label": `One ${label} more`, disabled: n >= MOST, html: I.plus, onclick: () => put(n + 1) }));
+}
 function renderKinds() {
   const p = formProduct, box = $("#kinds");
   if (!box) return;
-  if (S.fixed) {
-    box.replaceChildren(...FIXED_SET.map((k) => h("div", { class: "kind on" }, h("span", { class: "ico", html: I[k.ico] }),
-      h("span", { class: "grow" }, h("div", { class: "name" }, k.name), h("div", { class: "desc" }, k.desc)))));
-    $("#imgTotal").replaceChildren(h("span", {}, "Images for this product"), h("b", {}, "4 + 1 per colour"));
-    const top = $("#imgTotalTop");
-    if (top) top.textContent = "4 + 1 per colour images";
-    return;
-  }
-  box.replaceChildren(...KINDS.map((k) => {
-    const on = p.styles.includes(k.id);
-    const desc = k.desc;
-    return h("button", { type: "button", class: `kind ${on ? "on" : ""}`, "aria-pressed": on ? "true" : "false", onclick: () => {
-      p.styles = on ? p.styles.filter((x) => x !== k.id) : [...p.styles, k.id];
-      saveDrafts(); renderKinds(); $("#formErr").textContent = "";
-    } },
-      h("span", { class: "ico", html: I[k.id] }),
-      h("span", { class: "grow" }, h("div", { class: "name" }, k.name), h("div", { class: "desc" }, desc)),
-      h("span", { class: "box", html: I.check }));
-  }));
-  const t = imageCount(p), each = p.styles.includes("colour"), fixed = each ? t - 1 : t;
-  const label = each ? (fixed ? `${fixed} + 1 per colour` : "1 per colour") : `${t}`;
+  const set = setOf(p), fixed = oneSet();
+  const line = (ico, name, desc, on, end) => h("div", { class: `kind still ${on ? "on" : ""}` }, h("span", { class: "ico", html: I[ico] }), h("span", { class: "grow" }, h("div", { class: "name" }, name), h("div", { class: "desc" }, desc)), end);
+  const each = S.shop ? "One for each colour in your photos, your system and the ones you wrote. Never twice" : "One for each colour in your photos, plus the ones you wrote. Never twice";
+  box.replaceChildren(
+    line("hero", "Hero", fixed ? "On a model, in a real place" : "Full body or mid shot, on a model", set.hero > 0, stepper("hero", set.hero, (v) => { set.hero = v; })),
+    line("closeup", "Close-ups", "The details: fabric, print, buttons", set.closeups > 0, stepper("close-up", set.closeups, (v) => { set.closeups = v; })),
+    ...(fixed ? [line("colour", "Colours", each, true, h("span", { class: "auto" }, "Automatic"))] : KINDS.filter((k) => !["hero", "closeup"].includes(k.id)).map((k) => {
+      const on = p.styles.includes(k.id);
+      return h("button", { type: "button", class: `kind ${on ? "on" : ""}`, "aria-pressed": on ? "true" : "false", onclick: () => {
+        p.styles = on ? p.styles.filter((x) => x !== k.id) : [...p.styles, k.id];
+        saveDrafts(); renderKinds(); $("#formErr").textContent = "";
+      } }, h("span", { class: "ico", html: I[k.id] }), h("span", { class: "grow" }, h("div", { class: "name" }, k.name), h("div", { class: "desc" }, k.id === "colour" ? each : k.desc)), h("span", { class: "box", html: I.check }));
+    })));
+  const n = imageCount(p), per = fixed || p.styles.includes("colour"), label = per ? (n ? `${n} + 1 per colour` : "1 per colour") : `${n}`;
   $("#imgTotal").replaceChildren(h("span", {}, "Images for this product"), h("b", {}, label));
   const top = $("#imgTotalTop");
-  if (top) top.textContent = t ? `${label} image${!each && t === 1 ? "" : "s"}` : "";
+  if (top) top.textContent = n || per ? `${label}${per ? "" : n === 1 ? " image" : " images"}` : "";
 }
 function validate(p) {
   const live = p.photos.filter((x) => x.state !== "error");
   if (!live.length) return ["Add at least one photo of the product.", "#phGrid"];
   if (!p.code.trim()) { formEl?._code?.classList.add("bad"); return ["Add the item code.", ".code-field"]; }
-  if (S.shop && openDraft()?.dest === "store" && !p.gender) return ["Pick Men, Women or Kids.", "#seg"];
-  if (!p.styles.length) return ["Tick at least one kind of image.", "#kinds"];
+  if (S.shop && openDraft()?.dest === "store" && !p.gender && !p.cat) return ["Pick a category.", "#seg"];
+  if (!oneSet() && !stylesOf(p).length) return ["Pick at least one image to make.", "#kinds"];
   return null;
 }
 function nextProduct() {
+  stopRecording();              // still talking: it ends here, and the product waits for the words
   const d = openDraft(), p = activeProduct(d);
   const bad = validate(p);
   if (bad) {
@@ -1003,6 +1012,7 @@ function nextProduct() {
   pump();
 }
 function exitBatch() {
+  stopRecording();
   const d = openDraft();
   if (!d) { location.hash = "#/"; return; }
   const p = activeProduct(d);
@@ -1074,7 +1084,7 @@ function viewer(list, start) {
   const img = h("img", { alt: "" });
   const cap = h("div", { class: "cap" });
   const count = h("div", { class: "t-small", style: { color: "rgba(255,255,255,.7)" } });
-  const show = () => { img.src = list[i].url; cap.textContent = list[i].label || ""; count.textContent = `${i + 1} / ${list.length}`; };
+  const show = () => { sharp(img, list[i].url); warm([list[i + 1]?.url]); cap.textContent = list[i].label || ""; count.textContent = `${i + 1} / ${list.length}`; };
   let x0 = null;
   const stage = h("div", { class: "stage",
     ontouchstart: (e) => { x0 = e.touches[0].clientX; },
@@ -1103,13 +1113,14 @@ async function onUser(user) {
   if (booted && (S.user?.id ?? null) === (user?.id ?? null)) return;
   booted = true;
   S.user = user; S.notWholesaler = false; S.batches = []; S.loaded = false; S.drafts = []; S.destInfo = null; useShop(null);
-  resetStyle(); resetColours(); S.missKey = null;
+  resetStyle(); resetColours(); resetCats(); S.missKey = null; S.sawShop = false;
   if (!user) { clearTimeout(pollT); return route(); }
   const withTimeout = (pr, ms) => Promise.race([pr, sleep(ms).then(() => null)]);
   S.drafts = (await withTimeout(idb.get("kv", draftKey()).catch(() => null), 2500)) || [];
   // photos that were uploading when the app closed: start them again
   for (const d of S.drafts) for (const p of d.products) {
     if (p.phase === "sending") p.phase = "queued";
+    p.talking = false;
     for (const ph of p.photos) {
       if (ph.state === "uploading" || ph.state === "preparing") ph.state = "queued";
       if (ph.state !== "done") ph.tries = 0;
@@ -1120,6 +1131,8 @@ async function onUser(user) {
   refresh();
 }
 initStyle({ h, sb, SB_URL, SB_KEY, BUCKET, I, toast, mount, sheet, viewer, shrink, uid, wid: () => S.wid, store: () => S.store });
+initVoice({ h, sb, SB_URL, SB_KEY, toast });
+initCategories({ h, sb, I, toast, mount, sheet, store: () => S.store });
 initColours({ h, sb, SB_URL, BUCKET, I, toast, mount, remount, shrink, uid, hasCamera, openCamera, refresh: () => refresh(), wid: () => S.wid, store: () => S.store });
 initReview({ h, sb, colourChip: itemChip, I, toast, sheet, refresh: () => refresh(), rerender, itemState, destOf, handsFree, approvesFirst, waitsApproval, shopItem, DEST, KIND_LABEL, downloadAll });
 (async function boot() {

@@ -1,0 +1,36 @@
+/* Estalon — talking, own categories, choosing the images (Desk #949) */
+.v-row { display: flex; align-items: center; gap: 10px; min-height: 40px; margin-top: 10px; }
+.v-row:empty { display: none; }
+.v-row .grow { flex: 1; min-width: 0; }
+.v-row .rec-t { font-weight: 600; font-variant-numeric: tabular-nums; }
+.v-talk span { display: grid; } .v-talk { gap: 6px; flex: none; }
+.v-bad { color: var(--red); }
+.v-meter { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.v-bar { position: relative; width: 72px; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; flex: none; }
+.v-bar i { position: absolute; inset: 0; background: var(--accent); transform: scaleX(0); transform-origin: left center; transition: transform .07s linear; }
+.v-hint { display: none; font-size: 12px; line-height: 1.2; color: var(--amber); }
+.v-meter.quiet .v-hint { display: inline; } .v-meter.quiet .v-bar i { background: var(--amber); }
+
+.cat-row + .cat-row { margin-top: 14px; }
+.cat-in { display: flex; justify-content: space-between; margin-bottom: 8px; }
+.chip.new { border-style: dashed; border-color: #cfcfd6; color: var(--ink-2); }
+.chip .pl { display: grid; } .chip .pl svg { width: 14px; height: 14px; }
+.cat-ico { width: 40px; height: 40px; border-radius: 11px; background: var(--soft); display: grid; place-items: center; flex: none; }
+.cat-ico svg { width: 22px; height: 22px; }
+.cat-tree { display: grid; gap: 12px; margin-top: 8px; }
+.cat-card { border: 1px solid var(--line); border-radius: var(--r-md); padding: 4px 6px 4px 16px; }
+.cat-line { display: flex; align-items: center; min-height: 48px; }
+.cat-line + .cat-line { border-top: 1px solid var(--line); }
+.cat-line .name { flex: 1; text-align: left; font-size: 15px; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.cat-card > .cat-line:first-child .name { font-weight: 600; font-size: 16px; }
+
+.step { display: flex; align-items: center; gap: 2px; flex: none; }
+.step button { width: 40px; height: 40px; border-radius: 99px; background: var(--soft); display: grid; place-items: center; }
+.step button:active { transform: scale(.94); } .step button[disabled] { opacity: .35; }
+.step svg { width: 18px; height: 18px; }
+.step input { width: 42px; height: 40px; border: 0; background: none; text-align: center; font-size: 17px; font-weight: 600; outline: none; border-radius: 8px; }
+.step input:focus { background: var(--soft); }
+.kind.still { cursor: default; }
+.kind .auto { font-size: 13px; font-weight: 600; color: var(--accent); flex: none; }
+@media (max-width: 360px) { .step button { width: 36px; height: 36px; } .step input { width: 34px; } }
+.v-row + .field { margin-top: 10px; }

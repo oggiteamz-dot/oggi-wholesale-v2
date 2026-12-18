@@ -99,3 +99,16 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: 
 - The new image starts from the lightest image of the set (painted over a dark colour, the old colour shows). A wrong logo on that image comes along, so redo that image first.
 - The product form has the same box ("No photo of a colour? Name it"): those are made in the same batch, after the colours that do have photos.
 - Tapping an image that is there already fixes its colour name. Free, nothing is made again.
+
+## Own categories, choosing the images, talking, fast pictures (Desk #949, Dec 18 2026) — migrations `180` to `183`
+- **Own categories** — `categories.js`, `182_estalon_own_categories.sql`. `wholesale_v2.v2_store_categories`, one tree per store, 5 levels at most. Every store starts with
+  Men / Women / Kids (a website store also Clothing / Shoes / Accessories in each); those can't be renamed or removed. "+ New" on the product form, or `#/categories`.
+  The item is sent with `cat`; the server works out `cat_path`, `category` ("Kids · Boys · Shorts"), gender, dept and the website tags (`cat_tags`). Removing one keeps the products that use it.
+- **As many heroes and close-ups as the store wants** — `setOf` / `stepper` in `app.js`, `181_estalon_choose_the_set.sql`. Sent as `item.set = {hero, closeups}`; 40 of one kind is the
+  ceiling, against a slipped finger. Gemini is told that the store's numbers win over its guide. The images of the colours are never chosen: one per colour in the photos, plus the
+  colours written on the form and, for a website store, the ones in its own system (`180_estalon_system_colours_first.sql`, read BEFORE Gemini plans). Never the same colour twice.
+- **Cost per product, for a credit system later** — view `aistudio.item_usage`: what was asked for, what was made, what was redone and the real dollars. Nothing is charged or shown.
+- **Talk instead** — `voice.js` + edge function `estalon-voice` (hadis-desk repo). Gemini writes what was said, in any language, as clear English in the text box; the person can change it.
+  Nothing of the recording is stored. Every recorder uses `record()`: the raw microphone at 96 kb/s. Never use a plain `getUserMedia({audio: true})`: a phone treats that as a call and ruins the voice.
+- **Mood boards made of words** are studied too, and again when the words change (`183_...sql`). Instagram links can't be opened: the app says to add a screenshot.
+- **Fast pictures** — `pics.js`. Lists and tiles load the small copies (`_s/240|800|1400`, migration 178); a big preview shows the 800 px copy, then the full file. Downloads and sending use the full file.

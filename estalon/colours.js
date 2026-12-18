@@ -8,6 +8,8 @@
 // tied to a colour can be named here too, which costs nothing.
 // Backend (migration 170): v2_estalon_colours · v2_estalon_request_colours · v2_estalon_set_colour
 
+import { picBg } from "/estalon/pics.js";
+
 let X = null;
 export function initColours(ctx) { X = ctx; }
 
@@ -74,7 +76,7 @@ async function renderList() {
   try { await loadMissing(true); } catch { return body.replaceChildren(h("div", { class: "empty t-body" }, "Couldn't load. Check the connection and try again.")); }
   if (location.hash !== "#/colours") return;
   body.replaceChildren(...(list.length ? list.map((p, i) => h("button", { class: "c-prod", style: { animationDelay: `${Math.min(i, 8) * 30}ms` }, onclick: () => location.hash = `#/colours/${encodeURIComponent(p.code)}` },
-    h("span", { class: "th", style: p.image ? { backgroundImage: `url("${p.image}")` } : {} }),
+    picBg(h("span", { class: "th" }), p.image, 240),
     h("span", { class: "grow" }, h("div", { class: "t-head" }, p.code), h("div", { class: "t-small" }, `${p.missing.length} of ${p.total} missing`),
       h("div", { class: "c-stack" }, p.missing.slice(0, 8).map((x) => dot(x)))),
     h("span", { class: "c-go", html: X.I.back }))) : [h("div", { class: "empty t-body" }, "Every colour has an image.")]));
@@ -128,7 +130,7 @@ function paint() {
     const on = V.on.has(c.name), ph = V.photo[c.name];
     return h("div", { class: `c-row ${on ? "on" : ""}` },
       h("button", { class: "c-pick", "aria-pressed": on ? "true" : "false", "aria-label": `${c.name}${on ? ", picked" : ""}`, onclick: () => { on ? V.on.delete(c.name) : V.on.add(c.name); paint(); } },
-        ph ? h("span", { class: "c-ph", style: { backgroundImage: `url("${ph.url}")` } }) : dot(c.name, true),
+        ph ? picBg(h("span", { class: "c-ph" }), ph.url, 240) : dot(c.name, true),
         h("span", { class: "grow" }, h("div", { class: "name" }, c.name), h("div", { class: "desc" }, [ph ? "From your photo" : "", c.extra ? "Not in your system" : c.stock ? `${c.stock} in stock` : ""].filter(Boolean).join(" · ") || "From its name")),
         h("span", { class: "box", html: I.check })),
       on ? h("button", { class: "c-src", onclick: () => source(c.name) }, h("span", { html: I.camera }), ph ? "Change" : "Photo") : null);
@@ -136,7 +138,7 @@ function paint() {
   X.remount(
     bar("Missing colours", V.code, back),
     h("div", { class: "page c-page" },
-      h("div", { class: "c-top" }, h("div", { class: "th", style: d.image ? { backgroundImage: `url("${d.image}")` } : {} }),
+      h("div", { class: "c-top" }, picBg(h("div", { class: "th" }), d.image, 240),
         h("div", { class: "grow" }, h("div", { class: "t-head" }, d.name || V.code),
           h("div", { class: "t-small" }, d.colours.length ? `${have.length} of ${d.colours.length} colours have an image` : "No colours in your system for this code"),
           h("div", { class: "c-meter", "aria-hidden": "true" }, d.colours.map((c) => h("i", { class: c.state, style: { background: swatch(c.name) } }))))),
@@ -144,14 +146,14 @@ function paint() {
           X.store() ? h("div", { class: "t-small", style: { marginTop: "6px" } }, `You are signed in to ${X.store()}. If this product is from another store, sign in with that one.`) : null))
         : [
           busy.length ? h("div", { class: "block" }, h("div", { class: "t-label" }, "On the way"), busy.map((c) => h("button", { class: "c-busy", onclick: () => c.batch && (location.hash = `#/b/${c.batch}`), disabled: !c.batch },
-            c.url ? h("span", { class: "c-ph", style: { backgroundImage: `url("${c.url}")` } }) : dot(c.name, true), h("span", { class: "grow name" }, c.name),
+            c.url ? picBg(h("span", { class: "c-ph" }), c.url, 240) : dot(c.name, true), h("span", { class: "grow name" }, c.name),
             h("span", { class: `pill ${c.state === "making" ? "making" : "ready"}` }, c.state === "making" ? "Making" : "To review")))) : null,
           h("div", { class: "block" }, h("div", { class: "t-label" }, rows.length ? "Make these" : "All colours have an image"),
             rows.map(row),
             h("div", { class: "chip-input c-add" }, inp, h("button", { class: "btn ghost", type: "button", onclick: add }, "Add"))),
           have.length ? h("div", { class: "block" }, h("div", { class: "t-label" }, "Have an image", h("span", {}, "tap to fix a name")),
             h("div", { class: "c-have" }, have.map((c) => h("button", { onclick: () => c.run ? rename(c) : X.toast("This image was added another way") },
-              h("span", { class: "im", style: c.url ? { backgroundImage: `url("${c.url}")` } : { background: swatch(c.name) } }), h("span", {}, c.name))))) : null,
+              c.url ? picBg(h("span", { class: "im" }), c.url, 800) : h("span", { class: "im", style: { background: swatch(c.name) } }), h("span", {}, c.name))))) : null,
         ].filter(Boolean)),
     d.can ? h("div", { class: "dock" }, h("div", { class: "inner" },
       h("button", { class: "btn primary wide", disabled: !n || V.busy, onclick: send }, V.busy ? h("span", { class: "spin" }) : null, V.busy ? "Sending…" : n ? `Make ${s1(n, "image")}` : "Pick a colour"),
@@ -192,7 +194,7 @@ function open(title, sub, ...kids) {
 function source(name) {
   const { h, I } = X, v = V, d = v.data;
   const known = d.colours.some((c) => c.name === name);
-  const pic = (url, label, fn) => h("button", { class: "c-pic", "aria-label": label, style: { backgroundImage: `url("${url}")` }, onclick: fn });
+  const pic = (url, label, fn) => picBg(h("button", { class: "c-pic", "aria-label": label, onclick: fn }), url, 240);
   const take = (photo) => { if (photo) v.photo[name] = photo; else delete v.photo[name]; v.on.add(name); s.remove(); if (V === v) paint(); };
   const upload = async (file) => {
     s.remove(); X.toast("Uploading the photo…");
@@ -222,7 +224,7 @@ async function setColour(run, name) {
 function rename(c) {
   const { h } = X, others = V.data.colours.filter((x) => x.name !== c.name && x.state === "missing");
   const s = open(c.name, others.length ? "Is this image really another colour? Pick the right one." : "Every other colour already has its own image.",
-    c.url ? h("div", { class: "c-big", style: { backgroundImage: `url("${c.url}")` } }) : null,
+    c.url ? picBg(h("div", { class: "c-big" }), c.url, 800) : null,
     h("div", { class: "chips" }, others.map((o) => h("button", { class: "chip", onclick: () => { s.remove(); setColour(c.run, o.name); } }, dot(o.name), o.name))),
     h("div", { class: "btns" }, h("button", { class: "btn ghost wide", onclick: () => s.remove() }, others.length ? `It is ${c.name}` : "Close")));
 }

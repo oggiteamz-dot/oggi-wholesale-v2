@@ -14,6 +14,9 @@
 //   v2_estalon_deliver(p_batch)                     send / save the approved, never-delivered images
 // Approving is optimistic: the tile turns green at once; the server is told right after (put back if it says no).
 
+import { picImg, picBg, sharp, warm } from "/estalon/pics.js";
+import { canRecord, record, meter, clock } from "/estalon/voice.js";
+
 let X = null;                       // app context (h, sb, I, toast, sheet, refresh, batches, ...)
 const pending = new Map();          // run -> { state, at }   optimistic states until the server agrees
 let selecting = null;               // batch id while Select mode is on
@@ -225,7 +228,7 @@ function itemCard(b, it) {
   const ready = imgs.filter((m) => stateOf(m) === "review").length;
   return h("div", { class: "detail-item" },
     h("div", { class: "row" },
-      h("div", { class: "th", style: it.photo ? { backgroundImage: `url("${it.photo}")` } : {} }),
+      picBg(h("div", { class: "th" }), it.photo || it.photos?.[0] || it.images?.[0]?.url, 240),
       h("div", { class: "grow" }, h("div", { class: "t-head" }, `${it.n}. ${it.code}`),
         h("div", { class: "st t-small", style: { display: "flex", alignItems: "center", gap: "6px" } }, h("span", { class: `dot-s ${st.cls}` }),
           ready && st.cls === "ok" && !shop ? `${ready} to review` : st.text)),
@@ -248,7 +251,7 @@ function tile(b, it, m, sel) {
       if (sel) { if (!can) return; on ? picked.delete(m.run) : picked.add(m.run); X.rerender(); return; }
       openReviewer(b, m.run);
     } },
-    h("img", { src: m.url, alt: "", loading: "lazy", decoding: "async" }),
+    picImg(h, m.url, 800),
     s === "redoing" ? h("span", { class: "rv-shimmer" }) : null,
     h("span", { class: `rv-tag t-${look}` }, s === "redoing" || (s === "sending" && ch !== "store") ? h("span", { class: "mini-spin" }) : null,
       look === "approved" || s === "delivered" ? h("span", { class: "tick", html: ICON.check }) : null, lbl),
@@ -317,7 +320,8 @@ function openReviewer(b, run) {
     const m = cur();
     if (!m) return close();
     const s = stateOf(m), ch = X.destOf(b);
-    if (img.getAttribute("src") !== m.url) { img.classList.remove("in"); img.src = m.url; img.onload = () => img.classList.add("in"); }
+    sharp(img, m.url);
+    warm([list[i + 1]?.url, list[i - 1]?.url]);
     title.textContent = `${m.it.code} · ${X.KIND_LABEL[m.slot] || m.slot}`;
     count.textContent = `${i + 1} of ${list.length}`;
     const lbl = labelOf(b, m.it, s);
@@ -397,7 +401,7 @@ function openReviewer(b, run) {
 // ---------------------------------------------------------------- "Ask for a change" (drawing and/or note and/or voice note)
 function changeSheet(b, m) {
   const { h } = X;
-  let rec = null, chunks = [], voice = null, t0 = 0, tick = null, stream = null, draw = null;
+  let rec = null, voice = null, tick = null, bar = null, draw = null;
   const drawRow = h("div", { class: "rv-drawrow" });
   const paintDraw = () => {
     drawRow.replaceChildren();
@@ -422,14 +426,12 @@ function changeSheet(b, m) {
   const voiceRow = h("div", { class: "rv-voice" });
   const left = Number.isFinite(m.changes_left) ? m.changes_left : 5;
   const send = h("button", { class: "btn primary wide" }, "Send change");
-  const canRec = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+  const canRec = canRecord();
 
   const paintVoice = () => {
     voiceRow.replaceChildren();
     if (rec) {
-      const secs = Math.floor((Date.now() - t0) / 1000);
-      voiceRow.append(h("span", { class: "rec-dot" }), h("span", { class: "rec-t" }, `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`),
-        h("span", { class: "t-small grow" }, "Recording…"),
+      voiceRow.append(h("span", { class: "rec-dot" }), h("span", { class: "rec-t" }, clock(Date.now() - rec.since)), bar, h("span", { class: "grow" }),
         h("button", { class: "btn ghost sm", "aria-label": "Stop recording", onclick: stop }, h("span", { html: ICON.stop }), "Stop"));
     } else if (voice) {
       voiceRow.append(h("audio", { src: voice.url, controls: true, preload: "metadata" }),
@@ -439,38 +441,24 @@ function changeSheet(b, m) {
     }
   };
   async function start() {
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch { X.toast("Allow the microphone to record a voice note"); return; }
-    const type = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported?.(t)) || "";
-    chunks = [];
-    rec = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 48000 } : undefined);
-    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-    rec.onstop = () => {
-      const mime = (rec.mimeType || type || "audio/webm").split(";")[0];
-      const blob = new Blob(chunks, { type: mime });
-      stream.getTracks().forEach((t) => t.stop());
-      rec = null; clearInterval(tick);
-      if (blob.size > 400) voice = { blob, mime, url: URL.createObjectURL(blob) };
-      paintVoice();
-    };
-    rec.start(250); t0 = Date.now();
-    tick = setInterval(() => { if (Date.now() - t0 > 120000) stop(); else paintVoice(); }, 500);
-    paintVoice();
+    const m = meter();
+    try { rec = await record({ level: m.level, max: 120000, done: (v) => { rec = null; clearInterval(tick); if (v) voice = { ...v, url: URL.createObjectURL(v.blob) }; paintVoice(); } }); }
+    catch { X.toast("Allow the microphone to record a voice note"); return; }
+    bar = m.el; tick = setInterval(paintVoice, 500); paintVoice();
   }
-  function stop() { if (rec && rec.state !== "inactive") rec.stop(); }
+  function stop() { rec?.stop(); }
 
   const scrim = h("div", { class: "scrim rv-scrim", onclick: (e) => { if (e.target === scrim) closeSheet(); } },
     h("div", { class: "sheet", role: "dialog", "aria-label": "Ask for a change" },
       h("div", { class: "grab" }),
       h("div", { class: "rv-sheet-h" },
-        h("img", { src: m.url, alt: "" }),
+        picImg(h, m.url, 240),
         h("div", { class: "grow" }, h("div", { class: "t-title" }, "Ask for a change"),
           h("div", { class: "t-small" }, `${m.it.code} · ${X.KIND_LABEL[m.slot] || m.slot} · ${left} change${left === 1 ? "" : "s"} left`))),
       drawRow, text, voiceRow,
       h("div", { class: "t-small", style: { margin: "10px 2px 0" } }, "Draw over the spot, write, or record — any one is enough. Estalon makes a new version of this one image; it replaces this one when it's ready."),
       h("div", { class: "btns" }, send)));
-  function closeSheet() { stop(); clearInterval(tick); stream?.getTracks().forEach((t) => t.stop()); scrim.remove(); }
+  function closeSheet() { stop(); clearInterval(tick); scrim.remove(); }
   send.onclick = async () => {
     if (rec) stop();
     await new Promise((ok) => setTimeout(ok, rec ? 300 : 0));
