@@ -95,6 +95,58 @@ export const cart = {
     return { ok: true, note: clean };
   },
 
+  /** Desk #963: anything else a line carries — { voice, salePrice }. null takes it off. */
+  setLineExtra(wid, line, extra, scopeSuffix) {
+    const scope = scopeOf(wid, scopeSuffix);
+    const match = (l) => (line.isPack ? l.isPack && l.packLineId === line.packLineId : !l.isPack && l.variantId === line.variantId);
+    writeCart(scope, readCart(scope).map((l) => (match(l) ? { ...l, ...extra } : l)));
+  },
+
+  /** Desk #963: what belongs to the whole order — { voice, discountPct }. */
+  getOrderExtra(wid, scopeSuffix) {
+    try { return JSON.parse(localStorage.getItem(`${orderNoteKey(scopeOf(wid, scopeSuffix))}::extra`) || "{}") || {}; } catch { return {}; }
+  },
+  setOrderExtra(wid, extra, scopeSuffix) {
+    const key = `${orderNoteKey(scopeOf(wid, scopeSuffix))}::extra`;
+    try { localStorage.setItem(key, JSON.stringify({ ...this.getOrderExtra(wid, scopeSuffix), ...extra })); } catch { /* private mode */ }
+  },
+
+  /** Desk #963: a pack opened on the floor — its pieces become ordinary size lines the salesperson can change one by one. */
+  async openPack(wid, packLineId, productName = "", scopeSuffix) {
+    const line = readCart(scopeOf(wid, scopeSuffix)).find((l) => l.isPack && l.packLineId === packLineId);
+    if (!line) return { ok: false };
+    await this.removePack(wid, packLineId, scopeSuffix);
+    let missed = 0, first = true;
+    for (const c of line.components) {
+      const there = readCart(scopeOf(wid, scopeSuffix)).find((l) => !l.isPack && l.variantId === c.variantId);
+      const r = await this.setLineQty(wid, { variantId: c.variantId, productId: line.productId, locationId: line.locationId, productName: productName || line.packName, color: c.color || line.packColor || "", colorHex: c.colorHex || null, size: c.size || "", price: null, listPrice: null }, (there?.qty || 0) + c.qtyPerPack * line.packQty, scopeSuffix);
+      if (!r.ok) { missed += 1; continue; }
+      this.setLineExtra(wid, { variantId: c.variantId }, { salePrice: line.salePrice ?? null, ...(first ? { note: line.note || null, voice: line.voice || null } : {}) }, scopeSuffix);
+      first = false;
+    }
+    return { ok: true, missed };
+  },
+
+  /** Desk #963: stock is held for 15 minutes. An order built with a customer takes longer, and the old answer at the end was
+   *  "a held item may have expired". Hold it again, quietly; only stock that is really gone is said out loud. */
+  async renewHolds(wid, scopeSuffix) {
+    const scope = scopeOf(wid, scopeSuffix), soon = Date.now() + 60_000, gone = [];
+    const old = (x) => !x.expiresAt || new Date(x.expiresAt).getTime() < soon;
+    const hold = async (x, locationId, qty) => {
+      await sbCall(supabase.rpc("v2_release_reservation", { p_reservation_id: x.reservationId }));
+      const { data } = await sbCall(supabase.rpc("v2_reserve_stock", { p_variant_id: x.variantId, p_location_id: locationId, p_qty: qty, p_cart_id: getCartId(scope), p_buyer_id: null, p_ttl_minutes: 15 }));
+      if (!data?.id) return false;
+      x.reservationId = data.id; x.expiresAt = data.expires_at; return true;
+    };
+    const lines = readCart(scope);
+    for (const l of lines) {
+      if (l.isPack) { for (const c of l.components) if (old(c) && !(await hold(c, l.locationId, c.qtyPerPack * l.packQty))) { gone.push(`${l.packName} (${[c.color, c.size].filter(Boolean).join(" ")})`); break; } }
+      else if (old(l) && !(await hold(l, l.locationId, l.qty))) gone.push(`${l.productName} (${[l.color, l.size].filter(Boolean).join(" ")})`);
+    }
+    writeCart(scope, lines);
+    return gone;
+  },
+
   /** The order-level note (v2_orders.notes). Kept beside the cart under its
    * own key so it survives a reload exactly like the lines do, and is cleared
    * with them on a successful submit. */
@@ -150,6 +202,8 @@ export const cart = {
     }
 
     const newLine = {
+      // Desk #963: changing the quantity used to throw away the note written on the line
+      note: existing?.note || null, voice: existing?.voice || null, salePrice: existing?.salePrice ?? null,
       // Batch 8: productId (when the caller has it) lets the cart view
       // compute the same cross-colourway tiered-price nudge the product
       // card shows -- see js/views/buyer.js's cartView. Optional: reorder
@@ -330,10 +384,13 @@ export const cart = {
    * order as any buyer_label" gap (see migrations/024's v2_submit_order
    * changes). Passing it is a strict improvement, never a behavior
    * change for a legitimate caller who already has a real session. */
-  async submit(wid, { buyerLabel, locationId, notes, clientId, accountId, catalogId }, scopeSuffix) {
+  async submit(wid, { buyerLabel, locationId, notes, clientId, accountId, catalogId, forClientId = null }, scopeSuffix) {
     const scope = scopeOf(wid, scopeSuffix);
+    if (!readCart(scope).length) return { ok: false, reason: "empty_cart" };
+    const gone = await this.renewHolds(wid, scopeSuffix);   // Desk #963
+    if (gone.length) return { ok: false, reason: "stock_gone", error: { message: `Not enough stock any more: ${gone.join(", ")}. Change the quantity or remove it, then send again.` } };
     const lines = readCart(scope);
-    if (!lines.length) return { ok: false, reason: "empty_cart" };
+    const extra = this.getOrderExtra(wid, scopeSuffix);
 
     // Pack lines expand into one payload entry PER COMPONENT (that's what
     // actually reserved stock and what the RPC needs to price/insert), all
@@ -358,6 +415,8 @@ export const cart = {
           // sheet. groupPackLines() re-collapses these rows by pack_line_id,
           // so the note is picked up from whichever row in the group has one.
           note: ci === 0 ? (l.note || null) : null,
+          voice: ci === 0 ? (l.voice || null) : null,      // Desk #963, migration 187
+          sale_price: l.salePrice ?? null,
         }));
       }
       return [{
@@ -368,14 +427,32 @@ export const cart = {
         // Migration 086: the buyer's note for this line. Rides inside p_lines,
         // which is why adding it did not change the RPC's argument list.
         note: l.note || null,
+        voice: l.voice || null,
+        sale_price: l.salePrice ?? null,
       }];
     });
+    // The whole order's voice note and discount ride on the first line, like the notes do: the RPC keeps its arguments.
+    if (extra.voice) payload[0].order_voice = extra.voice;
+    if (Number(extra.discountPct) > 0) payload[0].order_discount = Number(extra.discountPct);
+    const sent = (order) => {
+      writeCart(scope, []);
+      try { localStorage.removeItem(orderNoteKey(scope)); localStorage.removeItem(`${orderNoteKey(scope)}::extra`); } catch { /* private mode */ }
+      return { ok: true, order };
+    };
+
+    // Desk #963: the OWNER, looking at his own store, places the order for a customer he picked.
+    if (forClientId) {
+      const { data: o, error: e } = await sbCall(supabase.rpc("v2_owner_submit_order", {
+        p_client_id: forClientId, p_location_id: locationId, p_lines: payload, p_catalog_id: null, p_notes: notes || null,
+      }));
+      return e || !o ? { ok: false, reason: "submit_failed", error: e } : sent(o);
+    }
 
     // Chat 3 (migration 143). A SALESPERSON ordering for this shop: the same
     // lines go to v2_sales_submit_order, which re-checks the salesperson, runs
     // the ordinary order path AS THE SHOP (so every price is the server's for
-    // that shop) and records who placed it. Quantities are the rep's; money
-    // never is -- the unit_price in the payload is ignored there too.
+    // that shop) and records who placed it. Quantities are the rep's, and
+    // since 187 so are a line's sale_price and the order's discount, inside the limits the owner set for them.
     const actingRep = devAuth.actingRep && devAuth.actingRep();
     if (actingRep?.accountId && clientId) {
       const { data: repOrder, error: repError } = await sbCall(
@@ -389,9 +466,7 @@ export const cart = {
         })
       );
       if (repError || !repOrder) return { ok: false, reason: "submit_failed", error: repError };
-      writeCart(scope, []);
-      try { localStorage.removeItem(orderNoteKey(scope)); } catch { /* private mode */ }
-      return { ok: true, order: repOrder };
+      return sent(repOrder);
     }
 
     const { data: order, error } = await sbCall(
@@ -419,8 +494,6 @@ export const cart = {
       return { ok: false, reason: "submit_failed", error };
     }
 
-    writeCart(scope, []);
-    try { localStorage.removeItem(orderNoteKey(scope)); } catch { /* private mode */ }
-    return { ok: true, order };
+    return sent(order);
   },
 };

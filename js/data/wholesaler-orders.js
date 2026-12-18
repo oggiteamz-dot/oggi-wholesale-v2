@@ -73,7 +73,7 @@ export async function getWholesalerOrders(wid) {
       size: it.v2_product_variants?.extra_attrs?.size,
       packId: it.pack_id, packLineId: it.pack_line_id, packQty: it.pack_qty,
       // Migration 086 -- the buyer's own words about this line.
-      buyerNote: it.buyer_note || null,
+      buyerNote: it.buyer_note || null, buyerVoice: it.buyer_voice || null,
       colorHex: it.v2_product_variants?.extra_attrs?.colorHex || null,
       imageUrl: it.v2_product_variants?.image_url
         || (Array.isArray(it.v2_product_variants?.images) ? it.v2_product_variants.images[0] : null)
@@ -84,7 +84,7 @@ export async function getWholesalerOrders(wid) {
 
   return orders.map((o) => ({
     id: o.id, buyerLabel: o.buyer_label, status: o.status,
-    subtotal: Number(o.subtotal), notes: o.notes, createdAt: o.created_at,
+    subtotal: Number(o.subtotal), notes: o.notes, notesVoice: o.notes_voice || null, createdAt: o.created_at,
     // Batch N step 2. `notes` is the BUYER's note on the order as a whole
     // (migration 086 -- it had been null on every order ever placed until
     // then). These three were already on the row and never mapped.
@@ -145,7 +145,7 @@ export async function getWholesalerOrder(wid, orderId) {
       || (Array.isArray(it.v2_product_variants?.images) ? it.v2_product_variants.images[0] : null)
       || null,
     packId: it.pack_id, packLineId: it.pack_line_id, packQty: it.pack_qty,
-    buyerNote: it.buyer_note || null,
+    buyerNote: it.buyer_note || null, buyerVoice: it.buyer_voice || null,
     // Migration 087 -- the wholesaler's own instruction to their warehouse.
     // A DIFFERENT field from buyerNote, deliberately, all the way up.
     fulfilNote: it.fulfil_note || null,
@@ -155,7 +155,7 @@ export async function getWholesalerOrder(wid, orderId) {
 
   return {
     id: o.id, buyerLabel: o.buyer_label, status: o.status,
-    subtotal: Number(o.subtotal), notes: o.notes,
+    subtotal: Number(o.subtotal), notes: o.notes, notesVoice: o.notes_voice || null,
     createdAt: o.created_at, updatedAt: o.updated_at || null,
     clientId: o.client_id || null, locationId: o.location_id || null,
     placedByLabel: o.placed_by_label || null,   // 143

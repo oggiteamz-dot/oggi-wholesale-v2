@@ -23,6 +23,7 @@
 
 import { supabase, sbCall } from "../lib/supabase-client.js";
 import { devAuth } from "../lib/dev-auth.js";
+import { waLink } from "./whatsapp.js";
 
 /** Every invitation this wholesaler has sent, newest first.
  *
@@ -45,6 +46,7 @@ export async function listMyInvites() {
     expiresAt: r.expires_at,
     redeemedAt: r.redeemed_at || null,
     revokedAt: r.revoked_at || null,
+    accountId: r.redeemed_account_id || null,   // Desk #963: an accepted one still has details to send
     // Four states, told apart on purpose. "It didn't work" is not something a
     // wholesaler can act on; each of these says what to do next.
     state: r.redeemed_at ? "accepted"
@@ -188,12 +190,12 @@ export function inviteLink(token) {
   return `${window.location.origin}/#/i/${token}`;
 }
 
-export function inviteWhatsappHref(token, { wholesalerName, shopName } = {}) {
+export function inviteWhatsappHref(token, { wholesalerName, shopName, phone } = {}) {
   const line = [
     shopName ? `Hi ${shopName},` : "Hi,",
     wholesalerName ? `${wholesalerName} has set up an account for you to order online.` : "You have been invited to order online.",
-    "Open this to choose a password:",
+    "Open this to choose your username and password:",
     inviteLink(token),
   ].join("\n");
-  return `https://wa.me/?text=${encodeURIComponent(line)}`;
+  return waLink(phone || "", line);   // Desk #963: straight to their chat when the number is known
 }

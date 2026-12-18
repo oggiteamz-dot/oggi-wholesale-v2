@@ -155,6 +155,7 @@ export function priceLine(line, ctx) {
   // from the first piece: every piece of one line is one product, and an offer
   // or a customer rate is per product, so the pieces cannot disagree.
   let applied = null;
+  const perPiece = [];   // Desk #963: what each variant costs, for a price changed on the floor
 
   pieces.forEach((p) => {
     const base = p.basePrice != null ? p.basePrice : Number(basePriceFor(p.variantId) ?? 0);
@@ -173,6 +174,7 @@ export function priceLine(line, ctx) {
     units += p.qty;
     lineTotal = round2(lineTotal + round2(price) * p.qty);
     unitPrices.add(round2(price));
+    perPiece.push({ variantId: p.variantId, qty: p.qty, unit: round2(price) });
     if (!applied) applied = pieceApplied || null;
   });
 
@@ -181,7 +183,7 @@ export function priceLine(line, ctx) {
     ? (isBlended ? round2(lineTotal / units) : [...unitPrices][0] ?? 0)
     : 0;
 
-  return { units, lineTotal, unitPrice, isBlended, applied: applied || { kind: null } };
+  return { perPiece, units, lineTotal, unitPrice, isBlended, applied: applied || { kind: null } };
 }
 
 /**
@@ -197,4 +199,17 @@ export function priceCart(lines, ctx) {
   });
   const subtotal = round2(priced.reduce((s, p) => s + p.lineTotal, 0));
   return { lines: priced, subtotal, aggregateByProduct: agg };
+}
+
+/** Desk #963: the same cart with what the salesperson changed on it — a price per piece on a line, a % off everything.
+ *  Rounded piece by piece exactly as _submit_for_client does (migration 187), so the screen and the order agree. */
+export function withFloorSale(cartPriced, discountPct = 0) {
+  const d = Math.min(Math.max(Number(discountPct) || 0, 0), 100);
+  const lines = cartPriced.lines.map((p) => {
+    const sale = p.line?.salePrice == null ? null : Number(p.line.salePrice);
+    if (sale == null && !d) return p;
+    const total = round2((p.perPiece || []).reduce((s, x) => round2(s + round2((sale ?? x.unit) * (1 - d / 100)) * x.qty), 0));
+    return { ...p, lineTotal: total, unitPrice: p.units ? round2(total / p.units) : 0, wasUnit: p.unitPrice, wasTotal: p.lineTotal };
+  });
+  return { ...cartPriced, lines, subtotal: round2(lines.reduce((s, p) => s + p.lineTotal, 0)), before: cartPriced.subtotal };
 }

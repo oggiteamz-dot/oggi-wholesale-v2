@@ -291,7 +291,7 @@ export function groupPackLines(items) {
         // correctly and simply never arrived on any screen -- the exact shape
         // of the Batch-19 bug where the buyer's card fetched photography on
         // every request and discarded it one line later.
-        buyerNote: null,
+        buyerNote: null, buyerVoice: null,   // Desk #963: the spoken one travels the same way
         // Migration 087. Same reasoning as buyerNote: the collapse must not
         // eat the wholesaler's instruction either. itemId comes with it so a
         // note can be written back against a real row.
@@ -306,6 +306,7 @@ export function groupPackLines(items) {
     // the first one FOUND rather than the first one WRITTEN means a change to
     // component ordering upstream cannot lose the note.
     if (!group.buyerNote && it.buyerNote) group.buyerNote = it.buyerNote;
+    if (!group.buyerVoice && it.buyerVoice) group.buyerVoice = it.buyerVoice;
     if (!group.fulfilNote && it.fulfilNote) group.fulfilNote = it.fulfilNote;
     // The pack writes its fulfilment note against its FIRST row, mirroring how
     // the cart stores the buyer's note.
