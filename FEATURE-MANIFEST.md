@@ -1166,8 +1166,27 @@ broke · ❌ not built
 | 836 | **An offer is created and run from the storefront builder** — tapping "The offer banner" opens it over the page; a live offer switches its banner on | `js/components/store-offers-part.js`, `js/views/offers.js` | `check_dec18_storefront.mjs` (82) — drives the real screens on a folding phone, closed and open | ✅ |
 | 837 | **View as buyer** — the wholesaler's own shop, unlocked, with prices and cart, no second account; it can never send an order and ends with one tap | migration 176 `v2_store_preview_session`; `js/components/r164-switch.js` `openAsBuyer()` | `check_dec18_storefront.mjs` (82) — drives the real screens on a folding phone, closed and open | ✅ |
 | 838 | **The nine Inventory tabs are a tidy grid on a phone** — no stretched oval round them and no drifting circle behind | `js/components/sub-tabs.js`, `css/v3.css` | looked at on 384 and 748 px, 18 Dec 2026 | ⚠️ |
+| 839 | **View as buyer never closes by itself** — it stays through a reload, after leaving the app, in a second tab and when his own sign-in cannot be refreshed; "Back to my back end" or signing out ends it | `js/lib/dev-auth.js` `previewSession()`, `js/components/r164-switch.js` | `check_dec18b.mjs` (120) — drives the real screens on a folding phone, closed and open | ✅ |
+| 840 | **Pictures open in the size the place needs** — 240 for thumbnails, 800 for tiles, 1400 for the item page, the original only when somebody zooms in; copies of the pictures that existed on 18 Dec 2026 are made once; a newer picture shows its original until its copies are made | migration 178, `supabase/functions/small-pictures`, `js/lib/pics.js`, `js/lib/photo-viewer.js` `zoomable()` | `check_dec18b.mjs` (120) — drives the real screens on a folding phone, closed and open | ✅ |
+| 841 | **Only the picture on screen and the next one are fetched** | `js/lib/store-visitor.js` `strip()` | `check_dec18b.mjs` (120) — drives the real screens on a folding phone, closed and open | ✅ |
+| 842 | **The Dashboard opens on its numbers** — Today / This week / This month, six squares, then one tidy area with every place the old cards opened | `js/views/wholesaler.js` `dashboard()`, `js/components/dashboard-tools.js` | `check_dec18b.mjs` (120) — drives the real screens on a folding phone, closed and open | ✅ |
+| 843 | **In a product row the picture swipes its own pictures, the name or price swipes the row** | `js/views/store-app.js` `tile()` | `check_dec18b.mjs` (120) — drives the real screens on a folding phone, closed and open | ✅ |
+| 844 | **Stock shows every product** — the ones without quantities have a red border and "Needs setup", and a tap opens their quantities; reports still leave them out | `js/data/inventory-admin.js` `getStockByProduct(wid, { all })`, `js/views/wholesaler.js` `stockPane()` | `check_dec18b.mjs` (120) — drives the real screens on a folding phone, closed and open | ✅ |
+| 845 | **One tap gives every colour (or size) the same ratio** — missing packs are made, existing ones filled, each still editable | `js/components/order-setup.js` `copyRatio()` | `check_dec18b.mjs` (120) — drives the real screens on a folding phone, closed and open | ✅ |
+| 846 | **A dropped connection is never shown as an empty shop** — reads are asked again, the screen says it did not load, a shop comes back by itself | `js/lib/net.js`, `js/components/connection-bar.js`, `js/components/empty-state.js` `didNotLoad()` | `check_dec18b.mjs` (120) — drives the real screens on a folding phone, closed and open | ✅ |
+| 847 | **A cart picture opens big**, the ordered colour first, with a button to the item | `js/components/cart-extras.js` `makeCartPhotoOpen()` | `check_dec18b.mjs` (120) — drives the real screens on a folding phone, closed and open | ✅ |
 
 
+
+## Reconciliation — 18 December 2026, second round (Desk #944: the shop that closed by itself, fast pictures, the Dashboard, swiping in rows, every product in Stock, one ratio for every pack)
+
+| | |
+|---|---|
+| Features listed | **847** |
+| Enforced and proven (✅) | **783** |
+| Present but unproven (⚠️) | **64** |
+| Not built (❌) | **0** |
+| **Features lost since the last count** | **0** (what was retired on purpose is in REMOVALS-APPROVED.md) |
 
 ## Reconciliation — 18 December 2026, night (Desk #942: the inventory and storefront fixes brief — minimums gone, the shop without prices shows every colour, View as buyer)
 

@@ -1059,3 +1059,19 @@ Nothing was deleted from the database. Every old catalogue with goods in it is a
 | The bare product list behind "See their products first" | The storefront itself. The list stays for a store with no open storefront |
 
 Nothing was deleted from the database.
+
+---
+
+## 2026-12-18 · Desk #944 · the pile of cards on the Dashboard
+
+**Approved by:** Hadi, 18 Dec 2026: the dashboard "looks extremely ugly", "too much clutter … around Open my website — clean it up", and the brief "Wholesale V2 — second fixes brief (Dec 18)": "one tidy area replaces today's pile of separate cards … lose no entrance".
+
+| Gone | Why, and what replaced it |
+|---|---|
+| `photosDashboardCard`, `storefrontsDashboardCard`, `whatsappDashboardCard`, `seeMyStoreCard`, `myPlanDashboardCard`, and the two loose links under them | One area, `js/components/dashboard-tools.js`: the website with its three actions, a tile for every place those cards opened, the checklist, "Open my Desk". `check_dec18b.mjs` opens the Dashboard and looks for each one |
+| The dark number squares on the Dashboard | White cards: he wants light mode |
+| The per-tab "I am previewing" mark in `sessionStorage` as the only proof of a preview | The borrowed session itself says so. The mark is what closed his shop |
+| `overflowX = "hidden"` on pictures inside a row | The picture swipes; the row moves from the name or price |
+| Stock hiding products without quantities | They show, marked "Needs setup". Every report still leaves them out |
+
+Nothing was deleted from the database.
