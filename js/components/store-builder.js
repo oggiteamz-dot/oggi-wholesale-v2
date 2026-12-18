@@ -12,12 +12,15 @@
 // Saved through v2_set_storefront_layout (migration 152), read by the store app through v2_storefront_layout.
 import { esc } from "../lib/utils.js";
 import { t } from "../lib/i18n.js";
+import "../lib/store-visitor-ar.js";   // Desk #942
 import { toast } from "./toast.js";
 import { normaliseLayout, MAX_SLIDES, SECTIONS } from "../lib/store-layout.js";
 import { storefrontLayout, saveStorefrontLayout, builderProducts } from "../data/store-layout.js";
 import { uploadCatalogBillboard } from "../data/uploads.js";
 import { renderStoreChecklist } from "./store-checklist.js";
 import "../lib/store-builder-ar.js";
+import { viewAsBuyerButton } from "./r164-switch.js";   // Desk #942
+import { offersPart } from "./store-offers-part.js";   // Desk #942: create and run an offer from here
 import { bestSellersPart } from "./r829-best-tick.js";   // Desk #829 (fix D): tick the best sellers
 import { rawStorefrontLayout } from "../data/r829-best.js";   // Desk #829: the offer_banner switch
 
@@ -78,6 +81,7 @@ export function renderStoreBuilder({ sf, wid }) {
   function paint(products, layout) {
     const byId = new Map(products.map((p) => [p.id, p]));
     const thumb = (p) => p?.photos?.[0] || p?.cuts?.[0] || "";
+    const picsOf = (p) => (p?.photos || []).slice(0, 6);   // Desk #942: what the banner shows for this product, in turn
     // working copy
     const state = {
       media: layout.media !== false,
@@ -122,11 +126,12 @@ export function renderStoreBuilder({ sf, wid }) {
       </div>
       <div class="sb-foot">
         <span class="sb-note" aria-live="polite"></span>
-        <a class="btn" href="#/shop/${encodeURIComponent(sf.slug)}" target="_blank" rel="noopener" data-testid="sb-preview">${esc(t("See it as a buyer"))}</a>
+        <span data-as-buyer></span>
         <button type="button" class="btn btn-primary" data-save data-testid="sb-save">${esc(t("Save store layout"))}</button>
       </div>`;
     const saveBtn = body.querySelector("[data-save]");
     const saveNote = body.querySelector(".sb-note");
+    body.querySelector("[data-as-buyer]").replaceWith(viewAsBuyerButton({ wid, slug: sf.slug, className: "btn" }));   // Desk #942: with prices, not the locked page
 
     // ---- banner
     const slidesHost = body.querySelector(".sb-slides");
@@ -137,7 +142,7 @@ export function renderStoreBuilder({ sf, wid }) {
         const row = document.createElement("div");
         row.className = "sb-slide";
         row.innerHTML = `<span class="sb-thumb">${thumb(p) ? `<img src="${esc(thumb(p))}" alt="">` : ""}</span>
-          <div class="sb-slide-text"><small>${esc(t("Slide {n}", { n: i + 1 + (state.media && sf.heroUrl ? 1 : 0) }))} · <bdi>${esc(p?.name || "")}</bdi></small>
+          <div class="sb-slide-text">${picsOf(p).length > 1 ? `<span class="sb-rot" aria-label="${esc(t("{n} pictures, one after another", { n: picsOf(p).length }))}">${picsOf(p).map((u) => `<img src="${esc(u)}" alt="" loading="lazy">`).join("")}<em>${esc(t("{n} pictures, one after another", { n: picsOf(p).length }))}</em></span>` : ""}<small>${esc(t("Slide {n}", { n: i + 1 + (state.media && sf.heroUrl ? 1 : 0) }))} · <bdi>${esc(p?.name || "")}</bdi></small>
             <input class="input" maxlength="60" data-k="title" value="${esc(s.title || "")}" placeholder="${esc(p?.name || t("Headline"))}" aria-label="${esc(t("Headline"))}">
             <input class="input" maxlength="90" data-k="sub" value="${esc(s.sub || "")}" placeholder="${esc(t("A line under it (optional)"))}" aria-label="${esc(t("A line under it (optional)"))}"></div>
           <div class="sb-move">
@@ -238,6 +243,13 @@ export function renderStoreBuilder({ sf, wid }) {
         rawStorefrontLayout(sf.slug).then((raw) => { state.sections.offer_banner = raw?.sections?.offer_banner === true; cb.checked = state.sections.offer_banner; }).catch(() => {});
         cb.closest("label")?.querySelector("small")?.replaceChildren(document.createTextNode(t("Off unless you switch it on. Offers always show in the On sale shelf.")));
         cb.addEventListener("change", (ev) => { ev.stopImmediatePropagation(); state.sections.offer = true; state.sections.offer_banner = cb.checked; touch(); }, true);
+        // Desk #942. "There's no way to create an offer inside the storefront — tapping The offer banner must open a place
+        // where he can create and run an offer." The row opens it; its tick is still only the tick.
+        const row = cb.closest("label");
+        const part = offersPart({ wid, onLive: () => { state.sections.offer = true; state.sections.offer_banner = true; cb.checked = true; touch(); saveBtn.click(); } });
+        row.after(part.el);
+        row.querySelector("span").addEventListener("click", (ev) => { ev.preventDefault(); part.open(); });
+        row.querySelector("span").style.cursor = "pointer";
       } }
     body.querySelector(".sb-foot")?.before(bestSellersPart(products));   // Desk #829: 4 · Best sellers
 
