@@ -1,0 +1,197 @@
+// Estalon Live — the call itself (Phase 0, Desk #928). One Call = microphone + loudspeaker + one or two live sessions.
+// Nothing private is here: the model's instructions, voice and tools are locked inside the short-lived key the server makes.
+
+const FN = "https://olaipgdckbgjediddloj.supabase.co/functions/v1/estalon-live";
+const WS = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
+
+export async function server(code, body) {
+  const r = await fetch(FN, { method: "POST", headers: { "content-type": "application/json", "x-estalon-code": code }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `server ${r.status}`);
+  return j;
+}
+const b64 = (buf) => { const u = new Uint8Array(buf); let s = ""; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
+const unb64 = (s) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Int16Array(u.buffer); };
+
+/** One connection to the live voice. */
+class Session {
+  constructor(name, on) { this.name = name; this.on = on; this.ready = false; this.usage = null; }
+  async open(code, opts) {
+    const t0 = performance.now();
+    const { token, model } = await server(code, { do: "token", ...opts });
+    const t1 = performance.now();
+    await new Promise((ok, no) => {
+      const ws = this.ws = new WebSocket(`${WS}?access_token=${encodeURIComponent(token)}`);
+      ws.binaryType = "arraybuffer";
+      const late = setTimeout(() => no(new Error("no answer from the voice")), 15000);
+      ws.onopen = () => ws.send(JSON.stringify({ setup: { model } }));
+      ws.onclose = (e) => { clearTimeout(late); this.ready = false; this.on.closed(this, e.code, e.reason); no(new Error(`closed ${e.code} ${e.reason}`)); };
+      ws.onmessage = (e) => {
+        const m = JSON.parse(typeof e.data === "string" ? e.data : new TextDecoder().decode(e.data));
+        if (m.setupComplete) { clearTimeout(late); this.ready = true; ok(); return; }
+        this.on.message(this, m);
+      };
+    });
+    return { model, key_ms: Math.round(t1 - t0), connect_ms: Math.round(performance.now() - t1) };
+  }
+  send(o) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(o)); }
+  audio(pcm) { this.send({ realtimeInput: { audio: { mimeType: "audio/pcm;rate=16000", data: b64(pcm) } } }); }
+  /** A silent note: the voice knows it, and does not answer it. */
+  note(text) { this.send({ clientContent: { turns: [{ role: "user", parts: [{ text }] }], turnComplete: false } }); }
+  close() { this.ready = false; try { this.ws.close(1000); } catch {} }
+}
+
+export class Call {
+  /**
+   * @param {object} o code, lang, voice, quiet (no sound on the loudspeaker, only in the recording), swapAfter (seconds), onEvent
+   */
+  constructor(o) {
+    this.o = { lang: "en", voice: "Kore", ...o };
+    this.events = []; this.t0 = performance.now(); this.panels = []; this.brief = {};
+    this.record = []; this.log = ""; this.logged = 0; this.level = { me: 0, estalon: 0 };
+    this.nextAt = 0; this.sources = new Set(); this.talking = false; this.lastVoice = 0; this.lastMe = 0; this.swaps = 0;
+  }
+  now() { return (performance.now() - this.t0) / 1000; }
+  ev(type, data = {}) { const e = { t: +this.now().toFixed(3), type, ...data }; this.events.push(e); this.o.onEvent?.(e); return e; }
+
+  // ---------- sound ----------
+  async sound() {
+    const ctx = this.ctx = new AudioContext({ latencyHint: "interactive" });
+    await ctx.resume();
+    await ctx.audioWorklet.addModule("/estalon-live/mic-worklet.js");
+    this.out = ctx.createGain();                           // everything Estalon says
+    this.tape = ctx.createMediaStreamDestination();        // what the recording hears: both sides
+    this.out.connect(this.tape);
+    if (!this.o.quiet) this.out.connect(ctx.destination);
+    this.meter = ctx.createAnalyser(); this.meter.fftSize = 512; this.out.connect(this.meter);
+    this.mic = new AudioWorkletNode(ctx, "mic", { numberOfOutputs: 0 });
+    this.mic.port.onmessage = ({ data }) => this.heard(data);
+    this.micIn = ctx.createGain(); this.micIn.connect(this.mic);
+  }
+  /** The real microphone. Echo cancelling is ON here on purpose (the voice-note recorder keeps it off; this one is separate). */
+  async openMic() {
+    const s = this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    const n = this.ctx.createMediaStreamSource(s); n.connect(this.micIn); if (this.o.tapeMic !== false) n.connect(this.tape);
+    this.ev("mic", { settings: s.getAudioTracks()[0].getSettings() });
+  }
+  /** A spoken line from a file, as if the person said it. Resolves when it ends. */
+  async say(buffer, text = "") {
+    const n = this.ctx.createBufferSource(); n.buffer = buffer; n.connect(this.micIn); n.connect(this.tape);
+    this.ev("me_start", { text }); n.start();
+    await new Promise((ok) => (n.onended = ok));
+    this.meEnd = performance.now(); this.waitingFirst = true; this.ev("me_end", { text });
+  }
+  heard({ pcm, level }) {
+    this.level.me = level; if (level > 0.012) this.lastMe = performance.now();
+    if (this.active?.ready && !this.muted) this.active.audio(pcm);
+  }
+  play(i16) {
+    const ctx = this.ctx, f = new Float32Array(i16.length); for (let i = 0; i < f.length; i++) f[i] = i16[i] / 32768;
+    const buf = ctx.createBuffer(1, f.length, 24000); buf.copyToChannel(f, 0);
+    const n = ctx.createBufferSource(); n.buffer = buf; n.connect(this.out);
+    const late = this.nextAt && this.nextAt < ctx.currentTime && this.inTurn ? ctx.currentTime - this.nextAt : 0;   // a hole inside a sentence
+    if (late > 0.02) this.ev("gap", { ms: Math.round(late * 1000) });
+    const at = Math.max(ctx.currentTime + (this.inTurn ? 0.005 : 0.08), this.nextAt); n.start(at); this.nextAt = at + buf.duration;
+    this.inTurn = true; this.sources.add(n); n.onended = () => this.sources.delete(n);
+    this.lastVoice = performance.now();
+  }
+  hush() { for (const n of this.sources) try { n.stop(); } catch {} this.sources.clear(); this.nextAt = 0; }
+  get speaking() { return !!this.ctx && this.nextAt > this.ctx.currentTime + 0.02; }
+
+  // ---------- what the voice sends ----------
+  message(s, m) {
+    const c = m.serverContent;
+    if (m.usageMetadata) s.usage = m.usageMetadata, this.count(s, m.usageMetadata);
+    if (m.goAway) { this.ev("go_away", { left: m.goAway.timeLeft }); this.swap("google is closing the line"); }
+    if (m.toolCall) for (const f of m.toolCall.functionCalls ?? []) this.tool(s, f);
+    if (!c) return;
+    if (s !== this.active) return this.ev("stray", { from: s.name });       // the old or the waiting session never reaches the ear
+    if (c.interrupted) { this.ev("interrupted", {}); this.hush(); this.inTurn = false; }
+    if (c.inputTranscription?.text) this.words("me", c.inputTranscription.text);
+    if (c.outputTranscription?.text) this.words("estalon", c.outputTranscription.text);
+    for (const p of c.modelTurn?.parts ?? []) if (p.inlineData?.data) {
+      if (this.waitingFirst) { this.waitingFirst = false; this.ev("answer", { ms: Math.round(performance.now() - this.meEnd) }); }
+      if (!this.talking) { this.talking = true; this.ev("estalon_start"); }
+      this.play(unb64(p.inlineData.data));
+    }
+    if (c.turnComplete) { this.inTurn = false; this.talking = false; this.ev("estalon_done", { sound_left: +Math.max(0, this.nextAt - this.ctx.currentTime).toFixed(2) }); }
+  }
+  words(who, text) {
+    const last = this.record[this.record.length - 1];
+    if (last?.who === who) last.text += text; else this.record.push({ who, text, t: +this.now().toFixed(2) });
+    this.o.onWords?.(who, this.record[this.record.length - 1].text);
+  }
+  count(s, u) {
+    const by = (list, k) => (list ?? []).filter((x) => x.modality === k).reduce((a, x) => a + (x.tokenCount || 0), 0), g = (this.used ??= { text_in: 0, audio_in: 0, image_in: 0, text_out: 0, audio_out: 0, turns: 0 });
+    g.text_in += by(u.promptTokensDetails, "TEXT"); g.audio_in += by(u.promptTokensDetails, "AUDIO"); g.image_in += by(u.promptTokensDetails, "IMAGE") + by(u.promptTokensDetails, "VIDEO");
+    g.text_out += by(u.responseTokensDetails, "TEXT") + (u.thoughtsTokenCount || 0); g.audio_out += by(u.responseTokensDetails, "AUDIO"); g.turns++;
+  }
+  tool(s, f) {
+    const a = f.args ?? {}, mid = this.speaking;
+    let result = "ok";
+    if (f.name === "open_panel") { if (!this.panels.includes(a.panel)) this.panels.push(a.panel); else result = "already open"; }
+    else if (f.name === "close_panel") { if (this.panels.includes(a.panel)) this.panels = this.panels.filter((p) => p !== a.panel); else result = "was not open"; }
+    else if (f.name === "update_brief") Object.assign(this.brief, a);
+    this.ev("tool", { name: f.name, args: a, while_talking: mid, result });
+    s.send({ toolResponse: { functionResponses: [{ id: f.id, name: f.name, response: { result, scheduling: "SILENT" } }] } });
+  }
+  note(text) { this.ev("note", { text }); this.record.push({ who: "screen", text, t: +this.now().toFixed(2) }); this.active?.note(`[screen] ${text}`); }
+
+  // ---------- sessions ----------
+  make(name) { return new Session(name, { message: (s, m) => this.message(s, m), closed: (s, code, why) => this.ev("closed", { from: s.name, code, why }) }); }
+  async start() {
+    await this.sound();
+    const s = this.make("A"); const r = await s.open(this.o.code, { lang: this.o.lang, voice: this.o.voice, model: this.o.model, blocking: this.o.blocking });
+    this.active = s; this.began = performance.now(); this.ev("connected", r);
+  }
+  text(from = 0) { return this.record.slice(from).map((r) => `${{ me: "PERSON", estalon: "ESTALON", screen: "SCREEN" }[r.who]}: ${r.text.trim()}`).join("\n"); }
+  turn() { const l = this.record.filter((r) => r.who !== "screen").pop(); return l?.who === "estalon" ? "It is the PERSON's turn to speak." : "The person spoke last."; }
+
+  /** Seamless change of session: write the log, open the new one behind the curtain, wait for a real pause, switch. */
+  async swap(why = "time") {
+    if (this.swapping) return; this.swapping = true;
+    const from = this.logged, upto = this.record.length; this.ev("swap_begin", { why });
+    try {
+      const t = performance.now();
+      const { log } = await server(this.o.code, { do: "log", record: this.text(from), previous: this.log });
+      this.log = `${log}\nLIVE BRIEF: ${JSON.stringify(this.brief)}`; this.ev("swap_log", { ms: Math.round(performance.now() - t), log: this.log });
+      const s = this.make(String.fromCharCode(66 + this.swaps));
+      const r = await s.open(this.o.code, { lang: this.o.lang, voice: this.o.voice, model: this.o.model, blocking: this.o.blocking, swap: true, log: this.log, panels: this.panels });
+      this.ev("swap_ready", r);
+      // a real pause: Estalon has finished, its sound has played out, and the person has been quiet for a moment
+      const since = performance.now();
+      while (!(!this.talking && !this.speaking && performance.now() - this.lastMe > 600 && performance.now() - this.lastVoice > 600 && !this.waitingFirst)) {
+        if (performance.now() - since > 60000) break; await new Promise((ok) => setTimeout(ok, 40));
+      }
+      const more = this.text(upto); // what was said while the log was being written
+      if (more) s.note(`Said since the log was written, word for word:\n${more}\n${this.turn()}`); else s.note(this.turn());
+      const old = this.active; this.active = s; this.logged = this.record.length; this.swaps++; this.began = performance.now();
+      this.ev("swapped", { to: s.name, waited_ms: Math.round(performance.now() - since) });
+      setTimeout(() => old.close(), 1500);
+    } catch (e) { this.ev("swap_failed", { why: String(e.message || e) }); }
+    this.swapping = false;
+  }
+
+  // ---------- recording ----------
+  tapeStart(canvas) {
+    const st = canvas.captureStream(30); for (const t of this.tape.stream.getAudioTracks()) st.addTrack(t);
+    const mime = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/mp4"].find((m) => MediaRecorder.isTypeSupported(m));
+    this.rec = new MediaRecorder(st, { mimeType: mime, videoBitsPerSecond: 2500000, audioBitsPerSecond: 128000 }); this.bits = [];
+    this.rec.ondataavailable = (e) => e.data.size && this.bits.push(e.data); this.rec.start(1000); this.ev("tape");
+  }
+  async end(kind = "call") {
+    const left = Math.max(0, this.nextAt - this.ctx.currentTime); await new Promise((ok) => setTimeout(ok, left * 1000 + 500));
+    let name = null;
+    if (this.rec) {
+      await new Promise((ok) => { this.rec.onstop = ok; this.rec.stop(); });
+      const blob = new Blob(this.bits, { type: this.rec.mimeType.split(";")[0] }); this.blob = blob;
+      const put = async (n, body, type) => { const { url } = await server(this.o.code, { do: "keep", name: n }); const r = await fetch(url, { method: "PUT", headers: { "content-type": type }, body }); if (!r.ok) throw new Error("upload " + r.status); return new URL(url).pathname.split("/estalon-live/")[1]; };
+      name = await put(`${kind}.${blob.type.includes("mp4") ? "mp4" : "webm"}`, blob, blob.type);
+      this.ev("end", { name });
+      await put(`${kind}.json`, new Blob([JSON.stringify({ kind, ua: navigator.userAgent, events: this.events, record: this.record, log: this.log, brief: this.brief, used: this.used })], { type: "application/json" }), "application/json");
+    }
+    const bill = this.used ? await server(this.o.code, { do: "usage", kind, data: { ...this.used, seconds: Math.round(this.now()) } }) : { usd: 0 };
+    this.active?.close(); this.stream?.getTracks().forEach((t) => t.stop()); this.ctx.close();
+    return { name, usd: bill.usd, used: this.used };
+  }
+}
