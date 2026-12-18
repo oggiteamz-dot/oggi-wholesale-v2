@@ -27,7 +27,7 @@ const world = () => {
     v2_storefront_product_ids: () => G.map((g) => ({ product_id: g.id })),
     v2_buyer_list_prices: () => [], v2_owner_wholesaler_summary: (a) => [{ orders_count: a.p_from ? 14 : 99, revenue: 1200, avg_order_value: 80, units_sold: 300, clients_total: 7, cancelled_count: 1 }],
     v2_store_readiness: () => [{ products: 4 }], v2_reserve_stock: () => [{ id: id(800) }],
-    v2_buyer_store_read: (a) => (a.p_account_id !== id(90) ? [] : G.flatMap((g, gi) => g.cs.flatMap((c, i) => g.sizes.map((z, k) => ({ product_id: g.id, product_name: g.name, description: "", category: g.cat, created_at: new Date().toISOString(), selling_model: "open", base_unit: 1, catalog_only: false, sort_order: gi,
+    v2_buyer_store_read: (a) => (a.p_account_id !== id(90) ? [] : G.flatMap((g, gi) => g.cs.flatMap((c, i) => g.sizes.map((z, k) => ({ product_id: g.id, product_name: g.name, description: "", category: g.cat, created_at: new Date(Date.now() - (gi + 1) * 3600000).toISOString(), selling_model: "open", base_unit: 1, catalog_only: false, sort_order: gi,
       variant_id: id(200 + gi * 50 + i * 10 + k), sku: `S${gi}${i}${k}`, price: 33, extra_attrs: { color: c.name, size: z, colorHex: c.hex, colorRank: i }, image_url: c.images[0], images: c.images, total_on_hand: 10, total_reserved: 0, total_available: 10 }))))),
   };
   return w;
@@ -97,7 +97,8 @@ for (const [vpName, vp] of [["folded", FOLDED], ["unfolded", UNFOLDED]]) {
     const keys = await q.evaluate(() => Object.keys(localStorage)); ok(!keys.includes("oggi-v2-auth"), "1 (signed out)");
     await q.context().close();
     const r = await open(vp, w1, { signedIn: false }); await r.addInitScript(() => localStorage.setItem("oggi-v2-dev-session", JSON.stringify({ role: "buyer", wid: "w1", accountId: "x", preview: true })));
-    await r.goto(base + "#/shop/w1"); await r.waitForSelector('[data-testid="sa-locked"]'); ok(!(await unlocked(r)), "1 without his sign-in a left-over preview opens nothing"); await r.context().close();
+    let asks = 0; r.on("request", (q) => { if (q.method() === "POST" && /rpc\/v2_storefront_layout/.test(q.url())) asks++; });
+    await r.goto(base + "#/shop/w1"); await r.waitForSelector('[data-testid="sa-locked"]'); ok(asks === 1, `2 the shop asks for its layout once (${asks})`); ok(!(await unlocked(r)), "1 without his sign-in a left-over preview opens nothing"); await r.context().close();
   }
 
   // ------------------------------------------------------------------------------- 2 + 4. pictures, and swiping in rows

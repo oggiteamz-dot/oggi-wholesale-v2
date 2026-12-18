@@ -31,9 +31,8 @@ import { colourPicture, hasCutouts } from "../lib/colour-order.js";   // 13 Dec 
 import { mountPackingUnits } from "../components/sa-packing-units.js";   // 13 Dec 2026, 00:40: the "Packing unit" list
 import { devAuth } from "../lib/dev-auth.js";
 import "../lib/store-app-ar.js";
-import { layoutHeroSlides, arrangeCategories, arrangeTiles, sectionOff } from "../lib/store-layout.js";   // 13 Dec 2026, Desk #823: the wholesaler's layout
+import { layoutHeroSlides, arrangeCategories, arrangeTiles, sectionOff, normaliseLayout } from "../lib/store-layout.js";   // 13 Dec 2026, Desk #823: the wholesaler's layout
 import { colourPictures, swipePhotos, visitorPage, bannerPictures, playBanner } from "../lib/store-visitor.js";   // Desk #942
-import { storefrontLayout } from "../data/store-layout.js";   // 13 Dec 2026, Desk #823
 import { rawStorefrontLayout } from "../data/r829-best.js";   // Desk #829
 import { refreshBadges } from "../lib/animations/r829-fly.js";   // Desk #829: the badge follows the taps
 import { watchArPatterns } from "../lib/r829-ar.js";   // Desk #829: Arabic for the lines that carry a number
@@ -232,8 +231,12 @@ export async function mountStoreApp(outlet, ctx) {
   if (!facts && ctx.wid) facts = await storefrontFacts(ctx.wid).catch(() => null);
   if (facts && facts.wid !== ctx.wid) facts = null;
   // 13 Dec 2026, Desk #823 — the storefront's layout (banner, category names/covers/order, shelves). Empty = as before.
-  if (facts && !facts.layout) facts.layout = await storefrontLayout(facts.slug);
-  if (facts) facts.offerBanner = (await rawStorefrontLayout(facts.slug))?.sections?.offer_banner === true;   // Desk #829: big offer banner only when switched on
+  // Desk #944: one read for both (it was asked twice, one after the other).
+  if (facts) {
+    const row = await (ctx.layoutRow || rawStorefrontLayout(facts.slug));
+    if (!facts.layout) facts.layout = normaliseLayout(row);
+    facts.offerBanner = row?.sections?.offer_banner === true;   // Desk #829: big offer banner only when switched on
+  }
   const heroSlides = (list, f) => layoutHeroSlides(list, f, baseHeroSlides, coverOf);
   const categoryTiles = (list) => arrangeTiles(baseCategoryTiles(list), facts?.layout);
   const categoriesOf = (list) => arrangeCategories(baseCategoriesOf(list), facts?.layout);

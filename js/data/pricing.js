@@ -43,7 +43,9 @@ export async function getPricingContext(productIds, accountId, { clientId = null
   //
   // `clientId` is still accepted because order submission needs it downstream,
   // but it no longer influences pricing and is not sent anywhere.
+  // Desk #944: the four questions below do not need each other, so they are asked together.
   const tiersByProduct = new Map();
+  const tiersRead = (async () => {
   if (productIds.length) {
     const { data: tiers } = token
       ? await sbCall(supabase.rpc("v2_catalog_tiers", { p_token: token, p_account_id: accountId || null }))
@@ -60,6 +62,7 @@ export async function getPricingContext(productIds, accountId, { clientId = null
       tiersByProduct.set(t.product_id, list);
     });
   }
+  })();
 
   // Batch 16: this used to be a direct select filtered by .eq("client_id", ...),
   // which meant the client id was whatever the CALLER passed -- and the table
@@ -70,12 +73,14 @@ export async function getPricingContext(productIds, accountId, { clientId = null
   // can ask is "what do I pay", and there is no longer a parameter through
   // which to ask a different one.
   const overridesByVariant = new Map();
+  const overridesRead = (async () => {
   if (accountId) {
     const { data: overrides } = await sbCall(
       supabase.rpc("v2_buyer_price_overrides", { p_account_id: accountId })
     );
     (overrides || []).forEach((o) => overridesByVariant.set(o.variant_id, Number(o.override_price)));
   }
+  })();
 
   // Migration 053, re-gated in 083. The server applies a discount percentage
   // AFTER the override/tier/list decision and v2_submit_order re-prices every
@@ -97,6 +102,7 @@ export async function getPricingContext(productIds, accountId, { clientId = null
   // record of what that costs: a second overload, PGRST203, and a dead
   // marketplace feed until 114 dropped the old one.
   let discountPct = 0;
+  const discountRead = (async () => {
   if (token) {
     const { data } = await sbCall(
       supabase.rpc("v2_token_discount_pct", { p_token: token, p_account_id: accountId || null })
@@ -108,6 +114,7 @@ export async function getPricingContext(productIds, accountId, { clientId = null
     );
     discountPct = Number(data) || 0;
   }
+  })();
 
   // Migration 145 (Chat 5, Desk #778). A live OFFER on a product -- the same
   // for every buyer and every door, so it is asked for per PRODUCT, never per
@@ -115,6 +122,7 @@ export async function getPricingContext(productIds, accountId, { clientId = null
   // this only carries the answer to the card and the cart so they can say
   // "Offer −6% · ends 31 Dec" and price exactly what the invoice will.
   const offersByProduct = new Map();
+  const offersRead = (async () => {
   if (productIds.length && (accountId || token)) {
     const { data: offers } = await sbCall(
       supabase.rpc("v2_offers_for", {
@@ -125,7 +133,9 @@ export async function getPricingContext(productIds, accountId, { clientId = null
       pct: Number(o.pct) || 0, combine: !!o.combine, name: o.catalog_name || "Offer", endsOn: o.ends_on || null,
     }));
   }
+  })();
 
+  await Promise.all([tiersRead, overridesRead, discountRead, offersRead]);
   return { tiersByProduct, overridesByVariant, discountPct, offersByProduct };
 }
 

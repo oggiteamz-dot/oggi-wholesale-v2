@@ -140,10 +140,13 @@ export async function getMedia(accountId, token = null) {
   } catch { return new Map(); }
 }
 
+/** Desk #944: fabrics and pictures, so a screen can ask for them together with its products. Neither ever throws. */
+export const askFabrics = (accountId = null, token = null) => Promise.all([getFabrics(accountId, token), getMedia(accountId, token)]);
+
 /** Sets product.material on already-shaped products. Returns the same array. */
-export async function attachFabrics(products, { accountId = null, token = null } = {}) {
+export async function attachFabrics(products, { accountId = null, token = null, asked = null } = {}) {
   if (!Array.isArray(products) || !products.length) return products;
-  const [byId, media] = await Promise.all([getFabrics(accountId, token), getMedia(accountId, token)]);
+  const [byId, media] = await (asked || askFabrics(accountId, token));
   for (const p of products) {      // 173 (Desk #937): pictures that belong to the product, not to one colour
     const m = media.get(p.id);
     p.gallery = m?.gallery || [];

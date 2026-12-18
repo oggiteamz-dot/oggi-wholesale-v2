@@ -113,7 +113,7 @@ ok((cols[0].photoIds || []).join() === "p2,p3" && cols[0].photoId === "p2" && (c
 
 console.log("\n3. Wiring");
 const app = read("js/views/store-app.js");
-ok(/facts\.layout = await storefrontLayout\(facts\.slug\)/.test(app), "3a the store app loads the storefront's layout");
+ok(/rawStorefrontLayout\(facts\.slug\)/.test(app) && /facts\.layout = normaliseLayout\(row\)/.test(app), "3a the store app loads the storefront's layout");
 ok(/const heroSlides = \(list, f\) => layoutHeroSlides\(/.test(app) && /const categoriesOf = \(list\) => arrangeCategories\(/.test(app) && /const categoryTiles = \(list\) => arrangeTiles\(/.test(app),
   "3b the store app wraps the banner and category pickers with the layout");
 ok(/if \(s\.title\) h\.textContent = s\.title/.test(app), "3c a slide's own headline is shown");

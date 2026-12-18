@@ -118,6 +118,13 @@ async function dashboard(outlet) {
   // The buyer's visible catalogs are resolved FIRST, because the products now
   // come from the catalog they are allowed to see rather than from the
   // wholesaler's entire range filtered afterwards in the browser.
+  // Desk #944: everything that needs only the account leaves together; each was waiting for the one before it.
+  const early = {
+    store: getBuyerStore(session.accountId),
+    ordered: getBuyerOrderedProductIds(session.accountId),
+    inStorefront: storefront ? storefrontProductIds(storefront.slug, session.accountId) : null,
+  };
+  Object.values(early).forEach((x) => x?.catch?.(() => {}));   // each is awaited below, where its failure is handled
   const [wholesaler, location, visibleCatalogs] = await Promise.all([
     getWholesaler(wid),
     defaultLocation(wid),
@@ -131,7 +138,7 @@ async function dashboard(outlet) {
   // the LIST is safe; widening the PRICE is not, because v2_submit_order
   // prices every line through the catalogue it is handed. getBuyerStore is
   // gated by the same v2_buyer_catalogs() the per-catalogue read uses.
-  const catalog = await getBuyerStore(session.accountId);
+  const catalog = await early.store;
 
   // THE SKELETON COMES DOWN WHEN THE SHOP GOES UP, NOT BEFORE.   19 Sep 2026
   // This used to be a bare `skeletonWrap.remove()` on this line -- and then
@@ -197,7 +204,7 @@ async function dashboard(outlet) {
     // from the login response (session.clientId); this was a fallback that
     // never once fired.
     session.clientId || null,
-    getBuyerOrderedProductIds(session.accountId),
+    early.ordered,
   ]);
   // Migration 055: which catalogs this buyer's tier allows, and which products
   // are in the one they are looking at. Until now every buyer saw every
@@ -233,7 +240,7 @@ async function dashboard(outlet) {
   // v2_storefront_product_ids, which starts from v2_buyer_catalogs() — the same
   // gate as getBuyerStore above — so nothing appears that #/buyer would not show.
   if (storefront) {
-    const sfIds = new Set(await storefrontProductIds(storefront.slug, session.accountId));
+    const sfIds = new Set(await early.inStorefront);
     if (!sfIds.size && readFailedHere()) { bail(didNotLoad()); return; }   // Desk #944: not "no products": the list did not arrive
     shownCatalog = shownCatalog.filter((p) => sfIds.has(p.id));
   }
