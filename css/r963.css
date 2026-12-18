@@ -1,0 +1,91 @@
+/* Desk #963 (18 Dec 2026): sign-in, links per role, sign-in details, voice notes, floor orders */
+.x9-door { width: 100%; max-width: 440px; padding: 28px 24px; }
+.x9-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.x9-brand b { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, var(--accent-500), var(--accent-700)); color: #fff; display: grid; place-items: center; font-weight: 800; }
+.x9-brand h2 { margin: 0; font-size: 22px; }
+.x9-sub { color: var(--text-secondary); font-size: 14px; margin: 0 0 18px; line-height: 1.5; }
+.x9-form { display: flex; flex-direction: column; gap: 14px; }
+.x9-form label > span { display: block; font-size: 13px; font-weight: 650; margin-bottom: 5px; }
+.x9-form .input { width: 100%; min-height: 48px; font-size: 16px; }
+.x9-form small { display: block; font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+.x9-form .btn { min-height: 48px; width: 100%; justify-content: center; }
+.x9-pass { position: relative; }
+.x9-pass .input { padding-inline-end: 66px; }
+.x9-pass button { position: absolute; inset-inline-end: 4px; top: 4px; height: 40px; min-width: 56px; border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+.x9-msg { font-size: 13px; line-height: 1.45; color: var(--danger-600, #b3261e); min-height: 0; }
+.x9-msg:empty { display: none; }
+.x9-msg.is-ok { color: var(--success-700, #027a48); }
+.x9-alt { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.x9-alt button, .x9-alt a { border: 0; background: none; padding: 10px 0; min-height: 44px; text-align: start; color: var(--text-secondary); font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
+.x9-pick { display: flex; flex-direction: column; gap: 8px; }
+.x9-pick button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 14px; border: 1px solid var(--border-default); border-radius: 14px; background: var(--bg-surface, #fff); text-align: start; font: inherit; cursor: pointer; }
+.x9-pick b { display: block; font-size: 15px; } .x9-pick small { color: var(--text-secondary); font-size: 12.5px; }
+.x9-ini { width: 38px; height: 38px; border-radius: 12px; background: var(--accent-50, #eef4f1); color: var(--accent-700); display: grid; place-items: center; font-weight: 800; flex: none; }
+
+/* one card per role */
+.x9-links { padding: 16px; margin-bottom: 16px; }
+.x9-links > h2 { font-size: 16px; margin: 0 0 2px; } .x9-links > p { font-size: 13px; color: var(--text-secondary); margin: 0 0 12px; }
+.x9-roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+.x9-role { border: 1px solid var(--border-subtle); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.x9-role h3 { margin: 0; font-size: 15px; } .x9-role p { margin: 2px 0 0; font-size: 12.5px; color: var(--text-secondary); line-height: 1.4; }
+.x9-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.x9-acts .btn { min-height: 42px; flex: 1 1 auto; justify-content: center; }
+.x9-acts .x9-quiet { flex: 1 1 100%; min-height: 36px; font-size: 12.5px; }
+
+/* the sign-in details sheet */
+.x9-back { position: fixed; inset: 0; background: rgba(15, 23, 20, .45); display: flex; align-items: flex-end; justify-content: center; z-index: 1100; }
+.x9-sheet { width: 100%; max-width: 480px; max-height: 92dvh; overflow: auto; background: var(--bg-surface, #fff); border-radius: 22px 22px 0 0; padding: 20px 18px calc(20px + env(safe-area-inset-bottom, 0px)); }
+@media (min-width: 620px) { .x9-back { align-items: center; padding: 16px; } .x9-sheet { border-radius: 22px; } }
+.x9-sheet header { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; margin-bottom: 14px; }
+.x9-sheet h2 { margin: 0; font-size: 19px; overflow-wrap: anywhere; } .x9-sheet header p { margin: 2px 0 0; font-size: 13px; color: var(--text-secondary); }
+.x9-close { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--bg-sunken, #f3f5f4); font-size: 20px; cursor: pointer; }
+.x9-fact { border: 1px solid var(--border-subtle); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; }
+.x9-fact > small { display: block; font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; font-weight: 600; }
+.x9-line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.x9-line .input { flex: 1 1 150px; min-width: 0; min-height: 44px; font-size: 16px; } .x9-line .btn { min-height: 44px; }
+.x9-fact code { font-size: 18px; font-weight: 700; letter-spacing: .02em; overflow-wrap: anywhere; flex: 1 1 auto; }
+.x9-fact p { font-size: 12.5px; color: var(--text-secondary); margin: 6px 0 0; line-height: 1.45; }
+.x9-send { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; } .x9-send .btn { min-height: 48px; justify-content: center; }
+
+/* people who can get in */
+.x9-people { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.x9-person { border: 1px solid var(--border-subtle); border-radius: 14px; background: var(--bg-surface, #fff); padding: 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.x9-person.is-off { opacity: .62; }
+.x9-person-top { display: flex; gap: 12px; align-items: center; min-width: 0; } .x9-person-top > div:last-child { min-width: 0; }
+.x9-person b { display: block; overflow-wrap: anywhere; } .x9-person small { color: var(--text-secondary); font-size: 12.5px; overflow-wrap: anywhere; }
+.x9-h { font-size: 15px; margin: 18px 0 8px; display: flex; gap: 8px; align-items: baseline; } .x9-h small { color: var(--text-secondary); font-weight: 500; font-size: 13px; }
+.x9-brand b { flex: none; }
+.x9-sheet [hidden], .x9-door [hidden] { display: none !important; }
+
+/* voice notes */
+.vn { display: flex; align-items: center; gap: 8px; margin-top: 8px; min-height: 40px; }
+.vn-mic, .vn-stop { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; }
+.vn-stop { background: #b42318; color: #fff; border: 0; border-radius: 999px; padding: 0 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.vn-stop i { width: 10px; height: 10px; border-radius: 3px; background: #fff; animation: vnp 1s ease-in-out infinite alternate; } @keyframes vnp { to { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .vn-stop i { animation: none; } }
+.vn-wait { font-size: 13px; color: var(--text-secondary); }
+.vn-play { flex: 1 1 auto; min-width: 0; max-width: 360px; margin-top: 4px; } .vn-play small { display: block; font-size: 11.5px; color: var(--text-secondary); margin-bottom: 2px; }
+.vn-play audio { width: 100%; height: 40px; display: block; }
+.vn-x { flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--bg-sunken, #f3f5f4); cursor: pointer; }
+
+/* the order sheet */
+.os9 { max-width: 560px; } .os9-ok { color: var(--success-700, #027a48) !important; font-weight: 700; font-size: 14px !important; margin-bottom: 4px !important; }
+.os9-acts { display: grid; gap: 8px; margin-bottom: 14px; } .os9-acts .btn { min-height: 48px; justify-content: center; }
+.os9-lines { display: grid; gap: 8px; margin-bottom: 10px; }
+.os9-line { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 12px; border: 1px solid var(--border-subtle); border-radius: 14px; padding: 10px; }
+.os9-ph { width: 64px; height: 80px; border-radius: 10px; overflow: hidden; background: var(--bg-sunken, #f3f5f4); display: grid; place-items: center; font-weight: 800; color: var(--text-tertiary); } .os9-ph img { width: 100%; height: 100%; object-fit: cover; }
+.os9-in b { display: block; font-size: 14.5px; overflow-wrap: anywhere; } .os9-in small { display: block; font-size: 12.5px; color: var(--text-secondary); } .os9-in em { display: block; font-style: normal; font-size: 12.5px; font-weight: 650; color: var(--accent-700); } .os9-in p { margin: 4px 0 0; font-size: 13px; }
+.os9-mo { text-align: end; font-size: 13px; display: flex; flex-direction: column; gap: 1px; } .os9-mo small, .os9-mo s { color: var(--text-secondary); font-size: 12px; } .os9-mo strong { font-size: 15px; }
+.os9-line .vn-play { grid-column: 1 / -1; }
+.os9-sum > div { display: flex; justify-content: space-between; padding: 4px 2px; font-size: 14px; color: var(--text-secondary); } .os9-sum .is-off { color: var(--success-700, #027a48); } .os9-sum .is-total { color: var(--text-primary); font-size: 17px; font-weight: 700; } .os9-sum .is-total strong { font-size: 22px; }
+
+/* selling on the floor: price, discount and what is in the pack, on this order */
+.fs-line { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; padding: 4px 12px 12px; }
+.fs-line label, .fs-disc label { font-size: 12px; font-weight: 650; color: var(--text-secondary); display: block; } .fs-line .input, .fs-disc .input { display: block; width: 112px; min-height: 44px; font-size: 16px; margin-top: 4px; }
+.fs-line .btn { min-height: 44px; } .fs-was { font-size: 12.5px; color: var(--text-secondary); align-self: center; }
+.fs-disc { width: 100%; border: 1px solid var(--border-subtle); border-radius: 14px; padding: 12px 14px; margin: 10px 0 0; display: flex; justify-content: space-between; align-items: end; gap: 12px; flex-wrap: wrap; } .fs-disc p { margin: 0; font-size: 13px; color: var(--text-secondary); }
+.cart-summary.x9-sum { flex-wrap: wrap; }
+
+.ol9 { display: grid; gap: 8px; margin: 0 0 12px; } .ol9 > small { color: var(--text-secondary); font-size: 12.5px; }
+.ol9-row { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 12px; align-items: center; } .ol9-row img, .ol9-ph { width: 48px; height: 60px; border-radius: 10px; object-fit: cover; background: var(--bg-sunken, #f3f5f4); display: grid; place-items: center; font-weight: 800; color: var(--text-tertiary); }
+.ol9-row b { display: block; font-size: 14px; overflow-wrap: anywhere; } .ol9-row small { font-size: 12.5px; color: var(--text-secondary); } .ol9-row strong { font-size: 15px; }
