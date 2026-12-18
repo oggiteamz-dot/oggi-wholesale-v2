@@ -16,6 +16,8 @@
 // is usually attached to every variant created in one go by the builder, and
 // showing it eight times would be worse than showing it once.
 
+import { pic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
+import { zoomable } from "../lib/photo-viewer.js";   // Desk #944
 import { esc } from "../lib/utils.js";
 import { openModal, closeModal } from "../lib/modal-stack.js";
 
@@ -53,7 +55,7 @@ export function productThumb(images, label) {
     return wrap;
   }
 
-  wrap.innerHTML = `<img src="${esc(images[0])}" alt="" loading="lazy">` +
+  wrap.innerHTML = `<img src="${esc(pic(images[0], "thumb"))}" alt="" loading="lazy">` +
     (images.length > 1 ? `<span class="prod-thumb-count">${images.length}</span>` : "");
   wrap.addEventListener("click", (ev) => {
     ev.stopPropagation();     // the row itself may be clickable
@@ -79,7 +81,7 @@ export function openGallery(images, startIndex = 0, label = "") {
       <button type="button" class="btn btn-secondary btn-sm" data-close>Close</button>
     </div>
     <div class="gallery-stage" data-stage>
-      ${images.map((u, i) => `<img src="${esc(u)}" alt="Photo ${i + 1}" loading="lazy">`).join("")}
+      ${images.map((u, i) => `<img src="${esc(pic(u, "page"))}" alt="Photo ${i + 1}" loading="lazy">`).map((h) => `<div class="gallery-slide" data-zoom>${h}</div>`).join("")}
     </div>
     <div class="gallery-strip" data-strip></div>
   `;
@@ -109,7 +111,7 @@ export function openGallery(images, startIndex = 0, label = "") {
       b.type = "button";
       b.className = "gallery-thumb" + (i === index ? " is-active" : "");
       b.setAttribute("aria-label", `Photo ${i + 1}`);
-      b.innerHTML = `<img src="${esc(u)}" alt="" loading="lazy">`;
+      b.innerHTML = `<img src="${esc(pic(u, "thumb"))}" alt="" loading="lazy">`;
       b.addEventListener("click", () => goTo(i));
       strip.appendChild(b);
     });
@@ -138,9 +140,10 @@ export function openGallery(images, startIndex = 0, label = "") {
 
   overlay.querySelector("[data-close]").addEventListener("click", close);
   document.addEventListener("keydown", onKey);
+  const zoom = zoomable(stage, () => stage.children[index]?.querySelector("img"));   // Desk #944: the original file only when zooming in
   openModal(overlay, {
     label: "Photo viewer",
-    onClose: () => document.removeEventListener("keydown", onKey),
+    onClose: () => { document.removeEventListener("keydown", onKey); zoom.stop(); },
   });
   paintCount();
   goTo(index, false);

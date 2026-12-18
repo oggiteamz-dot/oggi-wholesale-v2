@@ -41,6 +41,7 @@
 //    catalogue imports, which is untrusted input arriving through a CSV.
 // =============================================================================
 
+import { pic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { esc } from "../lib/utils.js";
 
 /**
@@ -110,7 +111,7 @@ export function renderProductRail({ title, items, paidLabel, subtitle, onOpen, t
       <div class="rail-thumb" style="width:100%;aspect-ratio:1/1;background:var(--surface-2, #eee);overflow:hidden;">
         ${
           it.imageUrl
-            ? `<img src="${esc(it.imageUrl)}" alt="" loading="lazy"
+            ? `<img src="${esc(pic(it.imageUrl, "tile"))}" alt="" loading="lazy"
                     style="width:100%;height:100%;object-fit:cover;display:block;">`
             : ""
         }

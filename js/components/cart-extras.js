@@ -27,8 +27,9 @@
 //   changingBanner(), waitingOrdersSection(), openOrderDetails() — new parts.
 // =============================================================================
 
+import { pic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { esc } from "../lib/utils.js";
-import { t, applyDir } from "../lib/i18n.js";
+import { AR, t, applyDir } from "../lib/i18n.js";
 import { openModal, closeModal } from "../lib/modal-stack.js";
 import { openPhotoViewer } from "../lib/photo-viewer.js";
 import { confirmAction } from "./ask.js";
@@ -48,10 +49,12 @@ export async function cartPhotoLookup(accountId) {
   const byColour = new Map();
   const byProduct = new Map();
   const names = new Map();
+  const colours = new Map();   // Desk #944: productId -> [{ colour, urls }], for the big photos
   try {
     const products = accountId ? await getBuyerStore(accountId) : [];
     for (const p of products || []) {
       if (p.name) names.set(p.id, p.name);
+      colours.set(p.id, [...(p.imagesByColor?.entries?.() || [])].map(([colour, urls]) => ({ colour, urls })).concat({ colour: null, urls: (p.gallery || []).map((g) => g.url) }));
       for (const v of p.variants || []) {
         const img = v.imageUrl || (Array.isArray(v.images) && v.images[0]) || null;
         if (!img) continue;
@@ -66,6 +69,12 @@ export async function cartPhotoLookup(accountId) {
   return {
     /** The product's own name — a pack line only carries the PACK's name. */
     nameFor(productId) { return productId ? names.get(productId) || null : null; },
+    /** Desk #944: every photo of a line's product, the line's own colour first. */
+    allFor(line) {
+      const colour = line?.isPack ? line.packColor : line?.color, list = colours.get(line?.productId) || [];
+      const own = this.forLine(line);
+      return [...new Set([own, ...list.filter((c) => c.colour === colour).flatMap((c) => c.urls), ...list.flatMap((c) => c.urls)].filter(Boolean))];
+    },
     forLine(line) {
       if (!line) return null;
       if (!line.isPack && line.variantId && byVariant.has(line.variantId)) return byVariant.get(line.variantId);
@@ -95,12 +104,37 @@ function thumbEl(url, hex, label) {
   img.setAttribute("loading", "lazy");
   img.setAttribute("decoding", "async");
   img.addEventListener("error", ph, { once: true });
-  img.src = url;
+  img.src = pic(url, "thumb");
   box.appendChild(img);
   return box;
 }
 
 // ------------------------------------------------------------ cart rows -----
+
+Object.assign(AR, { "Open this item": "افتح هالقطعة", "See {name} big": "شوف {name} كبيرة" });
+
+/**
+ * Desk #944, 18 Dec 2026. Hadi: "in the cart, the images are not clickable." A tap shows the item's photos big, the
+ * colour he is ordering first, with a button to the item itself.
+ */
+export function makeCartPhotoOpen(el, line, photos, name = "") {
+  const urls = photos?.allFor?.(line) || [];
+  if (!el || !urls.length || el.dataset.opens) return;
+  el.dataset.opens = "1";
+  el.setAttribute("role", "button");
+  el.setAttribute("tabindex", "0");
+  el.setAttribute("aria-label", t("See {name} big", { name }));
+  el.style.cursor = "zoom-in";
+  const open = (e) => {
+    e.preventDefault(); e.stopPropagation();   // on a closed card the photo sits inside the button that opens the card
+    openPhotoViewer(urls, { label: name, action: line.productId ? { label: t("Open this item"), onClick: () => {
+      try { sessionStorage.setItem("v2:store-open", `pdp:${line.productId}`); } catch { /* private mode: the shop opens at its first page */ }
+      window.location.hash = "#/buyer";
+    } } : null });
+  };
+  el.addEventListener("click", open);
+  el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") open(e); });
+}
 
 /** Give one drawn cart row its photo and its card classes. */
 export function decorateCartRow(row, line, photos) {
@@ -126,6 +160,7 @@ export function decorateCartRow(row, line, photos) {
   const thumb = thumbEl(url, line.colorHex, line.isPack ? line.packName : line.productName);
   if (dot) dot.replaceWith(thumb);
   else row.insertBefore(thumb, row.firstChild);
+  makeCartPhotoOpen(thumb, line, photos, row.dataset.productName || "");
   // The "Pack" badge moves inside the text, where it reads as a label.
   const badge = row.querySelector(":scope > .badge");
   if (badge && info) info.insertBefore(badge, info.firstChild);

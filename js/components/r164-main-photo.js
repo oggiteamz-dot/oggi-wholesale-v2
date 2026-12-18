@@ -4,6 +4,7 @@
 // 360° (03:58–04:29, 10:09–10:27): "each one costs about $6 … it shouldn't exist if he didn't buy it … leave it, don't
 // remove it completely" — buyers only see the 360° button when the store has the add-on (js/lib/r164-store.js);
 // the wholesaler sees what it is here, as an add-on, so it still sells itself.
+import { pic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { AR, t } from "../lib/i18n.js";
 import { esc } from "../lib/utils.js";
 // the data module is loaded when the strip is drawn, so the editor loads without the database client (gates run it bare)
@@ -50,7 +51,7 @@ export async function mountMainPhoto(host, productId, { ask = false, upsell360 =
         <b>${esc(loud && !current ? t("Which one is the main photo?") : t("Main photo"))}</b>
         <p>${esc(current ? t("Buyers see it first, on every tile and banner.") : t("Tap a photo to make it the main one."))}</p>
         <div class="r164-mp-row">${photos.map((ph, i) => `<button type="button" class="r164-mp-ph${ph.url === current ? " is-main" : ""}" data-i="${i}" aria-pressed="${ph.url === current}">
-          <img src="${esc(ph.url)}" alt="${esc(ph.colour)}" loading="lazy">${ph.url === current ? "<span>★</span>" : ""}</button>`).join("")}</div>
+          <img src="${esc(pic(ph.url, "thumb"))}" alt="${esc(ph.colour)}" loading="lazy">${ph.url === current ? "<span>★</span>" : ""}</button>`).join("")}</div>
       </div>` : "";
     if (upsell360) host.insertAdjacentHTML("beforeend", `<div class="r164-360" data-testid="r164-360"><b>${esc(t("360° view — add-on"))}</b>
       <p>${esc(t("A turning 3D view of this item for your buyers. About $6 per item. Ask OGGI to switch it on."))}</p></div>`);

@@ -5,9 +5,8 @@
 // Dashboard opens his store exactly as a buyer sees it (prices, offers, cart); a chip on the store takes him back.
 //
 // A demo store (v2_demo_stores, migration 151) opens as its demo buyer, the same session #/try/<wid> makes. A real
-// store opens its storefront page (#/shop/<slug>). While he looks at the store, sessionStorage keeps the switch
-// for this tab only, so a reload stays in the store until he taps "Back to my back end"; his own sign-in is never
-// touched.
+// store opens its storefront page (#/shop/<slug>). He stays in the store until he taps "Back to my back end", through a
+// reload, after leaving the app, and in a second tab (Desk #944: js/lib/dev-auth.js); his own sign-in is never touched.
 import { AR, t, applyDir } from "../lib/i18n.js";
 import { esc } from "../lib/utils.js";
 import { supabase } from "../lib/supabase-client.js";
@@ -26,7 +25,8 @@ Object.assign(AR, {
   "Your store could not be opened just now. Try again.": "ما قدرنا نفتح متجرك هلّأ. جرّب مرة تانية.",
 });
 
-export function previewOn() { try { return !!sessionStorage.getItem(PREVIEW_KEY); } catch { return false; } }
+/** Desk #944: the borrowed session says so itself. The old per-tab mark is still understood, never needed. */
+export function previewOn() { if (devAuth.isPreview()) return true; try { return !!sessionStorage.getItem(PREVIEW_KEY); } catch { return false; } }
 
 /**
  * "View as buyer" (Desk #942, 18 Dec 2026). Hadi: "opens their storefront website fully unlocked, as a buyer sees it, to
@@ -34,7 +34,7 @@ export function previewOn() { try { return !!sessionStorage.getItem(PREVIEW_KEY)
  *
  * Until now only a DEMO store could do this; a real store opened its locked page. Now the server hands the signed-in
  * wholesaler a buyer session for HIS OWN store (v2_store_preview_session, migration 176): normal prices, offers, cart.
- * It can never send an order. It lasts until he taps the way back, in this tab only.
+ * It can never send an order. It lasts until he taps the way back or signs out.
  * @returns {Promise<{ok:boolean, msg?:string}>}
  */
 export async function openAsBuyer({ wid, slug = "" }) {
@@ -46,7 +46,9 @@ export async function openAsBuyer({ wid, slug = "" }) {
   if (!row || row.wid !== wid) return { ok: false, msg: t("Your store could not be opened just now. Try again.") };
   const to = slug || row.main_slug;
   if (!to) return { ok: false, msg: t("Every storefront is off, so nobody can open your shop. Switch one on.") };
+  const me = devAuth.getSession();
   devAuth.adoptBuyerSession({
+    previewOf: me?.previewOf || me?.actorId || null,   // Desk #944: whose preview it is
     role: "buyer", wid: row.wid, wholesalerName: row.wholesaler_name,
     actorId: row.account_id, actorLabel: row.actor_label, accountId: row.account_id, clientId: row.client_id,
     shopName: row.shop_name, discountPct: row.discount_pct, preview: true,
@@ -73,21 +75,6 @@ export function viewAsBuyerButton({ wid, slug = "", className = "btn btn-primary
     toast(r.msg, { type: "error" });
   });
   return b;
-}
-
-/** Dashboard card: "View as buyer". */
-export function seeMyStoreCard({ wid }) {
-  const card = document.createElement("div");
-  card.className = "card r164-seestore";
-  card.setAttribute("data-testid", "r164-seestore");
-  card.style.cssText = "padding:16px;margin-bottom:12px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:2px solid #2563eb;background:#eff6ff";
-  applyDir(card);
-  card.innerHTML = `<div style="flex:1;min-width:200px"><strong style="font-size:16px">🛍 ${esc(t("See my store as a buyer"))}</strong>
-    <p style="margin:4px 0 0;font-size:13px;color:var(--text-secondary,#555)">${esc(t("Your store exactly as your customers see it — prices, offers, cart. Come back with one tap."))}</p></div>`;
-  const b = viewAsBuyerButton({ wid });
-  b.style.minHeight = "44px";
-  card.appendChild(b);
-  return card;
 }
 
 /** On the public page, for its own wholesaler: this is the locked view, and here is the other one. */

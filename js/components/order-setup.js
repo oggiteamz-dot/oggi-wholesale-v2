@@ -55,6 +55,7 @@
 // exists to keep it that way.
 // =============================================================================
 
+import { pic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { esc } from "../lib/utils.js";
 // CNT-00, 6 Sep 2026. coloursOf, sizesOf, variantAt and colourMeta used to be
 // private functions in this file. The receive screen needs the same four
@@ -248,7 +249,7 @@ export function renderOrderSetup({ product, wid, onSaved = () => {}, onAddVarian
   function colourTag(c) {
     const { hex, image } = colourMeta(product, c);
     return image
-      ? `<img class="os-chip-img" src="${esc(image)}" alt=""><span>${esc(c)}</span>`
+      ? `<img class="os-chip-img" src="${esc(pic(image, "thumb"))}" alt=""><span>${esc(c)}</span>`
       : `<span class="os-chip-dot" style="background:${esc(hex)}"></span><span>${esc(c)}</span>`;
   }
 
@@ -268,6 +269,46 @@ export function renderOrderSetup({ product, wid, onSaved = () => {}, onAddVarian
     }));
     sync();
     return { el, sync };
+  }
+
+  // ---------------------------------------------------------------------------------------- one ratio for every pack --
+  // Desk #944, 18 Dec 2026. Hadi sets one colour to 1-1-3-3-1-2 and wants every other colour the same, in one tap. It
+  // fills the pack each other colour already has and makes the ones that are missing. Nothing is saved until "Save the
+  // packs", and each one can still be changed. Selling by size works the same way, size by size.
+  const alongOf = (box) => (box.kind === "size" ? colours : sizes);
+  const readRatio = (box) => alongOf(box).map((x) => (box.kind === "size" ? getQ(box, x, box.size) : getQ(box, box.colour, x)));
+  function copyRatio(box) {
+    const bySize = box.kind === "size", mine = bySize ? box.size : box.colour, ratio = readRatio(box);
+    let made = 0, filled = 0; const gaps = [], at = box.card.getBoundingClientRect().top;
+    (bySize ? sizes : colours).filter((x) => x !== mine).forEach((x) => {
+      const has = (along) => (bySize ? exists(along, x) : exists(x, along));
+      if (!alongOf(box).some((a, i) => ratio[i] > 0 && has(a))) { gaps.push(x); return; }
+      let to = boxes.find((b) => b.kind === box.kind && (bySize ? b.size : b.colour) === x);
+      if (to) filled += 1; else { to = addBox(box.kind, bySize ? { size: x } : { colour: x }); made += 1; }
+      alongOf(box).forEach((a, i) => (bySize ? setQ(to, a, x, ratio[i]) : setQ(to, x, a, ratio[i])));
+      renderEditor(to); paintPreview(to);
+      to.card.classList.remove("os-just-set"); void to.card.offsetWidth; to.card.classList.add("os-just-set");
+    });
+    window.scrollBy(0, box.card.getBoundingClientRect().top - at);   // the pack he is on stays under his finger
+    const n = made + filled, what = bySize ? (n === 1 ? "size" : "sizes") : (n === 1 ? "colour" : "colours");
+    if (!n) return toast(`No other ${bySize ? "size" : "colour"} can take this ratio.`, { type: "info" });
+    toast(`${ratio.join("-")} copied to ${n} ${what}.${gaps.length ? ` Not ${gaps.join(", ")}: they do not come in these ${bySize ? "colours" : "sizes"}.` : ""} Now save the packs.`, { type: "success" });
+  }
+  function copyButton(box) {
+    const bySize = box.kind === "size", others = (bySize ? sizes : colours).length - 1;
+    if (others < 1) return;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn btn-secondary os-copyall";
+    b.setAttribute("data-testid", "copy-ratio");
+    b.addEventListener("click", () => copyRatio(box));
+    box.editor.appendChild(b);
+    box.paintCopy = () => {
+      const r = readRatio(box), any = r.some((x) => x > 0);
+      b.disabled = !any;
+      b.textContent = any ? `Use ${r.join("-")} for all ${bySize ? "sizes" : "colours"}` : `Use this ratio for all ${bySize ? "sizes" : "colours"}`;
+    };
+    box.paintCopy();
   }
 
   function addBox(kind, { name = "", colour = null, size = null, qty = null } = {}) {
@@ -326,6 +367,7 @@ export function renderOrderSetup({ product, wid, onSaved = () => {}, onAddVarian
 
   function renderEditor(box) {
     box.editor.innerHTML = "";
+    box.paintCopy = null;
     const refresh = () => paintPreview(box);
 
     // ---------- FULL BOX: one ratio, applied to every colour ----------
@@ -449,6 +491,7 @@ export function renderOrderSetup({ product, wid, onSaved = () => {}, onAddVarian
         row.appendChild(stepper(s2, () => getQ(box, box.colour, s2), (n) => setQ(box, box.colour, s2, n), refresh).el);
       });
       box.editor.appendChild(row);
+      copyButton(box);
       return;
     }
 
@@ -486,6 +529,7 @@ export function renderOrderSetup({ product, wid, onSaved = () => {}, onAddVarian
         list.appendChild(r);
       });
       box.editor.appendChild(list);
+      copyButton(box);
       return;
     }
 
@@ -507,7 +551,7 @@ export function renderOrderSetup({ product, wid, onSaved = () => {}, onAddVarian
       const { hex, image } = colourMeta(product, c);
       const tr = document.createElement("tr");
       tr.innerHTML = `<th class="os-rowhead"><span class="os-rowhead-inner">${
-        image ? `<img class="os-rowimg" src="${esc(image)}" alt="">`
+        image ? `<img class="os-rowimg" src="${esc(pic(image, "thumb"))}" alt="">`
               : `<span class="os-rowdot" style="background:${esc(hex)}"></span>`
       }<span class="os-rowname">${esc(c)}</span></span></th>`;
       sizes.forEach((s2) => {
@@ -523,6 +567,19 @@ export function renderOrderSetup({ product, wid, onSaved = () => {}, onAddVarian
         td.appendChild(inp);
         tr.appendChild(td);
       });
+      if (colours.length > 1) {   // Desk #944: this colour's ratio for every colour in the box
+        const td = document.createElement("td"), b = document.createElement("button");
+        b.type = "button"; b.className = "btn btn-ghost btn-sm os-rowcopy"; b.textContent = "Copy to all";
+        b.setAttribute("aria-label", `Use the ratio of ${c} for all colours`);
+        b.addEventListener("click", () => {
+          const r = sizes.map((s2) => getQ(box, c, s2));
+          if (!r.some((x) => x > 0)) return toast(`Put a ratio on ${c} first.`, { type: "info" });
+          colours.forEach((c2) => sizes.forEach((s2, i) => setQ(box, c2, s2, exists(c, s2) ? r[i] : getQ(box, c2, s2))));
+          renderEditor(box); paintPreview(box);
+          toast(`${r.join("-")} copied to every colour in this box.`, { type: "success" });
+        });
+        td.appendChild(b); tr.appendChild(td);
+      }
       tbody.appendChild(tr);
     });
     wrap.appendChild(table);
@@ -530,6 +587,7 @@ export function renderOrderSetup({ product, wid, onSaved = () => {}, onAddVarian
   }
 
   function paintPreview(box) {
+    box.paintCopy?.();
     const total = totalIn(box);
     const name = box.nameInput.value.trim() || box.defaultName;
     box.count.textContent = total ? `${total} pieces` : "empty";

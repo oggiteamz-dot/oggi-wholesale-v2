@@ -10,6 +10,7 @@
 //                             a see-through tile + "Make see-through" / "Upload my own" / "Remove"
 // On a product that already exists a cut-out is saved at once. On a new product it waits, and is saved right after
 // the product is created (applyPendingCuts, called from the form's save).
+import { pic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { esc } from "../lib/utils.js";
 import { t } from "../lib/i18n.js";
 import { toast } from "./toast.js";
@@ -121,7 +122,7 @@ export function decorateColourRow(row, c, idx, ctx) {
   box.setAttribute("data-testid", "pf-cut");
   const has = e && (e.status === "saved" || e.status === "pending");
   const pid = ctx.productId();
-  box.innerHTML = `<span class="pf-cut-tile">${has ? `<img src="${esc(e.url)}" alt="">` : e?.status === "working" ? `<span>${esc(t("Working…"))}</span>` : `<span>${esc(t("No see-through picture"))}</span>`}</span>
+  box.innerHTML = `<span class="pf-cut-tile">${has ? `<img src="${esc(pic(e.url, "thumb"))}" alt="">` : e?.status === "working" ? `<span>${esc(t("Working…"))}</span>` : `<span>${esc(t("No see-through picture"))}</span>`}</span>
     <button type="button" class="btn btn-secondary btn-sm" data-cut="auto">${esc(has ? t("Make it again") : t("Make see-through"))}</button>
     <label class="btn btn-secondary btn-sm"><input type="file" accept="image/png,image/webp" hidden data-cut="own"><span>${esc(t("Upload my own"))}</span></label>
     ${has ? `<button type="button" class="btn btn-danger-quiet btn-sm" data-cut="x">${esc(t("Remove"))}</button>` : ""}

@@ -25,6 +25,7 @@
 // Every dialog goes through js/lib/modal-stack.js, so it closes when you navigate.
 // =============================================================================
 
+import { pic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { openModal } from "../lib/modal-stack.js";
 import { esc } from "../lib/utils.js";
 import { t, applyDir, lang } from "../lib/i18n.js";
@@ -57,7 +58,7 @@ export async function openWaSendSheet({ items = [], store = "", source = "produc
   back.appendChild(sheet);
 
   const thumbs = withPhotos.slice(0, 12).map((it) =>
-    `<img src="${esc(it.images[0])}" alt="${esc(it.code || it.name || "")}" loading="lazy">`).join("");
+    `<img src="${esc(pic(it.images[0], "thumb"))}" alt="${esc(it.code || it.name || "")}" loading="lazy">`).join("");
   sheet.innerHTML = `
     <div class="wa-sheet-grip" aria-hidden="true"></div>
     <div class="wa-sheet-head">

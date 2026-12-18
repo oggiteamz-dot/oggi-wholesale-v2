@@ -6,6 +6,7 @@
 // tap again to take off. The choice is kept in a Set, never read off the
 // screen, so searching cannot lose it.
 // =============================================================================
+import { pic as sized } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { esc } from "../lib/utils.js";
 import { t } from "../lib/i18n.js";
 
@@ -71,7 +72,7 @@ export function createProductPicks({ products, picked = [], pinned = [], canPin 
     btn.type = "button";
     btn.className = "ppk-tap";
     const pic = (p.images || [])[0];
-    btn.innerHTML = `<span class="ppk-pic">${pic ? `<img src="${esc(pic)}" alt="" loading="lazy">` : `<span class="ppk-ph" aria-hidden="true">${esc((p.name || "?").trim().charAt(0).toUpperCase())}</span>`}<span class="ppk-tick" aria-hidden="true">✓</span></span>
+    btn.innerHTML = `<span class="ppk-pic">${pic ? `<img src="${esc(sized(pic, "thumb"))}" alt="" loading="lazy">` : `<span class="ppk-ph" aria-hidden="true">${esc((p.name || "?").trim().charAt(0).toUpperCase())}</span>`}<span class="ppk-tick" aria-hidden="true">✓</span></span>
       <span class="ppk-name"><bdi>${esc(p.name)}</bdi></span>${p.source_ref ? `<span class="ppk-code" dir="ltr">${esc(p.source_ref)}</span>` : ""}`;
     btn.addEventListener("click", () => {
       if (chosen.has(p.id)) { chosen.delete(p.id); pins.delete(p.id); } else chosen.add(p.id);

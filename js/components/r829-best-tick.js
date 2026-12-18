@@ -5,6 +5,7 @@
 //   mountBestTick(host, productId)       one switch in the product editor ("★ Best seller")
 //   bestSellersPart(products)            a part of the store builder: every product as a small tile with a tick
 // Each tick saves straight away (v2_set_best_seller), only for the wholesaler's own products.
+import { pic as sized } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { esc } from "../lib/utils.js";
 import { t, AR } from "../lib/i18n.js";
 import { toast } from "./toast.js";
@@ -88,7 +89,7 @@ export function bestSellersPart(products) {
       b.type = "button";
       b.className = `r829-besttile${ids.has(p.id) ? " is-on" : ""}`;
       b.setAttribute("aria-pressed", String(ids.has(p.id)));
-      b.innerHTML = `${pic ? `<img src="${esc(pic)}" alt="" loading="lazy">` : `<span class="r829-noimg">${esc((p.name || "?").charAt(0))}</span>`}
+      b.innerHTML = `${pic ? `<img src="${esc(sized(pic, "thumb"))}" alt="" loading="lazy">` : `<span class="r829-noimg">${esc((p.name || "?").charAt(0))}</span>`}
         <span class="r829-tick" aria-hidden="true">✓</span><small>${esc(p.name || "")}</small>`;
       b.addEventListener("click", async () => {
         const on = !ids.has(p.id);

@@ -10,6 +10,7 @@
 // One Save for all three. "See it as a buyer" opens the storefront itself.
 //
 // Saved through v2_set_storefront_layout (migration 152), read by the store app through v2_storefront_layout.
+import { pic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { esc } from "../lib/utils.js";
 import { t } from "../lib/i18n.js";
 import "../lib/store-visitor-ar.js";   // Desk #942
@@ -141,8 +142,8 @@ export function renderStoreBuilder({ sf, wid }) {
         const p = byId.get(s.p);
         const row = document.createElement("div");
         row.className = "sb-slide";
-        row.innerHTML = `<span class="sb-thumb">${thumb(p) ? `<img src="${esc(thumb(p))}" alt="">` : ""}</span>
-          <div class="sb-slide-text">${picsOf(p).length > 1 ? `<span class="sb-rot" aria-label="${esc(t("{n} pictures, one after another", { n: picsOf(p).length }))}">${picsOf(p).map((u) => `<img src="${esc(u)}" alt="" loading="lazy">`).join("")}<em>${esc(t("{n} pictures, one after another", { n: picsOf(p).length }))}</em></span>` : ""}<small>${esc(t("Slide {n}", { n: i + 1 + (state.media && sf.heroUrl ? 1 : 0) }))} · <bdi>${esc(p?.name || "")}</bdi></small>
+        row.innerHTML = `<span class="sb-thumb">${thumb(p) ? `<img src="${esc(pic(thumb(p), "thumb"))}" alt="">` : ""}</span>
+          <div class="sb-slide-text">${picsOf(p).length > 1 ? `<span class="sb-rot" aria-label="${esc(t("{n} pictures, one after another", { n: picsOf(p).length }))}">${picsOf(p).map((u) => `<img src="${esc(pic(u, "thumb"))}" alt="" loading="lazy">`).join("")}<em>${esc(t("{n} pictures, one after another", { n: picsOf(p).length }))}</em></span>` : ""}<small>${esc(t("Slide {n}", { n: i + 1 + (state.media && sf.heroUrl ? 1 : 0) }))} · <bdi>${esc(p?.name || "")}</bdi></small>
             <input class="input" maxlength="60" data-k="title" value="${esc(s.title || "")}" placeholder="${esc(p?.name || t("Headline"))}" aria-label="${esc(t("Headline"))}">
             <input class="input" maxlength="90" data-k="sub" value="${esc(s.sub || "")}" placeholder="${esc(t("A line under it (optional)"))}" aria-label="${esc(t("A line under it (optional)"))}"></div>
           <div class="sb-move">
@@ -165,7 +166,7 @@ export function renderStoreBuilder({ sf, wid }) {
       const list = products.filter((p) => thumb(p) && !state.slides.some((s) => s.p === p.id)
         && (!q || key(p.name).includes(q) || key(p.category).includes(q))).slice(0, 40);
       picks.innerHTML = list.length ? list.map((p) => `<button type="button" class="sb-pick" data-id="${esc(p.id)}">
-          <span class="sb-thumb"><img src="${esc(thumb(p))}" alt="" loading="lazy"></span><span><bdi>${esc(p.name)}</bdi><small>${esc(p.category || "")}</small></span></button>`).join("")
+          <span class="sb-thumb"><img src="${esc(pic(thumb(p), "thumb"))}" alt="" loading="lazy"></span><span><bdi>${esc(p.name)}</bdi><small>${esc(p.category || "")}</small></span></button>`).join("")
         : `<p class="sb-empty">${esc(t("No product with a photo matches."))}</p>`;
       picks.querySelectorAll(".sb-pick").forEach((b) => b.addEventListener("click", () => {
         if (state.slides.length >= MAX_SLIDES) return;
@@ -189,7 +190,7 @@ export function renderStoreBuilder({ sf, wid }) {
         row.className = `sb-cat${c.hidden ? " is-hidden" : ""}`;
         row.dataset.cat = c.key;
         row.innerHTML = `
-          <button type="button" class="sb-cover" data-a="cover" aria-label="${esc(t("Change the picture"))}">${shown ? `<img src="${esc(shown)}" alt="">` : `<span>${esc(c.label0.charAt(0))}</span>`}
+          <button type="button" class="sb-cover" data-a="cover" aria-label="${esc(t("Change the picture"))}">${shown ? `<img src="${esc(pic(shown, "tile"))}" alt="">` : `<span>${esc(c.label0.charAt(0))}</span>`}
             <em>${esc(c.cover ? t("Your picture") : t("Automatic"))}</em></button>
           <div class="sb-cat-text">
             <input class="input" maxlength="40" value="${esc(c.label)}" placeholder="${esc(c.label0)}" aria-label="${esc(t("Name shops see"))}">
@@ -210,7 +211,7 @@ export function renderStoreBuilder({ sf, wid }) {
           const pool = [];
           products.filter((p) => key(p.category) === c.key).forEach((p) => [...p.photos, ...p.cuts].forEach((u) => { if (!pool.includes(u)) pool.push(u); }));
           pick.innerHTML = `<p>${esc(t("Pick one of its photos, or upload a picture."))}</p>
-            <div class="sb-pool">${pool.slice(0, 24).map((u) => `<button type="button" class="sb-poolimg${u === c.cover ? " is-on" : ""}" data-u="${esc(u)}"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join("")}</div>
+            <div class="sb-pool">${pool.slice(0, 24).map((u) => `<button type="button" class="sb-poolimg${u === c.cover ? " is-on" : ""}" data-u="${esc(u)}"><img src="${esc(pic(u, "thumb"))}" alt="" loading="lazy"></button>`).join("")}</div>
             <div class="sb-pool-btns">
               <label class="btn btn-sm"><input type="file" accept="image/*" hidden><span>${esc(t("Upload a picture"))}</span></label>
               ${c.cover ? `<button type="button" class="btn btn-sm" data-a="auto">${esc(t("Back to automatic"))}</button>` : ""}

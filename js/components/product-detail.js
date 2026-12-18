@@ -15,6 +15,7 @@
 // three barcode tiers side by side, which is the only view in the app where
 // you can see WHY a scan resolved to what it did.
 
+import { pic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { esc, money } from "../lib/utils.js";
 import { openGallery } from "./image-gallery.js";
 
@@ -93,7 +94,7 @@ export function renderProductDetail(detail, { onEdit, onClose } = {}) {
       b.type = "button";
       b.className = "pdet-photo";
       b.setAttribute("aria-label", `Photo ${i + 1} of ${images.length}`);
-      b.innerHTML = `<img src="${esc(url)}" alt="" loading="lazy">`;
+      b.innerHTML = `<img src="${esc(pic(url, "tile"))}" alt="" loading="lazy">`;
       b.addEventListener("click", () => openGallery(images, i, product.name));
       strip.appendChild(b);
     });
