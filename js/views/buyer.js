@@ -1,5 +1,6 @@
 // OGGI Wholesale v2 — Buyer views (Batch 2: real catalog, cart, orders)
-import { emptyState } from "../components/empty-state.js";
+import { emptyState, didNotLoad } from "../components/empty-state.js";
+import { readFailedHere } from "../lib/net.js";   // Desk #944
 import { directoryView, registerDirectoryRoutes } from "./directory.js";
 import { registerSearchRoutes } from "./search.js";
 import { renderProductCard } from "../components/product-card.js";
@@ -233,6 +234,7 @@ async function dashboard(outlet) {
   // gate as getBuyerStore above — so nothing appears that #/buyer would not show.
   if (storefront) {
     const sfIds = new Set(await storefrontProductIds(storefront.slug, session.accountId));
+    if (!sfIds.size && readFailedHere()) { bail(didNotLoad()); return; }   // Desk #944: not "no products": the list did not arrive
     shownCatalog = shownCatalog.filter((p) => sfIds.has(p.id));
   }
   // B4: shop by category works on what this screen shows (store or storefront).

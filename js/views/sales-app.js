@@ -33,6 +33,7 @@
 // owner's decision and stays on the owner's Clients screen.
 // =============================================================================
 
+import { pic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { devAuth } from "../lib/dev-auth.js";
 import { esc } from "../lib/utils.js";
 import { toast } from "../components/toast.js";
@@ -396,7 +397,7 @@ function priceCard(c, v, canPrice, rights, session, redraw) {
   const card = el(`
     <article class="sx-prod">
       <button class="sx-prod-img" type="button" aria-label="${esc(v.productName)}">
-        ${v.images.length ? `<img src="${esc(v.images[0])}" alt="" loading="lazy">` : `<span class="sx-prod-ph" aria-hidden="true">OGGI</span>`}
+        ${v.images.length ? `<img src="${esc(pic(v.images[0], "tile"))}" alt="" loading="lazy">` : `<span class="sx-prod-ph" aria-hidden="true">OGGI</span>`}
       </button>
       <div class="sx-prod-body">
         <h3>${esc(v.productName)}</h3>

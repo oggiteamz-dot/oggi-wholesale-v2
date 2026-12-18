@@ -24,6 +24,7 @@
 // through rewriting them. Nothing that worked yesterday was edited.
 // =============================================================================
 
+import { pic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { storefrontForSignup, storefrontFacts } from "../data/storefronts.js";   // Desk #942
 import { esc } from "../lib/utils.js";
 import { t, lang, applyDir, langToggle, translateDom, humanWait } from "../lib/i18n.js";
@@ -281,7 +282,7 @@ export async function storePreviewView(outlet, params) {
   const card = (p) => `
     <article class="preview-card">
       <div class="preview-img">${p.imageUrl
-        ? `<img src="${esc(p.imageUrl)}" alt="${esc(p.name)}" loading="lazy">`
+        ? `<img src="${esc(pic(p.imageUrl, "tile"))}" alt="${esc(p.name)}" loading="lazy">`
         : `<span class="preview-ph" aria-hidden="true">${esc((p.name || "?").trim().charAt(0).toUpperCase())}</span>`}</div>
       <div class="preview-body">
         <strong>${esc(p.name)}</strong>

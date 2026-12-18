@@ -1,12 +1,12 @@
 // OGGI Wholesale v2 — Wholesaler views (Batch 3: real orders, products, inventory)
+import { pic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { emptyState } from "../components/empty-state.js";
 import { toast } from "../components/toast.js";
 import { devAuth } from "../lib/dev-auth.js";
-import { photosDashboardCard } from "./photo-requests.js";
-import { storefrontsDashboardCard, openWebsiteLink } from "./storefronts.js";   // Chat 6 (Desk #778)
+import { openWebsiteLink } from "./storefronts.js";   // Chat 6 (Desk #778)
 import { registerOfferRoutes } from "./offers.js";   // Desk #937
 import { myStorefronts, storefrontsOf, productStorefronts, setProductStorefronts } from "../data/storefronts.js";   // 174 (Desk #937)
-import { whatsappDashboardCard, waProductsLink, orderWhatsappCard } from "./whatsapp.js";   // Chat 9 (Desk #778)
+import { waProductsLink, orderWhatsappCard } from "./whatsapp.js";   // Chat 9 (Desk #778)
 // (import from "../data/catalog.js" removed — every symbol it brought in was only used by renderRatioSection, deleted in CR-0001)
 import { getWholesalerOrders, getWholesalerOrder, advanceOrderStatus, nextStatus, setFulfilNote } from "../data/wholesaler-orders.js";
 // Block 7, 11 Sep 2026 — the two desks. Hadi: "any order that comes in, the
@@ -83,7 +83,6 @@ import { uploadProductImage, deleteProductImage, pathFromPublicUrl } from "../da
 import { ask, confirmAction } from "../components/ask.js";
 import { receiveScanView } from "./mobile-ops.js";
 import { renderOrderSetup } from "../components/order-setup.js";
-import { renderStoreChecklist } from "../components/store-checklist.js";   // 13 Dec 2026, Desk #823
 import { router } from "../lib/router.js";
 import { renderProductForm } from "../components/product-form.js";
 import { renderProductTile, productGrid } from "../components/admin-product-tile.js";
@@ -106,8 +105,7 @@ import { getWholesalerSummary, getTopProducts, getTopClients, getSalesSeries } f
 import { esc, money, pageHeader } from "../lib/utils.js";
 import { renderStoreAccessCard, decorateClientKinds, mountBulkFileUpload } from "./store-access.js";   // 142, Chat 2
 import { tiersCard, decorateClientTiers } from "../components/r164-tiers.js";   // 153 (Recording 164, Desk #826): Bronze → Diamond
-import { seeMyStoreCard } from "../components/r164-switch.js";   // Desk #828: one link — back end and the store as a buyer sees it
-import { myPlanDashboardCard } from "./plans.js";   // 150 (Chat 10)
+import { dashboardTools } from "../components/dashboard-tools.js";   // Desk #944
 // ---------- Dashboard ----------
 
 // =============================================================================
@@ -155,77 +153,39 @@ async function dashboard(outlet) {
     "Your orders, revenue and clients. Everything here is yours alone."
   ));
 
-  // Desk #754 (10 Dec 2026): Product photos by Estalon + the wholesaler's storefront link, first thing on the
-  // Dashboard. A card, not a nav entry: the navigation is at Hadi's nine-entry cap.
-  photosDashboardCard().then((c) => outlet.insertBefore(c, outlet.children[1] || null)).catch(() => {});
-  // Chat 6 (Desk #778): the way into Storefronts (no nav entry: the nine-entry cap).
-  storefrontsDashboardCard().then((c) => outlet.insertBefore(c, outlet.children[1] || null)).catch(() => {});
-  outlet.insertBefore(seeMyStoreCard({ wid }), outlet.children[1] || null);   // Desk #828: see my store as a buyer
-  // 13 Dec 2026, Desk #823: the store app checklist — what is missing before the store looks its best.
-  renderStoreChecklist({ compact: true }).then((c) => { if (c) outlet.insertBefore(c, outlet.children[1] || null); }).catch(() => {});
-  // Chat 9 (Desk #778): the way into WhatsApp — send photos, broadcast (no nav entry: the nine-entry cap).
-  outlet.insertBefore(whatsappDashboardCard(), outlet.children[1] || null);
-  // 150 (Chat 10): the way into My plan (no nav entry: the nine-entry cap).
-  myPlanDashboardCard().then((c) => outlet.appendChild(c)).catch(() => {});
-
-  // SR-06. A link rather than a nav entry: the wholesaler navigation is at the
-  // nine-entry cap and this does not displace anything there. It sits on the
-  // dashboard because "how visible am I" is a dashboard question, and because
-  // a promise nobody can find is not much of a promise.
-  {
-    const vis = document.createElement("p");
-    vis.className = "wv-link";
-    const a = document.createElement("a");
-    a.href = "#/wholesaler/visibility";
-    a.textContent = "Search visibility →";
-    vis.appendChild(a);
-    const note = document.createElement("span");
-    note.textContent = " How often your products appeared in buyers' searches, and how often a paid placement appeared alongside them.";
-    vis.appendChild(note);
-    outlet.appendChild(vis);
-  }
-
-  // SR-05. Same reasoning as SR-06 directly above, and the same cap: the
-  // wholesaler navigation is at nine entries, that number is Hadi's decision
-  // from Batch 8B, and two gates assert it. A published ranking policy does not
-  // get to spend that budget — but it does have to be findable, so it is linked
-  // here AND from the visibility screen in both of that screen's states,
-  // including the empty one. A wholesaler with no search data yet is exactly
-  // the person most likely to want to read how the ranking works.
-  {
-    const pol = document.createElement("p");
-    pol.className = "wv-link";
-    const a = document.createElement("a");
-    a.href = "#/wholesaler/ranking-policy";
-    a.textContent = "How ranking works \u2192";
-    pol.appendChild(a);
-    const note = document.createElement("span");
-    note.textContent = " What decides where your products appear, what can be paid for, and what cannot.";
-    pol.appendChild(note);
-    outlet.appendChild(pol);
-  }
+  // Desk #944 (18 Dec 2026). Hadi: "the date-range numbers must go to the very top, first thing", and "too much clutter
+  // around Open my website". So: the time frame, its numbers, one tidy area for the store (every place the six old cards
+  // opened is a tile in it: js/components/dashboard-tools.js), what needs doing today, then the charts.
+  outlet.querySelector(".page-header")?.classList.add("dash-head");
+  const numbers = document.createElement("div"), today = document.createElement("div"), charts = document.createElement("div");
+  numbers.setAttribute("data-testid", "dash-numbers");
+  numbers.className = today.className = "dash-light";
 
   // --- the time frame drives everything commercial on the page ---
-  const commercial = document.createElement("div");
   const filter = renderDateRangeFilter({
     initial: "30d",
-    onChange: (range) => paintCommercial(commercial, wid, range, session),
+    onChange: (range) => paintCommercial(numbers, wid, range, session, charts),
   });
-  outlet.appendChild(filter.el);
-  outlet.appendChild(commercial);
+  filter.el.classList.add("dash-range");
+  outlet.append(filter.el, numbers, dashboardTools({ wid }), today, charts);
 
   // Mount with the default range. Deliberately not awaited before the
   // operational block below renders: the two halves load independently, so a
   // slow analytics query does not hold back the low-stock counts.
   filter.trigger();
 
-  await paintOperational(outlet, wid);
+  await paintOperational(today, wid);
 }
 
 /** Headline figures + charts for the chosen window. Re-runs on every range
  *  change, so it fully replaces its container rather than appending. */
-async function paintCommercial(host, wid, range, session) {
-  host.innerHTML = `<div class="card" style="padding:16px;font-size:13px;color:var(--text-tertiary);">Loading your figures…</div>`;
+let commercialRun = 0;
+async function paintCommercial(host, wid, range, session, charts = host) {
+  // Desk #944: the last range tapped wins (a slow "This month" must not land on top of "Today"), and the six squares keep
+  // their place while the figures are on their way, so nothing below jumps.
+  const run = ++commercialRun;
+  if (!host.querySelector(".stat-card")) host.innerHTML = `<div class="stat-grid is-waiting" role="status" aria-label="Loading your figures…">${"<div class=\"card stat-card\"><div class=\"stat-label\">&nbsp;</div><div class=\"stat-value\">&nbsp;</div></div>".repeat(6)}</div>`;
+  else host.querySelector(".stat-grid").classList.add("is-waiting");
 
   const currency = session.currency || "$";
   const [summary, series, products, clients] = await Promise.all([
@@ -234,8 +194,10 @@ async function paintCommercial(host, wid, range, session) {
     getTopProducts(wid, { ...range, limit: 8 }),
     getTopClients(wid, { ...range, limit: 8 }),
   ]);
+  if (run !== commercialRun) return;
 
   host.innerHTML = "";
+  charts.innerHTML = "";
 
   if (!summary.ok) {
     host.appendChild(emptyState({
@@ -269,7 +231,7 @@ async function paintCommercial(host, wid, range, session) {
   // An honest word about an empty window. "0 orders" for a range with no
   // trading is a fact; showing charts of nothing underneath it is noise.
   if (!summary.orders) {
-    host.appendChild(emptyState({
+    charts.appendChild(emptyState({
       icon: "◆",
       title: `No orders in ${range.label.toLowerCase()}`,
       body: summary.clientsTotal
@@ -279,7 +241,7 @@ async function paintCommercial(host, wid, range, session) {
     return;
   }
 
-  host.appendChild(chartCard(
+  charts.appendChild(chartCard(
     "Revenue over time",
     "Every period is drawn, including the ones with no sales — a gap would imply orders that never happened.",
     renderLineChart({
@@ -290,7 +252,7 @@ async function paintCommercial(host, wid, range, session) {
   ));
 
   if (products.rows.length) {
-    host.appendChild(chartCard(
+    charts.appendChild(chartCard(
       "Top products",
       "By revenue in this period. Hover a bar for units and order count.",
       renderBarChart({
@@ -306,7 +268,7 @@ async function paintCommercial(host, wid, range, session) {
   }
 
   if (clients.rows.length) {
-    host.appendChild(chartCard(
+    charts.appendChild(chartCard(
       "Top clients",
       "By revenue in this period.",
       renderBarChart({
@@ -344,7 +306,7 @@ async function paintOperational(outlet, wid) {
   wrap.className = "card detail-card";
   wrap.innerHTML = `<header class="detail-card-head">
       <h3>Needs attention</h3>
-      <p>Live right now, not filtered by the time frame above — an order waiting to ship is waiting regardless of which month you are looking at.</p>
+      <p>Right now, whatever time frame is picked above.</p>
     </header>`;
   const body = document.createElement("div");
   body.className = "detail-card-body";
@@ -736,7 +698,7 @@ async function orderDetailView(outlet, orderId) {
     const swatch = line.isPack ? null : line.colorHex;
 
     const thumb = photo
-      ? `<img src="${esc(photo)}" alt="" loading="lazy" style="width:56px;height:56px;object-fit:cover;border-radius:8px;flex:none;background:var(--surface-2);">`
+      ? `<img src="${esc(pic(photo, "thumb"))}" alt="" loading="lazy" style="width:56px;height:56px;object-fit:cover;border-radius:8px;flex:none;background:var(--surface-2);">`
       : `<div style="width:56px;height:56px;border-radius:8px;flex:none;background:${swatch ? esc(swatch) : "var(--surface-2)"};display:flex;align-items:center;justify-content:center;font-size:20px;">${swatch ? "" : "📦"}</div>`;
 
     if (line.isPack) {
@@ -1566,8 +1528,9 @@ async function stockPane(outlet) {
   const wid = session.wid;
 
   const doneSkeleton = paneSkeleton(outlet, 6);
-  const [stock, locations, suppliers, settings] = await Promise.all([
-    getStockTable(wid), getLocations(wid), listSuppliers(wid), getWholesalerSettings(wid),
+  // Desk #944: every product, counted or not (the ones without quantities say "Needs setup").
+  const [products, locations, suppliers, settings] = await Promise.all([
+    getStockByProduct(wid, { all: true }), getLocations(wid), listSuppliers(wid), getWholesalerSettings(wid),
   ]);
   const cardFacts = normaliseFacts(settings.card_facts, locations);
   // Sales figures cost a sweep of every order line this wholesaler has ever
@@ -1599,7 +1562,7 @@ async function stockPane(outlet) {
     reload: () => { outlet.innerHTML = ""; stockPane(outlet); },
   });
 
-  if (!stock.length) {
+  if (!products.length) {
     outlet.appendChild(emptyState({
       icon: "📊", title: "Nothing in stock yet",
       body: "Add a product with the button above, or import your products. Every variant you create shows up here — including ones you have not received stock into yet.",
@@ -1611,7 +1574,7 @@ async function stockPane(outlet) {
   // layout was a row per colour+size+location, so a seven-variant product
   // filled seven near-identical text rows -- a ledger, when what a wholesaler
   // needs to find a garment is a catalogue.
-  const [products, invStatusByVariant] = await Promise.all([getStockByProduct(wid), getVariantStatuses(wid)]);
+  const invStatusByVariant = await getVariantStatuses(wid);
   const stockDisplay = await displayInfo(wid);
   const grid = productGrid();
   const reload = () => { outlet.innerHTML = ""; stockPane(outlet); };
@@ -1629,7 +1592,47 @@ async function stockPane(outlet) {
   });
   outlet.appendChild(factsCard.el);
 
+  // Desk #944: the ones to finish come first, and one tap shows only them.
+  const toSetUp = products.filter((p) => p.needsSetup);
+  const setUp = (p) => openProductEditor(p.productId, reload, { quantities: true });
+  if (toSetUp.length) {
+    products.sort((a, b) => Number(b.needsSetup) - Number(a.needsSetup));
+    const bar = document.createElement("div");
+    bar.className = "ns-bar";
+    bar.setAttribute("data-testid", "needs-setup-bar");
+    bar.innerHTML = `<p><b>${toSetUp.length} of ${products.length}</b> ${toSetUp.length === 1 ? "product needs" : "products need"} setup. Open one and set its quantities to finish it.</p>
+      <button type="button" class="btn btn-secondary btn-sm" aria-pressed="false">Show only these</button>`;
+    const b = bar.querySelector("button");
+    b.addEventListener("click", () => {
+      const only = b.getAttribute("aria-pressed") !== "true";
+      b.setAttribute("aria-pressed", String(only));
+      b.textContent = only ? "Show all" : "Show only these";
+      grid.classList.toggle("only-setup", only);
+    });
+    outlet.appendChild(bar);
+  }
+
   products.forEach((p) => {
+    if (p.needsSetup) {
+      const tile = renderProductTile({
+        id: p.productId, name: p.productName, images: p.images,
+        badges: [{ text: "Needs setup", kind: "badge-danger", title: "No quantities yet. Set them to finish this product." }],
+        // no numbers: nobody has counted it, and a 0 would say it is sold out
+        facts: [],
+        actions: [
+          { label: "Set quantities", variant: "btn-primary", onClick: () => setUp(p) },
+          { label: "View", onClick: () => openProductView(p.productId, reload) },
+        ],
+        onOpen: () => setUp(p),
+      });
+      tile.classList.add("needs-setup");
+      tile.setAttribute("data-testid", "needs-setup");
+      // the photo too: a tap anywhere but on a button opens the place to set the quantities
+      tile.addEventListener("click", (e) => { if (!e.target.closest("button, a")) { e.stopPropagation(); setUp(p); } }, true);
+      markDisplay(tile, stockDisplay(p.productId));
+      grid.appendChild(tile);
+      return;
+    }
     const badges = [];
     if (p.outCount) badges.push({ text: `${p.outCount} out`, kind: "badge-danger" });
     if (p.lowCount) badges.push({ text: `${p.lowCount} low`, kind: "badge-warning" });
@@ -4096,7 +4099,7 @@ function keepPlace(redraw, productId = null) {
   setTimeout(back, 60);
 }
 
-async function openProductEditor(productId, onSaved) {
+async function openProductEditor(productId, onSaved, { quantities = false } = {}) {
   if (!productId) { toast("That product could not be identified.", { type: "danger" }); return; }
   const session = devAuth.getSession();
   const wid = session?.wid;
@@ -4242,7 +4245,7 @@ async function openProductEditor(productId, onSaved) {
 
   overlay.appendChild(form.el);
   mount();
-  form.focus();
+  if (quantities) form.openQuantities(); else form.focus();   // Desk #944: from "Needs setup", straight to the quantities
 }
 
 // ---------- Suppliers (Batch 17) ----------

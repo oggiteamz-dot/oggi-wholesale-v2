@@ -27,6 +27,7 @@
 // open it. It is the first thing on this screen.
 // =============================================================================
 
+import { pic } from "../lib/pics.js";   // Desk #944: the right size of a picture for its place
 import { esc, pageHeader } from "../lib/utils.js";
 import { emptyState } from "../components/empty-state.js";
 import { toast } from "../components/toast.js";
@@ -266,7 +267,7 @@ async function orderView(outlet, orderId) {
     thumb.style.cssText = "width:56px;height:56px;flex:none;border-radius:8px;overflow:hidden;background:var(--surface-2,#f2f2f2);";
     if (l.imageUrl) {
       const img = document.createElement("img");
-      img.src = l.imageUrl; img.alt = ""; img.loading = "lazy";
+      img.src = pic(l.imageUrl, "thumb"); img.alt = ""; img.loading = "lazy";
       img.style.cssText = "width:100%;height:100%;object-fit:cover;";
       thumb.appendChild(img);
     }
