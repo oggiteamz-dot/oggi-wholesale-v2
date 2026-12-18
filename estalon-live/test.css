@@ -1,7 +1,7 @@
 /* Estalon Live · Phase 0 test page. Throwaway: the real screens are designed after Phase 0. */
-@font-face { font-family: "Inter"; font-weight: 400; src: url("/fonts/inter-latin-400-normal.woff2") format("woff2"); }
-@font-face { font-family: "Inter"; font-weight: 600; src: url("/fonts/inter-latin-600-normal.woff2") format("woff2"); }
-@font-face { font-family: "Inter"; font-weight: 700; src: url("/fonts/inter-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 400; src: url("./fonts/inter-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 600; src: url("./fonts/inter-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 700; src: url("./fonts/inter-latin-700-normal.woff2") format("woff2"); }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; background: #fff; color: #0b0b0c; font: 400 16px/1.45 "Inter", system-ui, sans-serif; overflow: hidden; }
 #stage { display: block; margin: 0 auto; height: 100dvh; max-width: 100vw; object-fit: contain; }

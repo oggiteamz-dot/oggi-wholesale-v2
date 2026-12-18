@@ -1,10 +1,10 @@
-// Estalon Live · the Phase 0 tests (Desk #928). Open with a test code: /estalon-live/#code=...
+// Estalon Live · the Phase 0 tests (Desk #928). Open with a test code: /#code=...
 // #code=…&auto=1|2|3 runs a scripted call with a recorded test person; without auto, you talk with your own microphone.
-import { Call, server } from "/estalon-live/live.js";
+import { Call, onTick, sleep as wait } from "./live.js";
 
 const $ = (s) => document.querySelector(s), P = new URLSearchParams(location.hash.slice(1));
 const code = P.get("code") || "", quiet = P.has("quiet"), stage = $("#stage"), g = stage.getContext("2d"), W = stage.width, H = stage.height;
-const img = [1, 2, 3, 4, 5, 6].map((i) => Object.assign(new Image(), { src: `/estalon-live/img/${i}.jpg` }));
+const img = [1, 2, 3, 4, 5, 6].map((i) => Object.assign(new Image(), { src: `./img/${i}.jpg` }));
 let call = null, caption = { who: "", text: "" }, slide = { brief: 0, uploader: 0, style_guide: 0 }, photos = 0, title = "", glow = 0;
 
 // ---------- the picture (drawn on a canvas so the page can record itself with the sound) ----------
@@ -38,13 +38,12 @@ function draw() {
   put("uploader", 250, "Your photos", (t) => { for (let i = 0; i < 4; i++) { const x = 76 + i * 143; if (i < photos) pic(i + 2, x, t + 24, 130, 140); else { g.setLineDash([8, 8]); box(x, t + 24, 130, 140, 18, "#f5f5f7", "#d6d6dc"); g.setLineDash([]); } } });
 }
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-new Worker("/estalon-live/tick.js").onmessage = draw;
+onTick(draw);
 
 // ---------- helpers for the scripted person ----------
-const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
-const line = async (n) => call.ctx.decodeAudioData(await (await fetch(`/estalon-live/audio/${n}.mp3`)).arrayBuffer());
+const line = async (n) => call.ctx.decodeAudioData(await (await fetch(`./audio/${n}.mp3`)).arrayBuffer());
 /** Estalon has really finished: the model is done and the last sound has been heard. */
-async function quietNow(ms = 900, max = 45000) { const t = performance.now(); let q = 0; while (performance.now() - t < max) { q = !call.talking && !call.speaking && !call.waitingFirst ? q + 50 : 0; if (q >= ms) return true; await wait(50); } return false; }
+async function quietNow(ms = 900, max = 45000) { const t = performance.now(); let busy = t; while (performance.now() - t < max) { if (call.talking || call.speaking || call.waitingFirst) busy = performance.now(); else if (performance.now() - busy >= ms) return true; await wait(30); } return false; }
 async function say(n, text) { const b = await line(n); caption = { who: "me", text }; await call.say(b, text); await wait(300); return quietNow(); }
 function begin(extra = {}) { call = new Call({ code, quiet, lang: P.get("lang") || "en", voice: P.get("voice") || "Kore", model: P.get("model") || undefined, blocking: P.has("blocking"), onWords: (who, text) => { if (who === "estalon") caption = { who, text }; else if (call.stream) caption = { who, text }; }, ...extra }); window.call = call; photos = 0; return call.start().then(() => call.tapeStart(stage)); }
 const done = async (kind) => { const r = await call.end(kind); window.result = { ...r, events: call.events, record: call.record, log: call.log }; return r; };
@@ -58,6 +57,7 @@ const T = {
     const u = say("a3", "Okay, good. I have fifty new products, all hoodies. Let me give you the photos."); await u;
     for (photos = 0; photos < 4; photos++) await wait(260); call.note("the person added 50 photos, all uploaded");
     await say("a4", "بدي ياهن بنفس الستايل، بس الضو يكون أدفى شوي.");
+    await say("c1", "Walk me through where we are. Start with the brief, then the look, then the photos. Put each one away as you finish it, and keep talking.");
     await say("a5", "Photos are in. You can close that now, and the style too. Tell me what you understood.");
     await say("a6", "Perfect. Launch it."); await wait(600); return done("test1");
   },

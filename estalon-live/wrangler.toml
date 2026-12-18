@@ -1,0 +1,11 @@
+# Estalon Live: the new, separate Estalon (Desk #928). Its own Worker and its own address.
+# The Estalon that clients use today is the folder /estalon/ of the wholesale Worker. Nothing here touches it.
+# Cloudflare builds this Worker from this folder only (root directory: estalon-live).
+name = "estalon-live"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "."
+binding = "ASSETS"
+run_worker_first = true

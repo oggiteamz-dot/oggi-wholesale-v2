@@ -4,6 +4,12 @@
 const FN = "https://olaipgdckbgjediddloj.supabase.co/functions/v1/estalon-live";
 const WS = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
 
+/** Waiting that keeps its pace when the page is in the background (a plain timer there slows down to once a second). */
+const clock = new Worker(new URL("./tick.js", import.meta.url)), due = new Set();
+clock.onmessage = () => { const t = performance.now(); for (const d of due) if (t >= d.at) { due.delete(d); d.ok(); } };
+export const sleep = (ms) => new Promise((ok) => due.add({ at: performance.now() + ms, ok }));
+export const onTick = (fn) => clock.addEventListener("message", fn);
+
 export async function server(code, body) {
   const r = await fetch(FN, { method: "POST", headers: { "content-type": "application/json", "x-estalon-code": code }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
@@ -58,7 +64,7 @@ export class Call {
   async sound() {
     const ctx = this.ctx = new AudioContext({ latencyHint: "interactive" });
     await ctx.resume();
-    await ctx.audioWorklet.addModule("/estalon-live/mic-worklet.js");
+    await ctx.audioWorklet.addModule(new URL("./mic-worklet.js", import.meta.url));
     this.out = ctx.createGain();                           // everything Estalon says
     this.tape = ctx.createMediaStreamDestination();        // what the recording hears: both sides
     this.out.connect(this.tape);
@@ -91,7 +97,7 @@ export class Call {
     const n = ctx.createBufferSource(); n.buffer = buf; n.connect(this.out);
     const late = this.nextAt && this.nextAt < ctx.currentTime && this.inTurn ? ctx.currentTime - this.nextAt : 0;   // a hole inside a sentence
     if (late > 0.02) this.ev("gap", { ms: Math.round(late * 1000) });
-    const at = Math.max(ctx.currentTime + (this.inTurn ? 0.005 : 0.08), this.nextAt); n.start(at); this.nextAt = at + buf.duration;
+    const at = Math.max(ctx.currentTime + (this.inTurn ? 0.005 : 0.16), this.nextAt); n.start(at); this.nextAt = at + buf.duration;
     this.inTurn = true; this.sources.add(n); n.onended = () => this.sources.delete(n);
     this.lastVoice = performance.now();
   }
@@ -114,12 +120,28 @@ export class Call {
       if (!this.talking) { this.talking = true; this.ev("estalon_start"); }
       this.play(unb64(p.inlineData.data));
     }
+    if (c.interrupted || (c.turnComplete && this.talking)) { this.cues(true); this.said = ""; }
     if (c.turnComplete) { this.inTurn = false; this.talking = false; this.ev("estalon_done", { sound_left: +Math.max(0, this.nextAt - this.ctx.currentTime).toFixed(2) }); }
   }
   words(who, text) {
     const last = this.record[this.record.length - 1];
     if (last?.who === who) last.text += text; else this.record.push({ who, text, t: +this.now().toFixed(2) });
     this.o.onWords?.(who, this.record[this.record.length - 1].text);
+    if (who === "estalon") { this.said = (this.said || "") + text; this.cues(); }
+  }
+  /** Panels that wait for a word: done at the moment that word is HEARD, not when it arrives (the sound arrives early and queues up). */
+  cues(all = false) {
+    const plain = (x) => x.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, "").replace(/\s+/g, " ").trim(), heard = plain(this.said || "");
+    while (this.waiting?.length) {
+      const c = this.waiting[0], at = heard.indexOf(plain(c.args.cue), c.after || 0); if (at < 0 && !all) return;
+      this.waiting.shift(); if (this.waiting[0]) this.waiting[0].after = Math.max(0, at);
+      sleep(Math.max(0, (this.nextAt - this.ctx.currentTime) * 1000)).then(() => this.panel(c.name, c.args, at < 0 ? "end" : "word"));
+    }
+  }
+  panel(name, a, how = "now") {
+    const open = this.panels.includes(a.panel), mid = this.speaking;
+    if (name === "open_panel" && !open) this.panels.push(a.panel); if (name === "close_panel") this.panels = this.panels.filter((p) => p !== a.panel);
+    this.ev("panel", { what: name, panel: a.panel, how, while_talking: mid });
   }
   count(s, u) {
     const by = (list, k) => (list ?? []).filter((x) => x.modality === k).reduce((a, x) => a + (x.tokenCount || 0), 0), g = (this.used ??= { text_in: 0, audio_in: 0, image_in: 0, text_out: 0, audio_out: 0, turns: 0 });
@@ -127,12 +149,11 @@ export class Call {
     g.text_out += by(u.responseTokensDetails, "TEXT") + (u.thoughtsTokenCount || 0); g.audio_out += by(u.responseTokensDetails, "AUDIO"); g.turns++;
   }
   tool(s, f) {
-    const a = f.args ?? {}, mid = this.speaking;
-    let result = "ok";
-    if (f.name === "open_panel") { if (!this.panels.includes(a.panel)) this.panels.push(a.panel); else result = "already open"; }
-    else if (f.name === "close_panel") { if (this.panels.includes(a.panel)) this.panels = this.panels.filter((p) => p !== a.panel); else result = "was not open"; }
-    else if (f.name === "update_brief") Object.assign(this.brief, a);
-    this.ev("tool", { name: f.name, args: a, while_talking: mid, result });
+    const a = f.args ?? {}; let result = "ok";
+    if (f.name === "update_brief") Object.assign(this.brief, a);
+    else if (a.cue) (this.waiting ??= []).push({ name: f.name, args: a });
+    else this.panel(f.name, a);
+    this.ev("tool", { name: f.name, args: a });
     s.send({ toolResponse: { functionResponses: [{ id: f.id, name: f.name, response: { result, scheduling: "SILENT" } }] } });
   }
   note(text) { this.ev("note", { text }); this.record.push({ who: "screen", text, t: +this.now().toFixed(2) }); this.active?.note(`[screen] ${text}`); }
@@ -161,7 +182,7 @@ export class Call {
       // a real pause: Estalon has finished, its sound has played out, and the person has been quiet for a moment
       const since = performance.now();
       while (!(!this.talking && !this.speaking && performance.now() - this.lastMe > 600 && performance.now() - this.lastVoice > 600 && !this.waitingFirst)) {
-        if (performance.now() - since > 60000) break; await new Promise((ok) => setTimeout(ok, 40));
+        if (performance.now() - since > 60000) break; await sleep(30);
       }
       const more = this.text(upto); // what was said while the log was being written
       if (more) s.note(`Said since the log was written, word for word:\n${more}\n${this.turn()}`); else s.note(this.turn());
@@ -180,12 +201,12 @@ export class Call {
     this.rec.ondataavailable = (e) => e.data.size && this.bits.push(e.data); this.rec.start(1000); this.ev("tape");
   }
   async end(kind = "call") {
-    const left = Math.max(0, this.nextAt - this.ctx.currentTime); await new Promise((ok) => setTimeout(ok, left * 1000 + 500));
+    const left = Math.max(0, this.nextAt - this.ctx.currentTime); await sleep(left * 1000 + 500);
     let name = null;
     if (this.rec) {
       await new Promise((ok) => { this.rec.onstop = ok; this.rec.stop(); });
       const blob = new Blob(this.bits, { type: this.rec.mimeType.split(";")[0] }); this.blob = blob;
-      const put = async (n, body, type) => { const { url } = await server(this.o.code, { do: "keep", name: n }); const r = await fetch(url, { method: "PUT", headers: { "content-type": type }, body }); if (!r.ok) throw new Error("upload " + r.status); return new URL(url).pathname.split("/estalon-live/")[1]; };
+      const put = async (n, body, type) => { const { url } = await server(this.o.code, { do: "keep", name: n }); const r = await fetch(url, { method: "PUT", headers: { "content-type": type }, body }); if (!r.ok) throw new Error("upload " + r.status); return new URL(url).pathname.split("/")[1]; };
       name = await put(`${kind}.${blob.type.includes("mp4") ? "mp4" : "webm"}`, blob, blob.type);
       this.ev("end", { name });
       await put(`${kind}.json`, new Blob([JSON.stringify({ kind, ua: navigator.userAgent, events: this.events, record: this.record, log: this.log, brief: this.brief, used: this.used })], { type: "application/json" }), "application/json");
