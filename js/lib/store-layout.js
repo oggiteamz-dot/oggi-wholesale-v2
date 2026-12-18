@@ -13,6 +13,17 @@ const key = (s) => String(s ?? "").trim().toLowerCase();
 export const MAX_SLIDES = 6;
 export const SECTIONS = ["offer", "fresh", "collection", "howto", "others"];
 
+export const CTA_TARGETS = ["collection", "category", "product", "offer", "signup"];
+
+/** { to, key } for the banner's button, or null when nothing (or nonsense) was chosen. */
+export function normaliseCta(raw) {
+  const to = String(raw?.to || "");
+  if (!CTA_TARGETS.includes(to)) return null;
+  const k = String(raw?.key || "").trim();
+  if ((to === "category" || to === "product") && !k) return null;
+  return to === "category" ? { to, key: key(k) } : to === "product" ? { to, key: k } : { to };
+}
+
 /** A layout of the right shape, whatever came in (null, {}, an old row). */
 export function normaliseLayout(raw) {
   const l = raw && typeof raw === "object" ? raw : {};
@@ -33,7 +44,10 @@ export function normaliseLayout(raw) {
   }
   const sections = {};
   for (const s of SECTIONS) sections[s] = !(l.sections && l.sections[s] === false);
-  return { v: 1, slides, cats, sections, media: l.media !== false };
+  const out = { v: 1, slides, cats, sections, media: l.media !== false };
+  const cta = normaliseCta(l.cta);   // Desk #942: what the banner's button opens; absent until the wholesaler chooses
+  if (cta) out.cta = cta;
+  return out;
 }
 
 /** True when the wholesaler switched a home shelf off. */

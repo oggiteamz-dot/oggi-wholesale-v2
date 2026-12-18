@@ -53,8 +53,6 @@ Object.assign(AR, {
   "Could not save that just now": "تعذّر الحفظ الآن",
   "{n} pcs": "{n} قطعة",
   "Min {n} per colour": "الحد الأدنى {n} لكل لون",
-  "{n} more to reach the minimum": "{n} إضافية للوصول إلى الحد الأدنى",
-  "Minimum reached": "تم الوصول إلى الحد الأدنى",
   "{n} left": "متبقٍ {n}",
   "Sold out": "نفدت",
   "Total": "المجموع",
@@ -492,14 +490,6 @@ export function accordionSheet(card, p, { wid, locationId, pricing = {}, currenc
   const lines = () => cart.get(wid);
   const colourQty = (c) => (sizes.length ? sizes : [null]).reduce((n, s) => { const v = vAt(c, s); return n + (v ? variantQty(lines(), v.id) : 0); }, 0);
 
-  function minChip(n) {
-    const min = Number(p.moqPerColour) || 0;
-    if (!min) return "";
-    if (n <= 0) return `<span class="r164-min">${esc(t("Min {n} per colour", { n: min }))}</span>`;
-    if (n < min) return `<span class="r164-min is-short">${esc(t("{n} more to reach the minimum", { n: min - n }))}</span>`;
-    return `<span class="r164-min is-met">✓ ${esc(t("Minimum reached"))}</span>`;
-  }
-
   function paint() {
     colours.forEach((c) => open.add(c));   // Desk #829 (fix C): every colour always open on the product page
     acc.innerHTML = colours.map((c) => {
@@ -523,7 +513,7 @@ export function accordionSheet(card, p, { wid, locationId, pricing = {}, currenc
       return `<div class="r164-col${isOpen ? " is-open" : ""}${n ? " has-qty" : ""}" data-c="${esc(c)}">
         <button type="button" class="r164-colhead" aria-expanded="${isOpen}" aria-label="${esc(t("Open {colour}", { colour: c }))}">
           ${pic.url ? `<img class="r164-cut is-${esc(pic.kind)}" src="${esc(pic.url)}" alt="" loading="lazy">` : `<i class="r164-dot"></i>`}
-          <span class="r164-cn"><b>${esc(c)}</b>${minChip(n)}</span>
+          <span class="r164-cn"><b>${esc(c)}</b></span>
           <span class="r164-cq">${n ? esc(t("{n} pcs", { n })) : ""}</span>
           <span class="r164-chev" aria-hidden="true">›</span>
         </button>

@@ -91,7 +91,7 @@ export function buildQuickDraft(form = {}) {
       skus.add(sku);
       variants.push({
         sku, color: c, size: s, colorHex: hexOf(c),
-        price: String(Math.round(price * 100) / 100), cost: "", retailPrice: "", moqQty: 1, barcode: "",
+        price: String(Math.round(price * 100) / 100), cost: "", retailPrice: "", barcode: "",
         openingStock: qty, // opening stock for this cell — read by allocationsFor()
       });
     }
@@ -106,7 +106,6 @@ export function buildQuickDraft(form = {}) {
       material: String(form.material || "").trim(),
       description: "",
       sellingModel: "open",
-      moqQty: 1,
       locationId: form.locationId || null,
       supplierId: null,
       barcode: "",
