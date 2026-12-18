@@ -15,6 +15,7 @@
 
 import { supabase, sbCall } from "../lib/supabase-client.js";
 import { listCatalogs } from "./catalogs.js";
+import { shapeGoods } from "../lib/store-visitor.js";   // Desk #942
 
 /** The storefront's own address inside this app. */
 export function storefrontHash(slug) {
@@ -73,6 +74,30 @@ export async function storefrontPreview(slug) {
     id: r.product_id, name: r.name, category: r.category || "",
     imageUrl: r.image_url || "", colours: Number(r.colours) || 0,
   }));
+}
+
+/** Desk #942 (176): the same goods with every colour, every picture, sizes and fabric. Still never a price.
+ *  Falls back to the short list if the server does not know the newer question. */
+export async function storefrontGoods(slug) {
+  if (!slug) return [];
+  const { data, error } = await sbCall(supabase.rpc("v2_storefront_goods", { p_slug: slug }));
+  if (error || !Array.isArray(data)) return (await storefrontPreview(slug)).map((p) => ({ ...p, primaryImage: p.imageUrl, colors: [], sizes: [], variants: [] }));
+  return shapeGoods(data);
+}
+
+/** The banner's button (176): what it says and what it opens. to: collection | category | product | offer | signup */
+export async function setStorefrontButton({ id, text = "", to = "collection", key = null }) {
+  const { data, error } = await sbCall(supabase.rpc("v2_set_storefront_button", { p_id: id, p_text: text || null, p_to: to, p_key: key || null }));
+  const r = Array.isArray(data) ? data[0] : null;
+  if (error || !r) return { ok: false, msg: error?.message || "Could not save. Check your connection and try again." };
+  return { ok: !!r.ok, msg: r.msg };
+}
+
+/** The storefront a sign-up link belongs to (177), or null. */
+export async function storefrontForSignup(token) {
+  if (!token) return null;
+  const { data } = await sbCall(supabase.rpc("v2_storefront_for_signup", { p_token: token }));
+  return typeof data === "string" && data ? data : null;
 }
 
 /** For a signed-in buyer: the ids of the products this storefront shows them. */

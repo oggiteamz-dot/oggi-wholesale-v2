@@ -115,7 +115,7 @@ export async function getCatalog(wid) {
     // would fail outright. Keep this list explicit: adding a sensitive column
     // to the table must never silently start publishing it.
     supabase.from("v2_product_variants")
-      .select("id,product_id,sku,price,compare_at_price,retail_price,extra_attrs,moq_qty,barcode,image_url,images,archived")
+      .select("id,product_id,sku,price,compare_at_price,retail_price,extra_attrs,barcode,image_url,images,archived")
       .in("product_id", productIds).eq("archived", false)
   );
   const variantIds = (variants || []).map((v) => v.id);
@@ -176,7 +176,6 @@ function shapeVariant(v, avail) {
     onHand: avail ? Number(avail.total_on_hand) : 0,
     reserved: avail ? Number(avail.total_reserved) : 0,
     // Batch 6: SKU-level MOQ + optional retail/MSRP for margin display.
-    moqQty: v.moq_qty || 1,
     retailPrice: v.retail_price != null ? Number(v.retail_price) : null,
     // Batch 13: photography for the hologram/360 viewer -- both are
     // opt-in and commonly empty (see js/lib/animations/product-hologram.js
@@ -217,8 +216,6 @@ function shapeProduct(p, vs) {
       variants: vs,
       // Batch 6: product-level MOQ (aggregated across every colour/size of
       // this product), with a separate reorder threshold when set.
-      moqQty: p.moq_qty || 1,
-      moqReorderQty: p.moq_reorder_qty != null ? Number(p.moq_reorder_qty) : null,
       // Batch 5. How many pieces ONE orderable unit of this product is.
       //
       // Hadi, 20 Aug 2026: "Let's say the MOQ is 20 -- every single time they
@@ -235,7 +232,6 @@ function shapeProduct(p, vs) {
       // Minimum pieces per COLOUR (migration 063). The server enforces it in
       // v2_enforce_selling_model; the card needs it to say so before the
       // buyer reaches checkout and is refused.
-      moqPerColour: p.moq_per_colour != null ? Number(p.moq_per_colour) : null,
       // Batch 5. Photography, grouped by colour, so the card can show the
       // picture for whichever swatch is selected.
       //
@@ -416,10 +412,7 @@ function groupCatalogRows(data) {
           created_at: r.created_at,
           selling_model: r.selling_model,
           ratio_curve: r.ratio_curve,
-          moq_qty: r.moq_qty,
-          moq_reorder_qty: r.moq_reorder_qty,
           base_unit: r.base_unit,
-          moq_per_colour: r.moq_per_colour,
           catalog_only: r.catalog_only,
           highlighted: r.highlighted,
           category: r.category,   // Chat 6 (Desk #778): shop by category reads this
@@ -436,7 +429,6 @@ function groupCatalogRows(data) {
       compare_at_price: r.compare_at_price,
       retail_price: r.retail_price,
       extra_attrs: r.extra_attrs,
-      moq_qty: r.variant_moq_qty,
       image_url: r.image_url,
       images: r.images,
     }, r.catalog_only ? { total_available: UNCOUNTED, total_on_hand: 0, total_reserved: 0 } : {   // 173: stock not counted = can be ordered

@@ -36,7 +36,7 @@ export async function extractCatalogFromImage(file) {
   if (error) return { ok: false, reason: "network_error", message: error.message || "Could not reach the AI import service." };
   if (!data?.ok) return { ok: false, reason: data?.reason || "unknown", message: data?.message || "AI extraction failed." };
 
-  const headers = ["product_name", "sku", "color", "size", "price", "cost", "moq_qty", "barcode"];
+  const headers = ["product_name", "sku", "color", "size", "price", "cost", "barcode"];
   const rows = (data.rows || []).map((r) => ({
     product_name: r.product_name ?? "",
     sku: r.sku ?? "",
@@ -44,7 +44,6 @@ export async function extractCatalogFromImage(file) {
     size: r.size ?? "",
     price: r.price == null ? "" : String(r.price),
     cost: r.cost == null ? "" : String(r.cost),
-    moq_qty: r.moq_qty == null ? "" : String(r.moq_qty),
     barcode: r.barcode ?? "",
   }));
   return { ok: true, headers, rows };

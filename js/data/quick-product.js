@@ -21,6 +21,7 @@
 
 import { supabase, sbCall } from "../lib/supabase-client.js";
 import { createProduct } from "./products-admin.js";
+import { uploadProductImage } from "./uploads.js";   // Desk #942
 import { createPack } from "./prepacks.js";   // 13 Dec 2026: packs made from Quick add
 import { packsForSelling } from "../lib/colour-order.js";
 import { applyQuickCutouts } from "./cutouts.js";   // 13 Dec 2026, 00:40: each colour's see-through cut-out
@@ -105,6 +106,18 @@ export async function usedCategories(wid) {
   return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
 }
 
+// Desk #942 (18 Dec 2026): a colour's photo goes up the moment it is added, so Create does not wait for it.
+const early = new WeakMap();
+export function startQuickUpload(wid, state, file) {
+  if (!file || early.has(file) || !globalThis.crypto?.randomUUID) return;
+  state.draftId ||= crypto.randomUUID();
+  early.set(file, uploadProductImage({ file, wid, productId: state.draftId }).catch(() => null));
+}
+const quickUploader = async (o) => {
+  const sent = early.has(o.file) ? await early.get(o.file) : null;
+  return sent?.ok ? sent : uploadProductImage(o);
+};
+
 /**
  * Create from the quick form. Never blocks on photos or AI: none are sent.
  * Returns createProduct()'s answer plus { productId, code }.
@@ -118,7 +131,8 @@ export async function quickCreate(wid, form) {
   if (colourPhotos.files.length) { built.draft.photos = colourPhotos.files; built.draft.coloursPhotos = colourPhotos.coloursPhotos; }
   const sellCheck = checkQuickSelling(form);
   if (!sellCheck.ok) return sellCheck;
-  const res = await createProduct(wid, built.draft);
+  if (form.draftId) built.draft.id = form.draftId;
+  const res = await createProduct(wid, built.draft, { uploader: quickUploader });
   if (!res.ok) {
     const msg = String(res.error || "");
     if (/v2_products_code_per_store_uq|duplicate key/i.test(msg) && /code|source_ref|v2_products_code/i.test(msg)) {

@@ -1,23 +1,18 @@
-// OGGI Wholesale v2 — wholesaler-side pricing/MOQ admin (Batch 6)
+// OGGI Wholesale v2 — wholesaler-side pricing admin (Batch 6)
 import { supabase, sbCall } from "../lib/supabase-client.js";
 
-/** Everything one product's pricing panel needs in one call: its own
- * MOQ fields, its tiers, and its variants' SKU-level MOQ + retail price. */
+/** Everything one product's pricing panel needs in one call: its
+ * quantity prices, and its variants' retail price and barcode. */
 export async function getProductPricing(productId) {
-  const [{ data: product }, { data: tiers }, { data: variants }] = await Promise.all([
-    sbCall(supabase.from("v2_products").select("id, moq_qty, moq_reorder_qty").eq("id", productId).maybeSingle()),
+  const [{ data: tiers }, { data: variants }] = await Promise.all([
     sbCall(supabase.from("v2_pricing_tiers").select("*").eq("product_id", productId).order("min_qty", { ascending: true })),
-    sbCall(supabase.from("v2_product_variants").select("id, sku, price, moq_qty, retail_price, extra_attrs, reorder_point, reorder_qty, lead_time_days, barcode, image_url, images").eq("product_id", productId).eq("archived", false)),
+    sbCall(supabase.from("v2_product_variants").select("id, sku, price, retail_price, extra_attrs, reorder_point, reorder_qty, lead_time_days, barcode, image_url, images").eq("product_id", productId).eq("archived", false)),
   ]);
   return {
-    moqQty: product?.moq_qty ?? 1,
-    moqReorderQty: product?.moq_reorder_qty ?? null,
-    // migration 063 — minimum units of EACH colour, summed across sizes
-    moqPerColour: product?.moq_per_colour ?? null,
     tiers: (tiers || []).map((t) => ({ id: t.id, minQty: t.min_qty, unitPrice: Number(t.unit_price) })),
     variants: (variants || []).map((v) => ({
       id: v.id, sku: v.sku, price: Number(v.price ?? 0),
-      moqQty: v.moq_qty ?? 1, retailPrice: v.retail_price != null ? Number(v.retail_price) : null,
+      retailPrice: v.retail_price != null ? Number(v.retail_price) : null,
       color: v.extra_attrs?.color, size: v.extra_attrs?.size,
       // Batch 9: reorder-point automation fields, all nullable -- a SKU
       // with none of these set never generates a reorder suggestion.
@@ -60,30 +55,12 @@ export async function setSellingModel(productId, model) {
   );
 }
 
-export async function setProductMoq(productId, { moqQty, moqReorderQty, moqPerColour }) {
-  return sbCall(supabase.from("v2_products").update({
-    moq_qty: moqQty, moq_reorder_qty: moqReorderQty === "" || moqReorderQty == null ? null : moqReorderQty,
-    // Sent as undefined-safe: an explicit null CLEARS the colour rule,
-    // which is a real thing a wholesaler wants to do. Only `undefined`
-    // means "leave it alone", so callers that don't know about this
-    // field cannot wipe it by omission.
-    ...(moqPerColour === undefined ? {} : {
-      moq_per_colour: moqPerColour === "" || moqPerColour == null ? null : parseInt(moqPerColour, 10),
-    }),
-    updated_at: new Date().toISOString(),
-  }).eq("id", productId));
-}
-
 export async function addTier(productId, minQty, unitPrice) {
   return sbCall(supabase.from("v2_pricing_tiers").insert({ product_id: productId, min_qty: minQty, unit_price: unitPrice }));
 }
 
 export async function removeTier(tierId) {
   return sbCall(supabase.from("v2_pricing_tiers").delete().eq("id", tierId));
-}
-
-export async function setVariantMoq(variantId, moqQty) {
-  return sbCall(supabase.from("v2_product_variants").update({ moq_qty: moqQty, updated_at: new Date().toISOString() }).eq("id", variantId));
 }
 
 export async function setVariantRetailPrice(variantId, retailPrice) {
@@ -136,19 +113,4 @@ export async function setVariantImages(variantId, urls) {
     images: cleaned.map((url) => ({ url })),
     updated_at: new Date().toISOString(),
   }).eq("id", variantId));
-}
-
-/** Order-level MOQ lives on v2_wholesalers (Batch 5's mirror table), not
- * per-product -- one wholesaler-wide minimum. */
-export async function getOrderMinimums(wid) {
-  const { data } = await sbCall(supabase.from("v2_wholesalers").select("order_min_qty, order_min_value").eq("wid", wid).maybeSingle());
-  return { orderMinQty: data?.order_min_qty ?? null, orderMinValue: data?.order_min_value != null ? Number(data.order_min_value) : null };
-}
-
-export async function setOrderMinimums(wid, { orderMinQty, orderMinValue }) {
-  return sbCall(supabase.from("v2_wholesalers").update({
-    order_min_qty: orderMinQty === "" || orderMinQty == null ? null : orderMinQty,
-    order_min_value: orderMinValue === "" || orderMinValue == null ? null : orderMinValue,
-    updated_at: new Date().toISOString(),
-  }).eq("wid", wid));
 }

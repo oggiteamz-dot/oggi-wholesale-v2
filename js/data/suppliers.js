@@ -14,7 +14,7 @@
 
 import { supabase, sbCall } from "../lib/supabase-client.js";
 
-const COLS = "id, wid, name, contact_name, phone, email, address, country, ref_code, notes, sells, brands, moq, lead_time, payment_terms, currency, website, whatsapp, instagram, catalog_url, rating, status, last_contacted, archived, created_at";
+const COLS = "id, wid, name, contact_name, phone, email, address, country, ref_code, notes, sells, brands, lead_time, payment_terms, currency, website, whatsapp, instagram, catalog_url, rating, status, last_contacted, archived, created_at";
 
 function shape(r) {
   return {
@@ -30,7 +30,6 @@ function shape(r) {
     notes: r.notes || "",
     sells: r.sells || [],
     brands: r.brands || [],
-    moq: r.moq || "",
     leadTime: r.lead_time || "",
     paymentTerms: r.payment_terms || "",
     currency: r.currency || "",
@@ -64,20 +63,10 @@ function toList(value) {
     });
 }
 
-/** The four fields Hadi made mandatory. Returned as a message naming ALL the
- *  missing ones at once -- telling someone about one missing field, then
- *  another after they fix it, is the slowest possible way to fill a form. */
+/** Only the name is needed (Desk #942, 18 Dec 2026: contact, phone, country, address, what they sell and their brands are
+ *  all optional). Returns the sentence to show, or null. */
 export function missingRequired(form) {
-  const missing = [];
-  if (!String(form?.name || "").trim()) missing.push("name");
-  if (!String(form?.contactName || "").trim()) missing.push("contact person");
-  if (!String(form?.phone || "").trim()) missing.push("phone");
-  if (!String(form?.address || "").trim() && !String(form?.country || "").trim()) missing.push("location");
-  if (!missing.length) return null;
-  const list = missing.length === 1
-    ? missing[0]
-    : `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}`;
-  return `A supplier needs a ${list}.`;
+  return String(form?.name || "").trim() ? null : "Give the supplier a name. The rest is optional.";
 }
 
 /** One supplier, shaped like every other one. Lives here rather than being
@@ -119,7 +108,6 @@ export async function createSupplier(wid, form) {
       notes: form.notes?.trim() || null,
       sells: toList(form.sells),
       brands: toList(form.brands),
-      moq: form.moq?.trim() || null,
       lead_time: form.leadTime?.trim() || null,
       payment_terms: form.paymentTerms?.trim() || null,
       currency: form.currency?.trim() || null,
@@ -155,7 +143,7 @@ export async function updateSupplier(id, form) {
   const map = {
     contactName: "contact_name", phone: "phone", email: "email",
     address: "address", country: "country", refCode: "ref_code", notes: "notes",
-    moq: "moq", leadTime: "lead_time", paymentTerms: "payment_terms",
+    leadTime: "lead_time", paymentTerms: "payment_terms",
     currency: "currency", website: "website", whatsapp: "whatsapp",
     instagram: "instagram", catalogUrl: "catalog_url",
   };
