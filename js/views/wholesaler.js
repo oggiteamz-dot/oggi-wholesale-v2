@@ -74,6 +74,7 @@ import { banClient, unbanClient, BAN_REASONS, banReasonLabel, getLiveBansByClien
 import { renderClientForm } from "../components/client-form.js";
 import { roleLinksCard } from "../components/role-links.js";   // Desk #963
 import { loginDetailsButton, openLoginDetails } from "../components/login-details.js";
+import { storeIsOff, closedStoreCard } from "../components/closed-store.js";   // Desk #973
 import { compareSizes } from "../lib/size-order.js";
 import { storeOwners } from "../data/access-links.js";
 import { voicePlayer } from "../components/voice-note.js";
@@ -3061,6 +3062,12 @@ async function clientsView(outlet) {
   // card says what a share link does DIFFERENTLY rather than calling the
   // invitation old -- a screen that quietly disparages a working feature is
   // how a feature gets removed without anybody approving its removal.
+  // Desk #973: in a switched-off store every door below leads nowhere, so the reason takes their place. They are still
+  // built, on a sheet nobody sees, which keeps one path through this screen.
+  const off = await storeIsOff(wid);
+  const doors = off ? document.createElement("div") : outlet;
+  if (off) outlet.appendChild(closedStoreCard(session.wholesalerName || wid));
+
   const links = document.createElement("button");
   links.type = "button";
   links.className = "card no-print";
@@ -3074,14 +3081,14 @@ async function clientsView(outlet) {
     <span class="btn btn-secondary btn-sm" style="flex:none;pointer-events:none;">Open</span>
   `;
   links.addEventListener("click", () => { window.location.hash = "#/wholesaler/links"; });
-  outlet.insertBefore(links, outlet.children[1] || null);
+  doors.insertBefore(links, doors.children[1] || null);
   // 142 (Chat 2): open or closed, and the store's own sign-up link, right where clients are.
-  outlet.insertBefore(renderStoreAccessCard({ compact: true }), outlet.children[1] || null);
+  doors.insertBefore(renderStoreAccessCard({ compact: true }), doors.children[1] || null);
 
   const invites = document.createElement("div");
   invites.className = "card no-print";
   invites.style.cssText = "padding:14px 16px;margin-bottom:14px;";
-  outlet.insertBefore(invites, outlet.children[1] || null);
+  doors.insertBefore(invites, doors.children[1] || null);
 
   async function paintInvites() {
     const rows = await listMyInvites();
@@ -3311,7 +3318,7 @@ async function clientsView(outlet) {
   // the login in ONE transaction, then shows the password exactly once.
   // Everything optional is folded away behind "Add more details" so the
   // common case stays six fields wide.
-  outlet.appendChild(renderClientForm({
+  doors.appendChild(renderClientForm({
     onCreated: () => { outlet.innerHTML = ""; clientsView(outlet); },
   }));
 
@@ -3344,7 +3351,7 @@ async function clientsView(outlet) {
   outlet.appendChild(stats);
 
   if (!clients.length) {
-    outlet.appendChild(emptyState({ icon: "👥", title: "No clients yet", body: "Add your first client above." }));
+    outlet.appendChild(emptyState({ icon: "👥", title: "No clients yet", body: off ? "" : "Add your first client above." }));
     return;
   }
 
@@ -3387,7 +3394,7 @@ async function clientsView(outlet) {
       ${isBanned ? "" : `<button class="btn btn-ghost btn-sm" data-action="deactivate">Deactivate</button>`}
     `;
 
-    row.querySelector('[data-action="ban"]').before(loginDetailsButton({ clientId: c.id }));   // Desk #963: see, reset, send again
+    if (!off) row.querySelector('[data-action="ban"]').before(loginDetailsButton({ clientId: c.id }));   // Desk #963: see, reset, send again
     row.style.flexWrap = "wrap";
     row.querySelector('[data-action="ban"]').addEventListener("click", async () => {
       if (isBanned) {
@@ -3512,7 +3519,9 @@ async function teamView(outlet) {
   const wid = session.wid;
   const again = () => { outlet.innerHTML = ""; teamView(outlet); };
   outlet.appendChild(pageHeader("Team & Buyers", "Who can get into your store, and how to let somebody in."));
-  outlet.appendChild(roleLinksCard());   // Desk #963: one link per role
+  const off = await storeIsOff(wid);   // Desk #973: a switched-off store gets the reason, not links that cannot work
+  if (off) outlet.appendChild(closedStoreCard(session.wholesalerName || wid));
+  else outlet.appendChild(roleLinksCard());   // Desk #963: one link per role
 
   // Desk #963: making a salesperson by hand ends on the sheet with their link, username and password, ready to send.
   const form = document.createElement("form");
@@ -3524,7 +3533,7 @@ async function teamView(outlet) {
       <label><span>Password (optional)</span><input class="input" id="team-pass" type="text" autocomplete="off" dir="ltr" placeholder="Empty: they choose"></label>
       <button class="btn btn-primary" id="team-create" type="submit">Add salesperson</button></div>
     <div class="x9-msg" role="alert" style="margin-top:8px"></div>`;
-  outlet.appendChild(form);
+  if (!off) outlet.appendChild(form);
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const v = (id) => form.querySelector(id).value.trim(), msg = form.querySelector(".x9-msg");
@@ -3563,16 +3572,16 @@ async function teamView(outlet) {
     const c = person(shop || a.actor_label, `@${esc(a.username)}${shop && shop !== a.actor_label ? ` · ${esc(a.actor_label)}` : ""}${a.active ? "" : " · switched off"}`, !a.active);
     c.setAttribute("data-account-id", a.id);
     const acts = c.querySelector(".x9-acts");
-    if (a.active) acts.appendChild(loginDetailsButton({ accountId: a.id }, { onChange: again }));
-    const off = document.createElement("button");
-    off.type = "button"; off.className = "btn btn-ghost btn-sm"; off.textContent = a.active ? "Switch off" : "Switch on";
-    off.addEventListener("click", async () => {
+    if (a.active && !off) acts.appendChild(loginDetailsButton({ accountId: a.id }, { onChange: again }));
+    const sw = document.createElement("button");
+    sw.type = "button"; sw.className = "btn btn-ghost btn-sm"; sw.textContent = a.active ? "Switch off" : "Switch on";
+    sw.addEventListener("click", async () => {
       if (a.active && !(await confirmAction({ title: `Switch off ${shop || a.actor_label}?`, body: "They cannot sign in until you switch them on again. Their orders stay.", confirmLabel: "Switch off" }))) return;
       await setPortalAccountActive(a.id, !a.active);
       toast(`${shop || a.actor_label} is ${a.active ? "off" : "on"}`, { type: "default" });
       again();
     });
-    acts.appendChild(off);
+    acts.appendChild(sw);
     return c;
   };
 
@@ -3581,9 +3590,9 @@ async function teamView(outlet) {
   owners.forEach((o) => { const c = person(o.name, `@${esc(o.username)}${o.me ? " · you" : ""}`); c.querySelector(".x9-acts").remove(); og.appendChild(c); });
   const sg = section("Salespeople", reps.length);
   if (reps.length) reps.forEach((a) => sg.appendChild(accountCard(a)));
-  else sg.innerHTML = `<p class="x9-sub" style="margin:0">Nobody yet. Send the Salesperson link above.</p>`;
+  else sg.innerHTML = `<p class="x9-sub" style="margin:0">${off ? "Nobody." : "Nobody yet. Send the Salesperson link above."}</p>`;
   const bg = section("Customers", buyers.length);
-  if (!buyers.length) bg.innerHTML = `<p class="x9-sub" style="margin:0">Nobody yet. Send the Customer link above.</p>`;
+  if (!buyers.length) bg.innerHTML = `<p class="x9-sub" style="margin:0">${off ? "Nobody." : "Nobody yet. Send the Customer link above."}</p>`;
   const PAGE = 24;
   const more = (from) => {
     buyers.slice(from, from + PAGE).forEach((a) => bg.appendChild(accountCard(a)));
@@ -3602,6 +3611,7 @@ async function teamView(outlet) {
   // (nav-config.js:31-44) and checks/check_inventory_module.mjs asserts the
   // number. Folding six things into Inventory to get there was not an
   // invitation to add a tenth.
+  if (off) return;   // Desk #973: the desks and the price rights are for people who can sign in
   await renderSalesRightsCard(outlet);   // 143: what each salesperson may do with prices
   await renderDeskAdmin(outlet, wid);
 }
