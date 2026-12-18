@@ -112,9 +112,9 @@ T["2s"] = async () => {
   await at(51); call.meEnd = performance.now(); call.waitingFirst = !call.talking; await quietNow(2500, 25000); return done(raw ? "test2-raw" : "test2");
 };
 async function talk() {                                   // the person's own voice, as long as they want
-  title = "Talk to Estalon"; await begin(); await call.openMic(); const every = Number(P.get("swap") || 180), me = call;
+  title = "Talk to Estalon"; await begin(); await call.openMic(); const limit = Number(P.get("tokens") || 8000), me = call;
   mine = new Photos({ code, note: (text) => me.note(text), back: () => me.wake() });
-  const t = setInterval(() => { if (performance.now() - me.began > every * 1000) me.swap("time"); }, 2000), end = $("#end"); end.hidden = false;
+  const t = setInterval(() => { if (me.heavy(limit)) me.swap("size"); }, 2000), end = $("#end"); end.hidden = false;
   // only this button ends the call; a tap on the picture does nothing
   end.onclick = async () => {
     end.hidden = true; clearInterval(t); const up = mine; show("Saving…", "");

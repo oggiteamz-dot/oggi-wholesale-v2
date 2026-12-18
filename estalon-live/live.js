@@ -154,6 +154,7 @@ export class Call {
     this.ev("panel", { what: name, panel: a.panel, how, while_talking: mid });
   }
   count(s, u) {
+    s.size = u.promptTokenCount || (u.promptTokensDetails ?? []).reduce((a, x) => a + (x.tokenCount || 0), 0) || s.size;   // how much this session is carrying now
     const by = (list, k) => (list ?? []).filter((x) => x.modality === k).reduce((a, x) => a + (x.tokenCount || 0), 0), g = (this.used ??= { text_in: 0, audio_in: 0, image_in: 0, text_out: 0, audio_out: 0, turns: 0 });
     g.text_in += by(u.promptTokensDetails, "TEXT"); g.audio_in += by(u.promptTokensDetails, "AUDIO"); g.image_in += by(u.promptTokensDetails, "IMAGE") + by(u.promptTokensDetails, "VIDEO");
     g.text_out += by(u.responseTokensDetails, "TEXT") + (u.thoughtsTokenCount || 0); g.audio_out += by(u.responseTokensDetails, "AUDIO"); g.turns++;
@@ -193,10 +194,13 @@ export class Call {
   text(from = 0) { return this.record.slice(from).map((r) => `${{ me: "PERSON", estalon: "ESTALON", screen: "SCREEN" }[r.who]}: ${r.text.trim()}`).join("\n"); }
   turn() { const l = this.record.filter((r) => r.who !== "screen").pop(); return l?.who === "estalon" ? "It is the PERSON's turn to speak." : "The person spoke last."; }
 
+  /** Time for a fresh session? By how much it carries, not by the clock: silence weighs nothing. The clock is only the safety limit, because the
+   *  voice service ends a session at 15 minutes. */
+  heavy(tokens = 8000, seconds = 720) { const now = performance.now(); return now > (this.notBefore || 0) && ((this.active?.size || 0) >= tokens || now - this.began > seconds * 1000); }
   /** Seamless change of session: write the log, open the new one behind the curtain, wait for a real pause, switch. */
   async swap(why = "time") {
     if (this.swapping) return; this.swapping = true;
-    const from = this.logged, upto = this.record.length; this.ev("swap_begin", { why });
+    const from = this.logged, upto = this.record.length; this.ev("swap_begin", { why, tokens: this.active?.size, seconds: Math.round((performance.now() - this.began) / 1000) });
     try {
       const t = performance.now();
       const { log } = await server(this.o.code, { do: "log", record: this.text(from), previous: this.log });
@@ -214,7 +218,7 @@ export class Call {
       const old = this.active; this.active = s; this.logged = this.record.length; this.swaps++; this.began = performance.now();
       this.ev("swapped", { to: s.name, waited_ms: Math.round(performance.now() - since) });
       setTimeout(() => old.close(), 1500);
-    } catch (e) { this.ev("swap_failed", { why: String(e.message || e) }); }
+    } catch (e) { this.notBefore = performance.now() + 20000; this.ev("swap_failed", { why: String(e.message || e) }); }
     this.swapping = false;
   }
 

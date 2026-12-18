@@ -32,7 +32,8 @@ What this changes for the next phases:
 - Estalon's own echo guard (`guard.js`) stays on, on top of the browser's echo cancelling.
 - It waits 650 ms of silence before it answers. At 400 ms it cut people off.
 - The number of items comes from the uploaded photos, never from what it heard. Any other number is shown on the brief.
-- Sessions are changed on purpose every few minutes. It also makes the call cheaper.
+- Sessions are changed on purpose when they carry about 8,000 tokens (`&tokens=` changes it), and at 12 minutes at the latest, because the
+  voice service ends a session at 15. Hadi's choice, Dec 18: by size, not by time. Higher = more of the exact words kept, and a higher cost per minute.
 - To fix in the running log: each new log must keep the earlier decisions, not only list the new ones.
 - The web viewer needs a paid hosted browser near Lebanon that shops accept, or a screenshot or link instead. It stays in Phase 3.
 
