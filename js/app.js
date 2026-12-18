@@ -41,8 +41,11 @@ import { registerWhatsappRoutes } from "./views/whatsapp.js";
 import { registerPlanRoutes } from "./views/plans.js";   // 150 (Chat 10): #/owner/plans, #/wholesaler/plan
 import { bilingualShell } from "./lib/shell-i18n.js";   // Chat 10: Arabic for the older screens
 import { storefrontByHost } from "./data/storefronts.js";
+import "./lib/pics.js";   // Desk #944: a small picture that is not made yet shows the original
+import { watchConnection } from "./components/connection-bar.js";   // Desk #944: a dropped read says so
 
 const root = document.getElementById("app-root");
+watchConnection();
 
 // Desk #937 (18 Dec): a public page (a shop, an order link) opens bare, with only its own addresses known. Press Back
 // from it to one of your own screens in the same tab and that screen was "Page not found" until a refresh. So refresh.
