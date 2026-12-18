@@ -1184,8 +1184,19 @@ broke · ❌ not built
 | 854 | **The order as a PDF, made on the phone, Arabic included, ready to send on WhatsApp** | `js/lib/order-pdf.js`, `js/components/order-sheet.js` | `check_dec18c.mjs` (32) — drives the real screens on a folding phone, closed and open | ✅ |
 | 855 | **The cart opened by itself knows the quantity prices, so its total is the order's** | `js/views/buyer.js` `knowCatalog()` | `check_dec18c.mjs` (32) — drives the real screens on a folding phone, closed and open | ✅ |
 | 856 | **A link to one item opens that item in the store app** | `js/views/buyer.js` `dashboard()` | `check_dec18c.mjs` (32) — drives the real screens on a folding phone, closed and open | ✅ |
+| 857 | **A store that is switched off says so on Team & Buyers and Clients, and hands out no link or sign-in that cannot work** | `js/components/closed-store.js` | `check_closed_store.mjs` (26) — an off store, an open one and a connection with no answer, on a folding phone closed and open | ✅ |
 
 
+
+## Reconciliation — 18 December 2026, fourth round (Desk #973: a switched-off store explains itself instead of giving out dead links)
+
+| | |
+|---|---|
+| Features listed | **857** |
+| Enforced and proven (✅) | **792** |
+| Present but unproven (⚠️) | **65** |
+| Not built (❌) | **0** |
+| **Features lost since the last count** | **0** (what was retired on purpose is in REMOVALS-APPROVED.md) |
 
 ## Reconciliation — 18 December 2026, third round (Desk #963: one sign-in, a link per role, orders that go through, voice notes, the order as a PDF)
 
