@@ -229,18 +229,20 @@ ok(/status === "pending"/.test(wsData) && /status === "pending"/.test(ownerData)
 
 // ============================ 8. THE REQUEST CAN BE ANSWERED (migration 108)
 //
+// 18 Dec 2026 (#963): the request form on the sign-in page is gone; a customer signs up on the store's own page
+// (js/views/store-access.js), so that is the form read here now.
 // Until 30 Aug the public request form collected NO contact detail at all, so a
 // wholesaler could approve somebody and then had nobody to send the password
 // to. There is no email in this build; the number is the whole channel.
-const loginView = strip(await src("../js/views/login.js"));
+const loginView = strip(await src("../js/views/store-access.js"));
 const devAuthSrc = strip(await src("../js/lib/dev-auth.js"));
-ok(/id="req-phone"/.test(loginView),
+ok(/name="phone"/.test(loginView),
    "⭐ the public request form asks for a phone number");
 ok(/type="tel"/.test(loginView) && /inputmode="tel"/.test(loginView),
    "...with a telephone keypad, because it is filled in on a phone");
 ok(/if \(!phone\)/.test(loginView),
    "...and the form refuses to send without one");
-ok(/p_phone: phone/.test(devAuthSrc),
+ok(/p_phone: String\(phone/.test(strip(await src("../js/data/share-links.js"))),
    "the number reaches the server rather than being collected and dropped");
 
 // The wholesaler and the owner must both be able to SEE it. A number recorded

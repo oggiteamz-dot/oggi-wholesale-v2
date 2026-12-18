@@ -30,7 +30,7 @@ export async function getBuyerOrders(accountId) {
     id: o.id,
     status: o.status,
     subtotal: Number(o.subtotal),
-    notes: o.notes,
+    notes: o.notes, notesVoice: o.notes_voice || null, placedByLabel: o.placed_by_label || null,   // Desk #963
     createdAt: o.created_at,
     locationId: o.location_id,
     items: groupPackLines(o.items || []),

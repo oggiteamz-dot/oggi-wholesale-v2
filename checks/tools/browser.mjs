@@ -60,12 +60,13 @@ export const FORMS = {
   // and reported four roles as "226 chars" -- which is the sign-in screen's own
   // length, not an empty screen. A harness that fails silently is worse than no
   // harness, because it produces a report.
-  owner:      { tab: "Owner / Wholesaler",  fields: [["email", "demo-owner@oggiwholesale.app"], ["password", PW]] },
-  wholesaler: { tab: "Owner / Wholesaler",  fields: [["email", "demo-meridian@oggiwholesale.app"], ["password", PW]] },
-  sales:      { tab: "Sales team",          fields: [["#sales-user", "rep-meridian"], ["#sales-pass", PW]] },
-  buyer:      { tab: "Buyer",               fields: [["#mkt-id", "03 999 000"], ["#mkt-pass", PW]] },
-  warehouse:  { tab: "Warehouse / Finance", fields: [["#staff-wid", WID], ["#staff-user", "wh-meridian"], ["#staff-pass", PW]] },
-  finance:    { tab: "Warehouse / Finance", fields: [["#staff-wid", WID], ["#staff-user", "fin-meridian"], ["#staff-pass", PW]] },
+  // Desk #963 (18 Dec 2026): one box for everybody; only the two desks have a second door.
+  owner:      { tab: null, fields: [['[name="id"]', "demo-owner@oggiwholesale.app"], ['[name="password"]', PW]] },
+  wholesaler: { tab: null, fields: [['[name="id"]', "demo-meridian@oggiwholesale.app"], ['[name="password"]', PW]] },
+  sales:      { tab: null, fields: [['[name="id"]', "rep-meridian"], ['[name="password"]', PW]] },
+  buyer:      { tab: null, fields: [['[name="id"]', "03 999 000"], ['[name="password"]', PW]] },
+  warehouse:  { tab: "Warehouse or finance? Sign in here", fields: [["#staff-wid", WID], ["#staff-user", "wh-meridian"], ["#staff-pass", PW]] },
+  finance:    { tab: "Warehouse or finance? Sign in here", fields: [["#staff-wid", WID], ["#staff-user", "fin-meridian"], ["#staff-pass", PW]] },
 };
 
 export async function signIn(page, kind, BASE) {
@@ -109,8 +110,9 @@ export async function signIn(page, kind, BASE) {
   // version of this walker read as a failed login because the sign-in
   // screen's own heading is still in the DOM behind it.
   const picked = await page.evaluate((wantName) => {
-    if (!/Which one are you shopping/i.test(document.body.innerText)) return null;
-    const b = [...document.querySelectorAll("button")].find((x) => x.textContent.includes(wantName));
+    const many = document.querySelector('[data-testid="pick-account"]');
+    if (!many && !/Which one are you shopping/i.test(document.body.innerText)) return null;
+    const b = [...(many || document).querySelectorAll("button")].find((x) => x.textContent.includes(wantName));
     if (b) { b.click(); return wantName; }
     return "no store button matched";
   }, "Meridian");
@@ -122,12 +124,12 @@ export async function signIn(page, kind, BASE) {
     const txt = document.body.innerText;
     return {
       local,
-      stillOnLogin: /Sign in to continue/.test(txt),
+      stillOnLogin: !!document.querySelector('[data-testid="sign-in"], #staff-btn'),
       // whatever the screen says went wrong, rather than a generic failure
       // Only look for a message inside the status line the form writes, not
       // anywhere on the page: "Have an invite code but no account yet?" is
       // permanent footer text and was being reported as the failure reason.
-      message: (document.querySelector("#staff-status, #sales-status, #mkt-status, #si-status")?.textContent || "").trim() || null,
+      message: (document.querySelector("#staff-status, .x9-msg, [data-testid=sign-in] [role=alert]")?.textContent || "").trim() || null,
     };
   });
   return {

@@ -30,12 +30,13 @@ import { esc } from "../lib/utils.js";
 import { t, lang, applyDir, langToggle, translateDom, humanWait } from "../lib/i18n.js";
 import {
   storeLinkFacts, storePreview, sessionWaiting, getStoreAccess, setStoreAccess,
-  storeSignupUrl, storeSignupWhatsappHref, storeSignupLink, getClientKinds, setClientBuyerKind,
-  getBuyerAccount, updateBuyerAccount,
+  storeSignupUrl, storeSignupWhatsappHref, storeSignupLink, getBuyerAccount, updateBuyerAccount,
 } from "../data/store-access.js";
 import { redeemShareLink } from "../data/share-links.js";
 import { enterStore, listStores, marketplaceLogout } from "../data/marketplace.js";
 import { devAuth } from "../lib/dev-auth.js";
+import { signInAs } from "../data/access-links.js";   // Desk #963
+import { enterAccounts } from "../components/sign-in-form.js";
 import { readSheetFile } from "../lib/sheet-file.js";
 
 // ------------------------------------------------------------------ helpers
@@ -45,48 +46,11 @@ import { readSheetFile } from "../lib/sheet-file.js";
  *  stop on the wrong side in Arabic. */
 const iso = (name) => `\u2068${name || ""}\u2069`;
 
-/** login.js reads this to know whether to show the old request form. */
-export const storeSignupFlags = { oldForm: false };
-
 /** Leave the public pages for the signed-in app. A reload, because the shell
  *  and the public outlet are two different mounts (js/app.js). */
 function goTo(hash) {
   window.location.hash = hash;
   window.location.reload();
-}
-
-/** The trader / regular customer choice. Two big tap targets, never a tiny
- *  dropdown: 90% of these people are on a phone. Same markup everywhere, so
- *  join.js and the invitation page get the identical control. */
-export function kindPickerHtml(selected = null) {
-  const opt = (value, icon, title, sub) => `
-    <label class="kind-opt${selected === value ? " is-on" : ""}">
-      <input type="radio" name="buyer_kind" value="${value}"${selected === value ? " checked" : ""}>
-      <span class="kind-icon" aria-hidden="true">${icon}</span>
-      <span class="kind-text"><strong>${esc(t(title))}</strong><small>${esc(t(sub))}</small></span>
-    </label>`;
-  return `
-    <fieldset class="inv-field kind-pick" data-kind-pick>
-      <legend>${esc(t("You are a…"))}</legend>
-      <div class="kind-opts" role="radiogroup">
-        ${opt("trader", "🏬", "Trader", "A shop or business buying wholesale")}
-        ${opt("customer", "🛍️", "Regular customer", "Buying for yourself")}
-      </div>
-    </fieldset>`;
-}
-
-/** Make the picker light up the chosen card (radio inputs do the rest). */
-function wireKindPicker(root) {
-  root.querySelectorAll("[data-kind-pick] input[type=radio]").forEach((input) => {
-    input.addEventListener("change", () => {
-      root.querySelectorAll("[data-kind-pick] .kind-opt").forEach((l) => l.classList.remove("is-on"));
-      input.closest(".kind-opt")?.classList.add("is-on");
-    });
-  });
-}
-
-export function pickedKind(root) {
-  return root?.querySelector?.('[name="buyer_kind"]:checked')?.value || null;
 }
 
 /** A bar with the language switch, put at the top of a public page. */
@@ -103,7 +67,6 @@ export function bilingualise(outlet, rerender) {
   applyDir(outlet);
   const paint = () => {
     if (!outlet.querySelector(":scope > .lang-bar")) outlet.prepend(langBar(rerender));
-    wireKindPicker(outlet);
     translateDom(outlet);
   };
   paint();
@@ -184,7 +147,6 @@ export async function storeSignupView(outlet, params) {
           <input class="input" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="03 456 789" required dir="ltr">
           <small>${esc(t("This is how they reach you about your orders."))}</small>
         </label>
-        ${kindPickerHtml()}
         <label class="inv-field">
           <span>${esc(t("Choose a username"))}</span>
           <input class="input" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required dir="ltr">
@@ -197,12 +159,11 @@ export async function storeSignupView(outlet, params) {
         <div class="inv-msg" data-slot="msg" role="alert"></div>
         <button type="submit" class="btn btn-primary inv-go">${esc(t("Sign up"))}</button>
         <p class="po-terms">${esc(t("Nothing is paid here. {store} invoices you the way they always do.", { store }))}</p>
-        <a class="po-terms" href="#/" data-a="signin">${esc(t("Already have an account? Sign in"))}</a>
+        <a class="po-terms" href="#/login" data-a="signin">${esc(t("Already have an account? Sign in"))}</a>
       </form>
     </article>`;
   outlet.prepend(langBar(rerender));
-  wireKindPicker(outlet);
-  outlet.querySelector('[data-a="signin"]').addEventListener("click", (e) => { e.preventDefault(); goTo("#/"); });
+  outlet.querySelector('[data-a="signin"]').addEventListener("click", (e) => { e.preventDefault(); goTo("#/login"); });
 
   const form = outlet.querySelector("form");
   const msg = outlet.querySelector('[data-slot="msg"]');
@@ -215,13 +176,11 @@ export async function storeSignupView(outlet, params) {
     const person = f("person").value.trim();
     const sells = f("sells").value.trim();
     const phone = f("phone").value.trim();
-    const kind = pickedKind(form);
     const username = f("username").value.trim();
     const password = f("password").value;
 
     if (!shop) { msg.textContent = t("Please give your company or shop name."); f("shop").focus(); return; }
     if (!phone) { msg.textContent = t("Please give a phone number we can reach you on."); f("phone").focus(); return; }
-    if (!kind) { msg.textContent = t("Please choose trader or regular customer."); form.querySelector("[data-kind-pick] input")?.focus(); return; }
     if (username.length < 3) { msg.textContent = t("Your username needs at least 3 characters."); f("username").focus(); return; }
     if (password.length < 6) { msg.textContent = t("Your password needs at least 6 characters."); f("password").focus(); return; }
 
@@ -231,7 +190,7 @@ export async function storeSignupView(outlet, params) {
 
     const res = await redeemShareLink(token, {
       phone, name: person, shopName: shop, username, password,
-      answers: { ...(sells ? { sells } : {}), buyer_kind: kind },
+      answers: sells ? { sells } : null,
     });
     if (!res.ok) {
       // The server's own words — it knows a taken username, a used link.
@@ -241,12 +200,12 @@ export async function storeSignupView(outlet, params) {
       return;
     }
     if (res.outcome === "requested") { goTo("#/waiting"); return; }
-    renderInside(outlet, res, store);
+    renderInside(outlet, res, store, { username: res.outcome === "already" ? phone : username, password, shop });
   });
 }
 
 /** Joined, or already a customer: say so, then open the store. */
-function renderInside(outlet, res, store) {
+function renderInside(outlet, res, store, who) {
   const already = res.outcome === "already";
   outlet.innerHTML = `
     <div class="po-empty">
@@ -257,8 +216,12 @@ function renderInside(outlet, res, store) {
     </div>`;
   outlet.querySelector('[data-a="open"]').addEventListener("click", async (e) => {
     e.currentTarget.disabled = true;
-    const r = res.wid ? await enterStore(res.wid) : { ok: false };
-    goTo(r.ok ? "#/buyer" : "#/");
+    // Desk #963: opened with the sign-in they just made, as THEIR account of THIS store — whoever else was signed in on
+    // this phone is signed out first (dev-auth openPortalAccount).
+    const r = await signInAs(who.username, who.password, res.wid);
+    const mine = (r.accounts || []).filter((a) => a.role === "buyer");
+    const one = mine.find((a) => a.account_id === res.accountId) || mine.find((a) => a.shop_name === who.shop) || mine[0];
+    if (one) await enterAccounts(outlet, [one]); else goTo("#/login");
   });
 }
 
@@ -416,7 +379,6 @@ export async function myAccountView(outlet) {
         <div><small>${esc(t("Shop"))}</small><strong>${esc(acc.shopName)}</strong></div>
         <div><small>${esc(t("Username"))}</small><strong dir="ltr">${esc(acc.username)}</strong></div>
       </div>
-      ${kindPickerHtml(acc.buyerKind)}
       <label class="inv-field">
         <span>${esc(t("New username"))}</span>
         <input class="input" name="new_username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="${esc(t("Leave empty to keep it"))}" dir="ltr">
@@ -436,7 +398,6 @@ export async function myAccountView(outlet) {
       <div class="acct-lang"><span>${esc(t("Language"))}</span></div>
     </form>`;
   page.querySelector(".acct-lang").appendChild(langToggle(rerender));
-  wireKindPicker(page);
 
   const form = page.querySelector("form");
   const msg = page.querySelector('[data-slot="msg"]');
@@ -446,13 +407,11 @@ export async function myAccountView(outlet) {
     const current = form.querySelector('[name="current_password"]').value;
     const newUsername = form.querySelector('[name="new_username"]').value.trim();
     const newPassword = form.querySelector('[name="new_password"]').value;
-    const kind = pickedKind(form);
     if (!current) { msg.textContent = t("Enter your current password."); return; }
     if (newPassword && newPassword.length < 6) { msg.textContent = t("Your password needs at least 6 characters."); return; }
     btn.disabled = true; btn.textContent = t("Saving…");
     const r = await updateBuyerAccount(session.accountId, {
       currentPassword: current, newUsername, newPassword,
-      buyerKind: kind && kind !== acc.buyerKind ? kind : null,
     });
     btn.disabled = false; btn.textContent = t("Save");
     if (!r.ok) { msg.textContent = t(r.error || "Try again"); return; }
@@ -562,57 +521,6 @@ function alertLine(card, text, ok = false) {
   line.classList.toggle("is-ok", ok);
 }
 
-/** Trader / regular customer on every client row, plus a filter. Rows are
- *  found by data-client-id (one inserted line in clientsView). */
-export async function decorateClientKinds(outlet, list, wid) {
-  if (!list || !wid) return;
-  const kinds = await getClientKinds(wid);
-  const label = { trader: "Trader", customer: "Regular customer" };
-
-  const rows = [...list.querySelectorAll("[data-client-id]")];
-  rows.forEach((row) => {
-    const id = row.getAttribute("data-client-id");
-    const kind = kinds.get(id) || "";
-    row.setAttribute("data-kind", kind || "none");
-    const sel = document.createElement("select");
-    sel.className = "input kind-select";
-    sel.setAttribute("aria-label", "Trader or regular customer");
-    sel.innerHTML = `
-      <option value=""${!kind ? " selected" : ""}>Kind: not set</option>
-      <option value="trader"${kind === "trader" ? " selected" : ""}>🏬 Trader</option>
-      <option value="customer"${kind === "customer" ? " selected" : ""}>🛍️ Regular customer</option>`;
-    sel.addEventListener("change", async () => {
-      sel.disabled = true;
-      const ok = await setClientBuyerKind(id, sel.value || null);
-      sel.disabled = false;
-      if (ok) row.setAttribute("data-kind", sel.value || "none");
-      else sel.value = row.getAttribute("data-kind") === "none" ? "" : row.getAttribute("data-kind");
-    });
-    const host = row.firstElementChild || row;
-    host.appendChild(sel);
-  });
-
-  const count = (k) => rows.filter((r) => r.getAttribute("data-kind") === k).length;
-  const bar = document.createElement("div");
-  bar.className = "kind-filter no-print";
-  bar.setAttribute("role", "tablist");
-  const tabs = [
-    ["all", `All (${rows.length})`],
-    ["trader", `Traders (${count("trader")})`],
-    ["customer", `Regular customers (${count("customer")})`],
-    ["none", `Not set (${count("none")})`],
-  ];
-  bar.innerHTML = tabs.map(([k, l], i) =>
-    `<button type="button" role="tab" class="kind-tab${i === 0 ? " is-on" : ""}" data-k="${k}" aria-selected="${i === 0}">${esc(l)}</button>`).join("");
-  bar.querySelectorAll("[data-k]").forEach((b) => b.addEventListener("click", () => {
-    const k = b.getAttribute("data-k");
-    bar.querySelectorAll("[data-k]").forEach((x) => { x.classList.toggle("is-on", x === b); x.setAttribute("aria-selected", String(x === b)); });
-    rows.forEach((r) => { r.style.display = k === "all" || r.getAttribute("data-kind") === k ? "" : "none"; });
-  }));
-  list.parentNode.insertBefore(bar, list);
-  void label;
-}
-
 /** Bulk invitations: "Upload a CSV or Excel file" next to the paste box.
  *  The file's rows become lines in the SAME box, so everything after that —
  *  the live count, the dedupe, the results list, the CSV of links — is the
@@ -661,19 +569,17 @@ export function mountBulkFileUpload(invitesEl) {
 }
 
 /** Sign-in screen, "Don't have an account?": find the store, open its sign-up
- *  page. The old request form stays one tap away (onOld) — nothing removed. */
-export function renderStoreSignupFinder(panel, { onOld, onBack } = {}) {
+ *  page. */
+export function renderStoreSignupFinder(panel, { onBack } = {}) {
   applyDir(panel);
   panel.innerHTML = `
     <p style="font-size:13px;color:var(--text-secondary);margin:0 0 12px;">${esc(t("Sign up"))} — ${esc(lang() === "ar" ? "أدخل رمز التاجر" : "enter the wholesaler code they gave you")}</p>
     <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">${esc(lang() === "ar" ? "رمز التاجر" : "Wholesaler code")}</label>
     <input class="input" id="su-wid" style="width:100%;margin-bottom:12px;" autocapitalize="none" dir="ltr">
     <button class="btn btn-primary" id="su-go" style="width:100%;margin-bottom:8px;min-height:44px;">${esc(lang() === "ar" ? "متابعة" : "Continue")}</button>
-    <button class="btn btn-ghost btn-sm" id="su-old" style="width:100%;margin-bottom:6px;">${esc(lang() === "ar" ? "أرسل طلباً بدون حساب" : "Send a request without making an account")}</button>
     <button class="btn btn-ghost btn-sm" id="su-back" style="width:100%;">${esc(t("Back"))}</button>
     <div id="buyer-status" role="alert" style="font-size:12.5px;margin-top:8px;color:var(--danger,#b42318);"></div>`;
   const statusEl = panel.querySelector("#buyer-status");
-  panel.querySelector("#su-old").addEventListener("click", () => onOld && onOld());
   panel.querySelector("#su-back").addEventListener("click", () => onBack && onBack());
   panel.querySelector("#su-go").addEventListener("click", async () => {
     const wid = panel.querySelector("#su-wid").value.trim();

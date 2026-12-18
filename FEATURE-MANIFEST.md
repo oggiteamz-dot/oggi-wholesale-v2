@@ -1164,7 +1164,7 @@ broke · ❌ not built
 | 834 | **The banner's button does what the wholesaler chose** — every product, a category, a product, the offer or sign-up; a choice with nothing behind it opens everything | migration 176 `v2_set_storefront_button`; `js/views/storefronts.js`, `js/views/store-app.js`, `js/lib/store-layout.js` | `check_dec18_storefront.mjs` (82) — drives the real screens on a folding phone, closed and open | ✅ |
 | 835 | **Banner products show all their pictures, one after another** — a finger on the banner stops it for a few seconds | `js/lib/store-visitor.js` `playBanner()` | `check_dec18_storefront.mjs` (82) — drives the real screens on a folding phone, closed and open | ✅ |
 | 836 | **An offer is created and run from the storefront builder** — tapping "The offer banner" opens it over the page; a live offer switches its banner on | `js/components/store-offers-part.js`, `js/views/offers.js` | `check_dec18_storefront.mjs` (82) — drives the real screens on a folding phone, closed and open | ✅ |
-| 837 | **View as buyer** — the wholesaler's own shop, unlocked, with prices and cart, no second account; it can never send an order and ends with one tap | migration 176 `v2_store_preview_session`; `js/components/r164-switch.js` `openAsBuyer()` | `check_dec18_storefront.mjs` (82) — drives the real screens on a folding phone, closed and open | ✅ |
+| 837 | **View as buyer** — the wholesaler's own shop, unlocked, with prices and cart, no second account; sending an order from it asks which customer it is for (#852), and it ends with one tap | migration 176 `v2_store_preview_session`; `js/components/r164-switch.js` `openAsBuyer()` | `check_dec18_storefront.mjs` (82) — drives the real screens on a folding phone, closed and open | ✅ |
 | 838 | **The nine Inventory tabs are a tidy grid on a phone** — no stretched oval round them and no drifting circle behind | `js/components/sub-tabs.js`, `css/v3.css` | looked at on 384 and 748 px, 18 Dec 2026 | ⚠️ |
 | 839 | **View as buyer never closes by itself** — it stays through a reload, after leaving the app, in a second tab and when his own sign-in cannot be refreshed; "Back to my back end" or signing out ends it | `js/lib/dev-auth.js` `previewSession()`, `js/components/r164-switch.js` | `check_dec18b.mjs` (122) — drives the real screens on a folding phone, closed and open | ✅ |
 | 840 | **Pictures open in the size the place needs** — 240 for thumbnails, 800 for tiles, 1400 for the item page, the original only when somebody zooms in; copies of the pictures that existed on 18 Dec 2026 are made once; a newer picture shows its original until its copies are made | migration 178, `supabase/functions/small-pictures`, `js/lib/pics.js`, `js/lib/photo-viewer.js` `zoomable()` | `check_dec18b.mjs` (122) — drives the real screens on a folding phone, closed and open | ✅ |
@@ -1175,8 +1175,27 @@ broke · ❌ not built
 | 845 | **One tap gives every colour (or size) the same ratio** — missing packs are made, existing ones filled, each still editable | `js/components/order-setup.js` `copyRatio()` | `check_dec18b.mjs` (122) — drives the real screens on a folding phone, closed and open | ✅ |
 | 846 | **A dropped connection is never shown as an empty shop** — reads are asked again, the screen says it did not load, a shop comes back by itself | `js/lib/net.js`, `js/components/connection-bar.js`, `js/components/empty-state.js` `didNotLoad()` | `check_dec18b.mjs` (122) — drives the real screens on a folding phone, closed and open | ✅ |
 | 847 | **A cart picture opens big**, the ordered colour first, with a button to the item | `js/components/cart-extras.js` `makeCartPhotoOpen()` | `check_dec18b.mjs` (122) — drives the real screens on a folding phone, closed and open | ✅ |
+| 848 | **One sign-in for customers, salespeople and store owners — username or phone, nobody picks a role, one phone can hold several shops and it asks which** | migrations 186, 190 `v2_sign_in`; `js/views/login.js`, `js/components/sign-in-form.js` | `check_dec18c.mjs` (32) — drives the real screens on a folding phone, closed and open | ✅ |
+| 849 | **A sign-up link per role: customer, salesperson, owner — the link decides, the browser never sends a role** | migration 186 `v2_role_links`, `v2_access_link_join`; `js/components/role-links.js` | `check_dec18c.mjs` (32) — drives the real screens on a folding phone, closed and open | ✅ |
+| 850 | **Sign-in details of anybody, as often as needed — username, a new password, their own link, ready for WhatsApp** | migration 186 `v2_login_details`, `v2_set_login`; `js/components/login-details.js` | `check_dec18c.mjs` (32) — drives the real screens on a folding phone, closed and open | ✅ |
+| 851 | **A salesperson changes the price per piece, the discount, the pack and the quantity, and the order keeps it** | migrations 187, 189 `v2_sales_submit_order`; `js/components/floor-sale.js`, `js/data/line-pricing.js` `withFloorSale()` | `check_dec18c.mjs` (32) — drives the real screens on a folding phone, closed and open | ✅ |
+| 852 | **The owner places an order from View as buyer by picking the customer** | migration 187 `v2_owner_submit_order`; `js/components/floor-sale.js` `pickCustomer()` | signed in for real against the live database on a phone-size screen, 18 Dec 2026 | ⚠️ |
+| 853 | **Voice notes on an item and on the whole order, heard by the owner, the salesperson and the warehouse** | migration 187 `v2_voice_ticket`, `v2_voice_open`; `js/components/voice-note.js` | `check_dec18c.mjs` (32) — drives the real screens on a folding phone, closed and open | ✅ |
+| 854 | **The order as a PDF, made on the phone, Arabic included, ready to send on WhatsApp** | `js/lib/order-pdf.js`, `js/components/order-sheet.js` | `check_dec18c.mjs` (32) — drives the real screens on a folding phone, closed and open | ✅ |
+| 855 | **The cart opened by itself knows the quantity prices, so its total is the order's** | `js/views/buyer.js` `knowCatalog()` | `check_dec18c.mjs` (32) — drives the real screens on a folding phone, closed and open | ✅ |
+| 856 | **A link to one item opens that item in the store app** | `js/views/buyer.js` `dashboard()` | `check_dec18c.mjs` (32) — drives the real screens on a folding phone, closed and open | ✅ |
 
 
+
+## Reconciliation — 18 December 2026, third round (Desk #963: one sign-in, a link per role, orders that go through, voice notes, the order as a PDF)
+
+| | |
+|---|---|
+| Features listed | **856** |
+| Enforced and proven (✅) | **791** |
+| Present but unproven (⚠️) | **65** |
+| Not built (❌) | **0** |
+| **Features lost since the last count** | **0** (what was retired on purpose is in REMOVALS-APPROVED.md) |
 
 ## Reconciliation — 18 December 2026, second round (Desk #944: the shop that closed by itself, fast pictures, the Dashboard, swiping in rows, every product in Stock, one ratio for every pack)
 

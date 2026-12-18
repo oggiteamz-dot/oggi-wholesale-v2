@@ -34,6 +34,8 @@
 // sit on screen until the wholesaler dismisses them deliberately.
 // =============================================================================
 
+import { loginDetailsButton } from "./login-details.js";
+
 /** The panel shown in place of a request card once it has been approved.
  *
  *  @param {string} name     the shop's name, as the wholesaler knows it
@@ -89,6 +91,12 @@ export function approvalResult(name, result, onDismiss) {
       creds.appendChild(cell);
     }
     box.appendChild(creds);
+  }
+
+  if (result && result.accountId) {   // Desk #963: their username, link and a new password, to send now or any day later
+    const b = loginDetailsButton({ accountId: result.accountId });
+    b.style.cssText = "margin:10px 8px 0 0;";
+    box.appendChild(b);
   }
 
   const done = document.createElement("button");

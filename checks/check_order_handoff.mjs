@@ -241,8 +241,8 @@ const ITEMS = [
   // <input> elements — two radios are one question. The ceiling still holds:
   // nothing beyond shop, trader/customer, username, password.
   const questions = form ? new Set([...form.querySelectorAll("input")].map((i) => i.name)).size : 0;
-  ok(!!form && questions === 4 && !!form.querySelector('input[type="radio"][name="buyer_kind"]'),
-     `and it asks for exactly four things — shop, trader/customer, username, password (got ${questions}) — every field is a place to leave`);
+  ok(!!form && questions === 3 && !form.querySelector("[name=buyer_kind]"),
+     `and it asks for exactly three things — shop, username, password (the trader question went on 18 Dec, #963) (got ${questions}) — every field is a place to leave`);
   const fShop = form && form.querySelector('[name="shop"]');
   const fUser = form && form.querySelector('[name="username"]');
   const fPass = form && form.querySelector('[name="password"]');

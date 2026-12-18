@@ -45,8 +45,11 @@ import { setClientOverride, removeClientOverride } from "../data/client-pricing.
 import { myRights, addShop, setShopDiscount, actAs, shopPriceList } from "../data/sales-rights.js";
 import { AR, t, applyDir, langToggle, translateDom } from "../lib/i18n.js";
 import { openGallery } from "../components/image-gallery.js";
+import { waLink } from "../data/whatsapp.js";   // Desk #963
+import { openOrderSheet } from "../components/order-sheet.js";
 
 Object.assign(AR, {
+  "Open and send PDF": "افتح وابعت PDF", "You can set any price or discount on an order.": "فيك تحط أي سعر أو خصم عالطلبية.",
   "Hello, {name}": "مرحباً، {name}",
   "Selling for {store}": "تبيع لـ {store}",
   "Your shops": "متاجرك",
@@ -154,7 +157,7 @@ async function frame(outlet, active, rerender) {
   pill.setAttribute("data-testid", "sales-rights");
   pill.textContent = !rights?.allowPriceChanges
     ? t("Prices and discounts are set by the store owner.")
-    : (rights.maxDiscountPct > 0
+    : rights.maxDiscountPct >= 100 ? t("You can set any price or discount on an order.") : (rights.maxDiscountPct > 0
       ? t("You can give up to {pct}% off.", { pct: rights.maxDiscountPct })
       : t("You can change prices, but not below the list price."));
   page.appendChild(pill);
@@ -271,10 +274,6 @@ function addShopForm(rights, onClose, onAdded) {
       <label>${esc(t("Owner's name"))}<input class="input" name="owner" autocomplete="name" required></label>
       <label>${esc(t("Phone number"))}<input class="input" name="phone" type="tel" inputmode="tel" autocomplete="tel" required></label>
       <label>${esc(t("What do they sell?"))}<input class="input" name="sells" placeholder="${esc(t("Womenswear, kidswear…"))}" required></label>
-      <div class="sx-kind" role="radiogroup">
-        <label><input type="radio" name="kind" value="trader" checked> ${esc(t("Trader"))}</label>
-        <label><input type="radio" name="kind" value="customer"> ${esc(t("Regular customer"))}</label>
-      </div>
       ${canDiscount ? `<label>${esc(t("Discount %"))} <small>${esc(t("Up to {pct}%", { pct: rights.maxDiscountPct }))}</small>
         <input class="input" name="discount" type="number" inputmode="decimal" min="0" max="${esc(String(rights.maxDiscountPct))}" step="0.5" value="0"></label>` : ""}
       <div class="sx-actions">
@@ -293,19 +292,19 @@ function addShopForm(rights, onClose, onAdded) {
       shopName: String(f.get("shop") || ""), ownerName: String(f.get("owner") || ""),
       phone: String(f.get("phone") || ""),
       sells: String(f.get("sells") || "").split(/[,،]/).map((s) => s.trim()).filter(Boolean),
-      discountPct: Number(f.get("discount") || 0), buyerKind: String(f.get("kind") || "trader"),
+      discountPct: Number(f.get("discount") || 0), buyerKind: "trader",   // Desk #963: nobody is asked
     });
     btn.disabled = false; btn.textContent = t("Add shop");
     if (!r?.ok) { toast(r?.msg || "Could not add this shop.", { type: "danger" }); return; }
-    const text = `${f.get("shop")} — ${t("Username")}: ${r.username} · ${t("Password")}: ${r.temp_password}`;
-    const phoneDigits = String(f.get("phone") || "").replace(/\D/g, "");
+    // Desk #963: with the place to type them, and the number WhatsApp understands
+    const text = `${f.get("shop")} — ${devAuth.getSession()?.wholesalerName || ""}\n${window.location.origin}/#/login\n${t("Username")}: ${r.username}\n${t("Password")}: ${r.temp_password}`;
     const result = form.querySelector(".sx-result");
     result.innerHTML = `
       <div class="sx-creds">
         <strong>${esc(t("Shop added. Send them their sign-in:"))}</strong>
         <div><small>${esc(t("Username"))}</small><code>${esc(r.username)}</code></div>
         <div><small>${esc(t("Password"))}</small><code>${esc(r.temp_password || "")}</code></div>
-        <a class="btn btn-primary" target="_blank" rel="noopener" href="https://wa.me/${esc(phoneDigits)}?text=${encodeURIComponent(text)}">${esc(t("Send on WhatsApp"))}</a>
+        <a class="btn btn-primary" target="_blank" rel="noopener" href="${esc(waLink(f.get("phone"), text))}">${esc(t("Send on WhatsApp"))}</a>
         <small>${esc(t("Shown once. They can change it after signing in."))}</small>
       </div>`;
     form.querySelectorAll("input").forEach((i) => { i.disabled = true; });
@@ -450,7 +449,7 @@ async function ordersView(outlet) {
   }
   orders.forEach((o) => {
     list.appendChild(el(`
-      <article class="sx-card sx-order-card">
+      <article class="sx-card sx-order-card" data-order-id="${esc(o.id)}">
         <div class="sx-shop-top">
           <div class="sx-avatar" aria-hidden="true">${esc(initials(o.buyerLabel))}</div>
           <div class="sx-shop-text">
@@ -462,7 +461,9 @@ async function ordersView(outlet) {
             <strong>${esc(money(o.subtotal))}</strong>
           </div>
         </div>
+        <div class="sx-actions"><button class="btn btn-secondary" type="button" data-open-order>${esc(t("Open and send PDF"))}</button></div>
       </article>`));
+    list.lastElementChild.querySelector("[data-open-order]").addEventListener("click", () => openOrderSheet({ orderId: o.id, accountId: session.accountId }));   // Desk #963
   });
 }
 

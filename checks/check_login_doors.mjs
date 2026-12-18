@@ -52,10 +52,11 @@ import { readFileSync } from "node:fs";
 // list is parsed out of its source, which is still ONE source of truth rather
 // than two.
 const loginSrc = readFileSync(new URL("../js/views/login.js", import.meta.url), "utf8");
-const tabsBlock = loginSrc.slice(loginSrc.indexOf("const TABS = ["), loginSrc.indexOf("];", loginSrc.indexOf("const TABS = [")));
-const REAL_TABS = new Set([...tabsBlock.matchAll(/key:\s*"([a-z]+)"/g)].map((m) => m[1]));
-if (REAL_TABS.size < 3) {
-  console.log("  \u2717 could not read TABS out of js/views/login.js — this gate would prove nothing");
+// Desk #963 (18 Dec 2026): there are no role tabs any more, one box signs everybody in. A door now only decides what
+// stands UNDER that box: the desks' own form (staff), or OGGI's invite code (admin). buyer and sales are the plain box.
+const REAL_TABS = new Set(["buyer", "sales", ...[...loginSrc.matchAll(/door\?\.tab === "([a-z]+)"/g)].map((m) => m[1])]);
+if (REAL_TABS.size !== 4 || /const TABS = \[/.test(loginSrc)) {
+  console.log("  \u2717 login.js does not handle the staff and admin doors, or the role tabs are back");
   process.exit(1);
 }
 
@@ -118,7 +119,7 @@ for (const [typed, want] of [["zh", "zh@oggiwholesale.app"], [" ZH ", "zh@oggiwh
   ["zh@oggiwholesale.app", "zh@oggiwholesale.app"], [" owner@example.com ", "owner@example.com"], ["", ""]]) {
   ok(`typing ${JSON.stringify(typed)} signs in as ${JSON.stringify(want)}`, loginEmail(typed) === want, `got ${JSON.stringify(loginEmail(typed))}`);
 }
-ok("the sign-in button uses it", /loginEmail\(panel\.querySelector\("#si-email"\)\.value\)/.test(loginSrc));
+ok("the sign-in button uses it", /devAuth\.signIn\(loginEmail\(id\), password\)/.test(loginSrc));
 
 console.log("------------------------------------------------------------");
 if (failures.length === 0) {

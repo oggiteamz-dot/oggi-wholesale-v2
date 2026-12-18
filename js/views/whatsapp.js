@@ -201,12 +201,6 @@ async function broadcastPane(host) {
   form.className = "card wa-card-pad wa-bform";
   form.innerHTML = `
     <h4>1 · ${esc(t("Who gets it"))}</h4>
-    <fieldset class="wa-seg">
-      <legend class="sr-only">${esc(t("Who gets it"))}</legend>
-      <label><input type="radio" name="wa-aud" value="all" checked><span>${esc(t("All customers"))}</span></label>
-      <label><input type="radio" name="wa-aud" value="trader"><span>${esc(t("Traders"))}</span></label>
-      <label><input type="radio" name="wa-aud" value="customer"><span>${esc(t("Regular customers"))}</span></label>
-    </fieldset>
     <div class="wa-people"></div>
 
     <h4>2 · ${esc(t("The message"))}</h4>
@@ -239,14 +233,13 @@ async function broadcastPane(host) {
       <details class="wa-details"><summary>${esc(t("{n} customers with a phone number — tap to choose", { n: people.length }))}</summary>
         <div class="wa-plist">${people.map((p) => `
           <label class="wa-check"><input type="checkbox" data-id="${esc(p.id)}" checked>
-            <span>${esc(p.shop_name)}${p.buyer_kind === "trader" ? ` · ${esc(t("Trader"))}` : ""}</span></label>`).join("")}</div>
+            <span>${esc(p.shop_name)}</span></label>`).join("")}</div>
       </details>`;
     peopleBox.querySelectorAll("input[data-id]").forEach((b) => {
       b.onchange = () => { if (b.checked) chosen.add(b.dataset.id); else chosen.delete(b.dataset.id); refresh(); };
     });
     refresh();
   }
-  form.querySelectorAll('input[name="wa-aud"]').forEach((r) => { r.onchange = () => loadPeople(r.value); });
 
   const pick = form.querySelector(".wa-imgpick");
   function drawPick() {

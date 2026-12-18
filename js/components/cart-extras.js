@@ -35,6 +35,8 @@ import { openPhotoViewer } from "../lib/photo-viewer.js";
 import { confirmAction } from "./ask.js";
 import { toast } from "./toast.js";
 import { productThumbRow } from "./product-thumb.js";
+import { voicePlayer } from "./voice-note.js";   // Desk #963
+import { openOrderSheet } from "./order-sheet.js";
 import { getBuyerOrders } from "../data/orders.js";
 import { getBuyerStore } from "../data/catalog.js";
 import { reopenOrderIntoCart, changingOrder } from "../data/order-change.js";
@@ -417,6 +419,7 @@ export function openOrderDetails(order, { currency = "$", wid = null, accountId 
       <div class="od-what">${esc(what)}</div>
       <div class="od-qty"><strong>${esc(qty)}</strong>${!i.isPack && i.unitPrice != null ? ` · ${esc(currency)}${Number(i.unitPrice).toFixed(2)}` : ""}</div>
       ${i.buyerNote ? `<div class="od-note"><span>${esc(t("Your note"))}:</span> ${esc(i.buyerNote)}</div>` : ""}`;
+    if (i.buyerVoice) info.appendChild(voicePlayer(i.buyerVoice));
     row.appendChild(info);
     const tot = document.createElement("div");
     tot.className = "od-total";
@@ -434,6 +437,13 @@ export function openOrderDetails(order, { currency = "$", wid = null, accountId 
     n.className = "od-note od-order-note";
     n.innerHTML = `<span>${esc(t("Your note"))}:</span> ${esc(order.notes)}`;
     sheet.appendChild(n);
+  }
+  if (order.notesVoice) sheet.appendChild(voicePlayer(order.notesVoice));
+  if (accountId) {   // Desk #963
+    const pdf = document.createElement("button");
+    pdf.type = "button"; pdf.className = "btn btn-secondary od-change"; pdf.textContent = "PDF"; pdf.setAttribute("data-testid", "order-pdf");
+    pdf.addEventListener("click", () => { closeModal(back); openOrderSheet({ orderId: order.id, accountId }); });
+    sheet.appendChild(pdf);
   }
   if (order.status === "new" && wid && accountId) {
     sheet.appendChild(changeOrderButton({

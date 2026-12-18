@@ -118,6 +118,10 @@ const readDeskSession = () => ({ role: "warehouse", desk: "warehouse", staffId: 
 const warehouseQueue = async () => (${JSON.stringify(FIXTURE_QUEUE)});
 const warehouseOrderHead = async () => (${JSON.stringify(FIXTURE_HEAD)});
 const warehouseOrderLines = async () => (${JSON.stringify(FIXTURE_LINES)});
+// #963: the spoken notes. The picker's read of the order carries no money at all (migration 187, v_money := false).
+const pic = (u) => u;
+const loadOrderSheet = async () => null;
+const voicePlayer = () => document.createElement("div");
 const pickLine = async () => ({ ok: true, pickedQty: 3 });
 const deskAccept = async () => ({ ok: true });
 const deskComplete = async () => ({ ok: true });

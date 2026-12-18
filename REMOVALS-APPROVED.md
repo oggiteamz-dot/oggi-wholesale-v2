@@ -1075,3 +1075,20 @@ Nothing was deleted from the database.
 | Stock hiding products without quantities | They show, marked "Needs setup". Every report still leaves them out |
 
 Nothing was deleted from the database.
+
+---
+
+## 2026-12-18 · Desk #963 · the role picker and the trader question
+
+**Approved by:** Hadi, 18 Dec 2026, in "Wholesale V2 fix brief, Dec 18 meeting": "Nobody picks their own role on a sign-up screen"; "Trader or Regular customer is confusing. Remove it or explain it"; "Don't ask me questions. Take the most reasonable choice, write down what you decided."
+
+| Gone | Why, and what replaced it |
+|---|---|
+| The four role buttons on the sign-in page (Owner, Sales, Buyer, Warehouse) | One box. The account says what it is. Warehouse and finance are one tap away |
+| "Trader or Regular customer" on sign-up, invitations, the client form, the salesperson's form, the client filter and the WhatsApp audience | Nobody knew the difference. Everybody is saved as a trader; the column stays |
+| "Request buyer access" on the sign-in page | The store's own sign-up page, which makes the account and asks the owner |
+| "Switch role" on the top bar | "Sign out", which is what it did |
+| The Role menu on Team & Buyers, and the password shown once | Links per role, and "Sign-in details" under every person |
+| "This is your own preview" instead of an order | The owner picks the customer and the order is placed |
+
+Nothing was deleted from the database.

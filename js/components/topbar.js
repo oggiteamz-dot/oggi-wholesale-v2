@@ -82,7 +82,7 @@ export function renderTopbar(container, { onLogout } = {}) {
 
     const logoutBtn = document.createElement("button");
     logoutBtn.className = "btn btn-ghost btn-sm";
-    logoutBtn.textContent = "Switch role";
+    logoutBtn.textContent = "Sign out";   // Desk #963: it always signed out; now it says so
     logoutBtn.addEventListener("click", () => {
       devAuth.logout();
       if (onLogout) onLogout();

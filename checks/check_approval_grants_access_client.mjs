@@ -33,6 +33,7 @@ globalThis.window = dom.window;
 globalThis.document = dom.window.document;
 globalThis.HTMLElement = dom.window.HTMLElement;
 globalThis.Node = dom.window.Node;
+dom.window.supabase = { createClient: () => ({ from: () => ({}), rpc: async () => ({ data: null, error: null }) }) };   // #963: the panel now offers the sign-in link, so it pulls the client in
 
 const pass = [], fail = [];
 const ok = (c, m) => (c ? pass : fail).push(m);
