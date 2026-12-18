@@ -89,9 +89,9 @@ async function importCatalogView(outlet) {
   csvSection.innerHTML = `
     <h4 style="margin-bottom:4px;">Import from CSV</h4>
     <div style="font-size:12px;color:var(--text-tertiary);margin-bottom:10px;">
-      Required columns: <code>product_name, sku, color, size, price</code>. Optional: <code>cost, retail_price, moq_qty, barcode, on_hand_qty</code>.
+      Required columns: <code>product_name, sku, color, size, price</code>. Optional: <code>cost, retail_price, barcode, on_hand_qty</code>.
       Export your spreadsheet as CSV first if it's currently .xlsx — every spreadsheet tool supports "Save as CSV".
-      An existing SKU updates its price/cost/MOQ/retail/barcode only — stock is never changed on re-import, only on a brand-new SKU (via <code>on_hand_qty</code>).
+      An existing SKU updates its price/cost/retail/barcode only — stock is never changed on re-import, only on a brand-new SKU (via <code>on_hand_qty</code>).
     </div>
   `;
   const fileInput = document.createElement("input");

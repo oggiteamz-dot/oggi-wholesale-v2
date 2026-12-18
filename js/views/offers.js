@@ -26,6 +26,7 @@ import {
 } from "../data/catalogs.js";
 
 /** offerStatus() in the person's language: the two lines that carry a number are put together here. */
+export function sayOffer(st) { return say(st); }
 function say(st) {
   const n = /(\d+) day/.exec(st.text)?.[1];
   if (n && st.state === "upcoming") return t("Starts in {n} days.", { n });
@@ -66,7 +67,8 @@ async function offersListView(outlet) {
   }
 }
 
-async function offerEditView(outlet, params) {
+/** onDone (Desk #942): opened over the storefront builder — it is told "live" / "upcoming" / … instead of changing the page. */
+export async function offerEditView(outlet, params, { onDone = null } = {}) {
   applyDir(outlet);
   ensurePicksCss();
   const wid = devAuth.getSession()?.wid;
@@ -82,7 +84,7 @@ async function offerEditView(outlet, params) {
   }
   const today = beirutToday();
   outlet.appendChild(pageHeader(isNew ? t("New offer") : offer.name, t("Set the % and the days, then tap the items."),
-    `<a class="btn" href="#/wholesaler/offers">${esc(t("Back"))}</a>`));
+    onDone ? "" : `<a class="btn" href="#/wholesaler/offers">${esc(t("Back"))}</a>`));
 
   const form = document.createElement("form");
   form.className = "sf-form";
@@ -187,6 +189,7 @@ async function offerEditView(outlet, params) {
     const r = await updateCatalogOffer(id, d);
     if (!r.ok) return fail(r.error);
     toast(`${name}: ${say(offerStatus({ ...offer, ...d }))}`, { type: "success" });
+    if (onDone) { onDone(offerStatus({ ...offer, ...d }).state); return; }
     router.go("/wholesaler/offers");
   });
 
@@ -196,6 +199,7 @@ async function offerEditView(outlet, params) {
     const r = await updateCatalogOffer(offer.id, { kind: "offer", offerPct: offer.offerPct, combine: offer.offerCombine, startsOn: offer.startsOn && offer.startsOn <= last ? offer.startsOn : null, endsOn: last });
     if (!r.ok) { toast(r.error, { type: "error" }); return; }
     toast(t("Stopped. Buyers pay normal prices again."), { type: "success" });
+    if (onDone) { onDone("ended"); return; }
     router.go("/wholesaler/offers");
   });
 }

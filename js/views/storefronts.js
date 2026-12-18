@@ -32,12 +32,13 @@
 import { devAuth } from "../lib/dev-auth.js";
 import { esc, pageHeader } from "../lib/utils.js";
 import { t, applyDir, langToggle } from "../lib/i18n.js";
+import "../lib/store-visitor-ar.js";   // Desk #942: its Arabic
 import { toast } from "../components/toast.js";
 import { emptyState } from "../components/empty-state.js";
 import { renderStorefrontHero, renderCategoryChips, renderOtherShops } from "../components/storefront-hero.js";
 import {
   storefrontFacts, storefrontSiblings, storefrontPreview, storefrontUrl,
-  myStorefronts, saveStorefront, setStorefrontHero, setMainStorefront,
+  myStorefronts, saveStorefront, setStorefrontHero, storefrontGoods, setStorefrontButton, setMainStorefront,
   categoriesOf, inCategory, storefrontPicks, setStorefrontProducts, setStorefrontActive,
 } from "../data/storefronts.js";
 import { listProductsForAdmin } from "../data/products-admin.js";
@@ -47,6 +48,9 @@ import { uploadCatalogBillboard } from "../data/uploads.js";
 import { enterStore, marketplaceSession } from "../data/marketplace.js";
 import { openStorefront } from "./buyer.js";
 import { planGate } from "./plans.js";   // 150 (Chat 10)
+import { viewAsBuyerButton, openAsBuyer, mountOwnerBar } from "../components/r164-switch.js";   // Desk #942: View as buyer
+import { CTA_TARGETS, normaliseCta } from "../lib/store-layout.js";   // Desk #942: the banner's button
+import { rawStorefrontLayout } from "../data/r829-best.js";
 import { renderStoreBuilder } from "../components/store-builder.js";   // 13 Dec 2026, Desk #823: the store builder
 import { mountStoreApp, storeAppWanted } from "./store-app.js";   // 12 Dec: the store as an app (Desk #778 follow-up)
 
@@ -94,11 +98,11 @@ export async function storefrontView(outlet, params) {
   // pages — with no prices and the store's own sign-up buttons (js/views/store-app.js). The page below stays for a
   // tab that chose the classic list.
   if (storeAppWanted()) {
-    const visitorItems = facts.showBeforeApproval ? await storefrontPreview(facts.slug) : [];
+    const visitorItems = facts.showBeforeApproval ? await storefrontGoods(facts.slug) : [];   // Desk #942: every colour, no price
     const signupLink = facts.storeToken ? `#/s/${encodeURIComponent(facts.storeToken)}` : "#/";
-    return mountStoreApp(outlet, {
+    const opened = mountStoreApp(outlet, {
       wid: facts.wid, storeName: facts.name, currency: facts.currency, storefront: facts,
-      products: visitorItems.map((p) => ({ ...p, primaryImage: p.imageUrl, colors: [], variants: [] })),
+      products: visitorItems,
       signedOut: true, locked: !facts.showBeforeApproval, accessMode: facts.accessMode, signUpHref: signupLink,
       signIn: () => {
         try { sessionStorage.setItem("v2:after-login", `/shop/${facts.slug}`); } catch { /* private mode */ }
@@ -106,6 +110,8 @@ export async function storefrontView(outlet, params) {
         window.location.reload();
       },
     });
+    if (session?.role === "wholesaler" && session.wid === facts.wid) opened.then(() => mountOwnerBar(outlet.querySelector(".sa"), { wid: facts.wid, slug: facts.slug })).catch(() => {});   // Desk #942
+    return opened;
   }
   page.innerHTML = "";
   const top = document.createElement("div");
@@ -205,6 +211,7 @@ export async function storefrontView(outlet, params) {
 }
 
 // ================================================== #/wholesaler/storefronts
+const CTA_LABEL = { collection: "Every product", category: "One category", product: "One product", offer: "The offer", signup: "The sign-up page" };   // Desk #942
 
 /** "Open my website" — the main storefront, or the first one that is on. "" when every one is off. */
 function websiteHref(list) {
@@ -306,8 +313,9 @@ async function storefrontsListView(outlet) {
   closed.textContent = t("Every storefront is off, so nobody can open your shop. Switch one on.");
   const paintTop = () => {
     const site = websiteHref(list);
-    top.innerHTML = `${site ? `<a class="btn btn-primary" href="${site}" target="_blank" rel="noopener" data-testid="open-website">${esc(t("Open my website"))}</a>` : ""}
+    top.innerHTML = `${site ? `<a class="btn" href="${site}" target="_blank" rel="noopener" data-testid="open-website">${esc(t("Open my website"))}</a>` : ""}
       <a class="btn" href="#/wholesaler/offers">🏷️ ${esc(t("Offers"))}</a>`;
+    if (site) top.prepend(viewAsBuyerButton({ wid: devAuth.getSession()?.wid }));   // Desk #942
     closed.hidden = !!site || !list.length;
   };
   paintTop();
@@ -352,7 +360,9 @@ async function storefrontsListView(outlet) {
       </div>`;
     const actions = c.querySelector(".sf-admin-actions");
     const openBtn = actions.querySelector('a[target="_blank"]');
-    const paintCard = () => { c.classList.toggle("is-hidden", !s.active); openBtn.hidden = !s.active; };
+    const asBuyer = viewAsBuyerButton({ wid: devAuth.getSession()?.wid, slug: s.slug, className: "btn btn-sm" });   // Desk #942
+    openBtn.after(asBuyer);
+    const paintCard = () => { c.classList.toggle("is-hidden", !s.active); openBtn.hidden = !s.active; asBuyer.hidden = !s.active; };
     paintCard();
     actions.before(onOffSwitch(s, () => { paintCard(); paintTop(); }));
     c.querySelector('[data-a="copy"]').addEventListener("click", () => copyLink(url, s.name));
@@ -500,16 +510,41 @@ async function storefrontEditView(outlet, params) {
       </label>
       ${sf.heroUrl ? `<button type="button" class="btn" data-a="clear">${esc(t("Remove"))}</button>` : ""}
     </div>
-    <label class="sf-field"><span>${esc(t("Button text"))} <small>${esc(t("Optional"))}</small></span>
-      <input class="input" name="cta" maxlength="40" value="${esc(sf.heroCta || "")}" placeholder="${esc(t("Shop now"))}"></label>
-    <button type="button" class="btn" data-a="cta">${esc(t("Save button text"))}</button>
+    <div class="sf-btn-edit" data-testid="hero-button-edit">
+      <h3 class="sf-h3">${esc(t("Banner button"))}</h3>
+      <label class="sf-field"><span>${esc(t("What it says"))}</span>
+        <input class="input" name="cta" maxlength="40" value="${esc(sf.heroCta || "")}" placeholder="${esc(t("Shop the collection"))}"></label>
+      <label class="sf-field"><span>${esc(t("What it opens"))}</span>
+        <select class="input" name="ctaTo">${CTA_TARGETS.map((k) => `<option value="${k}">${esc(t(CTA_LABEL[k]))}</option>`).join("")}</select></label>
+      <label class="sf-field" data-for-cat hidden><span>${esc(t("Which category"))}</span><select class="input" name="ctaCat">${categoriesOf(products).map((c) => `<option value="${esc(c.key)}">${esc(c.label)}</option>`).join("")}</select></label>
+      <label class="sf-field" data-for-product hidden><span>${esc(t("Which product"))}</span><select class="input" name="ctaProduct">${products.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}</select></label>
+      <p class="sf-help" data-cta-note></p>
+      <button type="button" class="btn btn-primary" data-a="cta">${esc(t("Save button"))}</button>
+    </div>
     <p class="sf-progress" aria-live="polite"></p>`;
   form.after(hero);
 
   const preview = hero.querySelector(".sf-hero-preview");
   if (sf.heroUrl) {
-    preview.appendChild(renderStorefrontHero({ facts: { ...sf, wholesalerName: session?.wholesalerName || "" } }));
+    preview.appendChild(renderStorefrontHero({ facts: { ...sf, wholesalerName: session?.wholesalerName || "" },
+      actions: [{ label: sf.heroCta || t("Shop the collection"), testId: "hero-preview-button", onClick: async () => { const r = await openAsBuyer({ wid, slug: sf.slug }); if (!r.ok) toast(r.msg, { type: "error" }); } }] }));   // Desk #942: the button is in the preview, and it opens the shop
   }
+  // Desk #942. "The banner's button has no link and no function at all." The wholesaler picks what it opens.
+  const pickTo = hero.querySelector('[name="ctaTo"]');
+  const ctaRow = () => {
+    hero.querySelector("[data-for-cat]").hidden = pickTo.value !== "category";
+    hero.querySelector("[data-for-product]").hidden = pickTo.value !== "product";
+    hero.querySelector("[data-cta-note]").textContent = pickTo.value === "offer" ? t("While an offer is running. With no offer it opens every product.")
+      : pickTo.value === "signup" ? t("For a shop that is not signed in. Your buyers go to every product.")
+      : !sf.heroUrl ? t("You have no picture or video on top, so the button sits on the products in your banner.") : "";
+  };
+  pickTo.addEventListener("change", ctaRow);
+  rawStorefrontLayout(sf.slug).then((raw) => {
+    const c = normaliseCta(raw?.cta);
+    if (c) { pickTo.value = c.to; if (c.key) hero.querySelector(c.to === "category" ? '[name="ctaCat"]' : '[name="ctaProduct"]').value = c.key; }
+    ctaRow();
+  }).catch(ctaRow);
+  ctaRow();
   const progress = hero.querySelector(".sf-progress");
   hero.querySelector('input[type="file"]').addEventListener("change", async (ev) => {
     const file = ev.target.files?.[0];
@@ -524,7 +559,9 @@ async function storefrontEditView(outlet, params) {
     storefrontEditView(outlet, params);
   });
   hero.querySelector('[data-a="cta"]').addEventListener("click", async () => {
-    const r = await setStorefrontHero({ id: sf.id, url: sf.heroUrl || null, mediaType: sf.heroMediaType, cta: hero.querySelector('[name="cta"]').value });
+    const to = pickTo.value, text = hero.querySelector('[name="cta"]').value.trim();
+    const r = await setStorefrontButton({ id: sf.id, text, to, key: to === "category" ? hero.querySelector('[name="ctaCat"]').value : to === "product" ? hero.querySelector('[name="ctaProduct"]').value : null });
+    if (r.ok) { sf.heroCta = text; const b = preview.querySelector('[data-testid="hero-preview-button"]'); if (b) b.textContent = text || t("Shop the collection"); }
     toast(r.ok ? t("Saved.") : t(r.msg), { type: r.ok ? "success" : "error" });
   });
   hero.querySelector('[data-a="clear"]')?.addEventListener("click", async () => {
@@ -544,11 +581,13 @@ async function storefrontEditView(outlet, params) {
     <div class="sf-admin-actions">
       <button type="button" class="btn" data-a="copy">${esc(t("Copy link"))}</button>
       <a class="btn" href="#/shop/${encodeURIComponent(sf.slug)}" target="_blank" rel="noopener">${esc(t("Open"))}</a>
+      <span data-as-buyer></span>
       ${sf.isMain ? `<span class="sf-badge is-main">${esc(t("Main storefront"))}</span>`
         : `<button type="button" class="btn" data-a="main"${sf.active ? "" : " disabled"}>${esc(t("Make this the main storefront"))}</button>`}
     </div>
     <p class="sf-help">${esc(t("The main storefront is the one your store code and your own web address open."))}</p>`;
   hero.after(share);
+  if (sf.active) share.querySelector("[data-as-buyer]").replaceWith(viewAsBuyerButton({ wid, slug: sf.slug, className: "btn" }));   // Desk #942
   // 13 Dec 2026, Desk #823 — Hadi: "make sure the views are able to build this." Banner, categories, home shelves.
   share.after(renderStoreBuilder({ sf, wid }));
   share.querySelector('[data-a="copy"]').addEventListener("click", () => copyLink(url, sf.name));

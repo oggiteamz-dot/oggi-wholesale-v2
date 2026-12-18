@@ -31,9 +31,10 @@ import { storefrontLists } from "../data/storefronts.js";
 import {
   SIZE_PRESETS, COMMON_COLOURS, normaliseCode, suggestCode,
   findProductByCode, quickCreate, countProducts, usedCategories, setSellingModel, readLabel,
-  previewGroupPrice, applyGroupPrice,
+  previewGroupPrice, applyGroupPrice, startQuickUpload,
 } from "../data/quick-product.js";
 import { mountColourCards, mountSellPick, ensureQuickState } from "../components/qp-colour-builder.js";   // 13 Dec 2026: colour by colour, with photos and order
+import { createSearchPick } from "../components/search-pick.js";   // Desk #942
 import { mountMainPhoto } from "../components/r164-main-photo.js";   // 13 Dec 2026, Desk #826: "which one is the main photo?" on Create
 
 const GUIDE_KEY = (wid) => `oggi.qp.guide.${wid}`;
@@ -261,8 +262,7 @@ export function openQuickAdd(ctx, preset = {}, opts = {}) {
       <p class="qp-err" data-for="name" hidden></p>
 
       <label class="pf-label" for="qp-cat">${esc(t("Category"))}</label>
-      <input class="input" id="qp-cat" value="${esc(state.category)}" list="qp-cat-list" autocomplete="off" placeholder="${esc(t("e.g. Linen shirts"))}">
-      <datalist id="qp-cat-list">${categories.map((c) => `<option value="${esc(c)}"></option>`).join("")}</datalist>
+      <input class="input" id="qp-cat" value="${esc(state.category)}" autocomplete="off" placeholder="${esc(t("Choose or type a category"))}">
 
       <div class="pf-label">${esc(t("Colours"))} <span class="qp-req">*</span></div>
       <div class="qp-chips qp-chosen-colours">${state.colours.map((c, i) => `
@@ -330,8 +330,15 @@ export function openQuickAdd(ctx, preset = {}, opts = {}) {
     if (e) { e.textContent = t(text); e.hidden = false; e.scrollIntoView({ block: "nearest" }); }
   }
 
+  state.onPhoto = (f) => startQuickUpload(wid, state, f);   // Desk #942: photos go up while the sheet is being filled
   function wire() {
     sheet.querySelector(".qp-x").addEventListener("click", close);
+    {   // Desk #942: the same searchable category list as the full form
+      const input = sheet.querySelector("#qp-cat");
+      const pick = createSearchPick({ input, value: state.category, freeText: true, createLabel: t("Create new category"),
+        options: categories.map((c) => ({ value: c, label: c })),
+        onCreate: (typed) => { if (!typed) { pick.set(""); input.focus(); pick.close(); } } });
+    }
     // 13 Dec 2026 (Desk #778): each colour its own photo, in the order buyers will see; and how it sells, right here.
     ensureQuickState(state);
     const repaintKeepingTyped = () => { readInputs(); paint(); };
@@ -455,6 +462,7 @@ export function openQuickAdd(ctx, preset = {}, opts = {}) {
     sheet.querySelector(".qp-again").addEventListener("click", () => {
       // Same category and sizes: a delivery is usually many styles of one kind.
       Object.assign(state, { code: "", name: "", colours: [], price: state.price, qtyEach: state.qtyEach, material: "" });
+      delete state.draftId;             // Desk #942: the next one is another product
       state.colourPhotos = new Map();   // 13 Dec 2026: a new style has its own photos; the way of selling is kept
       paint();
       sheet.querySelector("#qp-code")?.focus();

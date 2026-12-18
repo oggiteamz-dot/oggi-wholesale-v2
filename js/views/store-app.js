@@ -28,10 +28,10 @@ import { describeRule, rulesInUse } from "../lib/store-rules.js";
 import { orderColours, orderPacks } from "../lib/colour-order.js";   // 13 Dec 2026, Desk #778
 import { colourPicture, hasCutouts } from "../lib/colour-order.js";   // 13 Dec 2026, 00:40: colours as cut-outs
 import { mountPackingUnits } from "../components/sa-packing-units.js";   // 13 Dec 2026, 00:40: the "Packing unit" list
-import { openPhotoViewer } from "../lib/photo-viewer.js";
 import { devAuth } from "../lib/dev-auth.js";
 import "../lib/store-app-ar.js";
 import { layoutHeroSlides, arrangeCategories, arrangeTiles, sectionOff } from "../lib/store-layout.js";   // 13 Dec 2026, Desk #823: the wholesaler's layout
+import { colourPictures, swipePhotos, visitorPage, bannerPictures, playBanner } from "../lib/store-visitor.js";   // Desk #942
 import { storefrontLayout } from "../data/store-layout.js";   // 13 Dec 2026, Desk #823
 import { rawStorefrontLayout } from "../data/r829-best.js";   // Desk #829
 import { refreshBadges } from "../lib/animations/r829-fly.js";   // Desk #829: the badge follows the taps
@@ -63,6 +63,9 @@ function ensureStyles() {
   l.rel = "stylesheet";
   l.href = "css/store-app.css";
   document.head.appendChild(l);
+  const v = document.createElement("link");   // Desk #942: pictures you swipe, and the page without prices
+  v.id = "store-visitor-css"; v.rel = "stylesheet"; v.href = "css/store-visitor.css";
+  document.head.appendChild(v);
 }
 
 // ------------------------------------------------------------------ helpers --
@@ -413,8 +416,9 @@ export async function mountStoreApp(outlet, ctx) {
 
   function tile(p, { wide = false } = {}) {
     p = orderColours(p);   // 13 Dec 2026: the colour dots in the wholesaler's order
-    const b = document.createElement("button");
-    b.type = "button";
+    const b = document.createElement("div");   // Desk #942: not a <button> — its pictures are swiped, and a button swallows that
+    b.setAttribute("role", "button"); b.tabIndex = 0;
+    b.addEventListener("keydown", (e) => { if (e.target === b && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); b.click(); } });
     b.className = `sa-tile${wide ? " is-wide" : ""}`;
     b.dataset.productId = p.id;
     const img = coverOf(p);
@@ -438,7 +442,7 @@ export async function mountStoreApp(outlet, ctx) {
         ${code ? `<span class="sa-code">${esc(code)}</span>` : ""}
         <span class="sa-nm">${esc(p.name)}</span>
         ${priceHtml}
-        ${colours.length ? `<span class="sa-sw">${colours.map((c) => `<i style="background:${esc(c.hex || "#ccc")}" title="${esc(c.name)}"></i>`).join("")}${more > 0 ? `<em>+${more}</em>` : ""}</span>` : ""}
+        ${colours.length ? `<span class="sa-sw">${colours.map((c) => `<i style="background:${esc(c.hex || "#ccc")}" title="${esc(c.name)}" data-colour="${esc(c.name)}"></i>`).join("")}${more > 0 ? `<em>+${more}</em>` : ""}</span>` : ""}
         <span class="sa-inorder" data-inorder="${esc(p.id)}" hidden></span>
       </span>`;
     // 13 Dec 2026, 00:40 (Desk #778, Hadi's video of the Moow app): under the photo, each colour as a see-through
@@ -453,8 +457,8 @@ export async function mountStoreApp(outlet, ctx) {
       row.innerHTML = shown.map((c) => {
         const pic = colourPicture(p, c.name);
         return pic.url
-          ? `<img class="sa-cut is-${pic.kind}" src="${esc(pic.url)}" alt="${esc(c.name)}" title="${esc(c.name)}" loading="lazy" decoding="async">`
-          : `<i class="sa-cut is-dot" style="background:${esc(c.hex || "#ccc")}" title="${esc(c.name)}"></i>`;
+          ? `<img class="sa-cut is-${pic.kind}" src="${esc(pic.url)}" alt="${esc(c.name)}" title="${esc(c.name)}" data-colour="${esc(c.name)}" loading="lazy" decoding="async">`
+          : `<i class="sa-cut is-dot" style="background:${esc(c.hex || "#ccc")}" title="${esc(c.name)}" data-colour="${esc(c.name)}"></i>`;
       }).join("") + (all.length > shown.length ? `<em>+${all.length - shown.length}</em>` : "");
       row.querySelectorAll("img.sa-cut").forEach((im) => im.addEventListener("error", () => im.remove(), { once: true }));
       const meta = b.querySelector(".sa-tmeta");
@@ -462,7 +466,11 @@ export async function mountStoreApp(outlet, ctx) {
       b.querySelector(".sa-sw")?.setAttribute("hidden", "");
       b.classList.add("has-cuts");
     }
-    const img0 = b.querySelector("img");
+    // Desk #942. Hadi: "you don't see the prices, you still can swipe between the different colors." The picture is a strip:
+    // the main one, then one per colour. In a shelf that itself slides sideways, a tap on a colour changes the picture.
+    const strip = swipePhotos(b, colourPictures(p, img), { label: p.name });
+    if (strip && wide) strip.track.style.overflowX = "hidden";
+    const img0 = strip ? null : b.querySelector(".sa-ph img");
     if (img0) img0.addEventListener("error", () => { img0.replaceWith(Object.assign(document.createElement("span"), { className: "sa-ph-empty", textContent: (p.name || "?").charAt(0) })); }, { once: true });
     paintInOrder(b.querySelector("[data-inorder]"));
     b.addEventListener("click", () => go("pdp", { id: p.id }));
@@ -500,6 +508,23 @@ export async function mountStoreApp(outlet, ctx) {
 
     // 1. the billboard
     const slides = heroSlides(products, facts);
+    // Desk #942. "The banner's button has no link and no function at all." It does what the wholesaler chose — everything, a
+    // category, an item, the offer, or signing up. A choice that has nothing behind it (an offer that ended, a hidden
+    // shelf) opens the whole collection, so the button always does something.
+    const cta = facts?.layout?.cta || null;
+    const buttonEverywhere = !!cta && !slides.some((s) => s.kind === "media");   // no picture of its own: the button sits on the products
+    const ctaText = () => facts?.heroCta || (cta?.to === "offer" ? t("Shop the offer") : cta?.to === "signup" && signedOut ? t("Sign up") : t("Shop the collection"));
+    const everything = () => {
+      const s = main.querySelector('[data-anchor="collection"]');
+      if (s && !s.hidden) s.scrollIntoView({ behavior: "smooth", block: "start" }); else go("all");
+    };
+    const pressButton = () => {
+      if (ctx.locked || (cta?.to === "signup" && signedOut)) { window.location.hash = ctx.signUpHref || "#/"; return; }
+      if (cta?.to === "category" && categoriesOf(products).some((c) => c.key === cta.key)) return go("cat", { key: cta.key });
+      if (cta?.to === "product" && products.some((p) => p.id === cta.key)) return go("pdp", { id: cta.key });
+      if (cta?.to === "offer" && listFor("offer").length) return go("offer");
+      everything();
+    };
     const hero = document.createElement("section");
     hero.className = "sa-hero";
     hero.setAttribute("data-testid", "sa-hero");
@@ -510,17 +535,17 @@ export async function mountStoreApp(outlet, ctx) {
           : `<img src="${esc(s.url)}" alt="">`}
           <div class="sa-slide-text"><span class="sa-kick">${esc(facts?.wholesalerName || storeName)}</span>
             <h1>${esc(storeName)}</h1>${facts?.tagline ? `<p>${esc(facts.tagline)}</p>` : ""}
-            <span class="sa-cta" data-go="collection">${esc(facts?.heroCta || t("Shop the collection"))}</span></div></div>`;
+            <span class="sa-cta" data-go="button" data-testid="sa-hero-button">${esc(ctaText())}</span></div></div>`;
       }
       const p = s.product;
-      return `<div class="sa-slide" data-i="${i}" data-pid="${esc(p.id)}"><img src="${esc(s.url)}" alt="" ${i > 1 ? 'loading="lazy"' : ""}>
+      return `<div class="sa-slide" data-i="${i}" data-pid="${esc(p.id)}">${bannerPictures(p, s.url).map((u, k) => (k ? `<img class="sv-rot" data-src="${esc(u)}" alt="">` : `<img class="sv-rot on" src="${esc(u)}" alt="" ${i > 1 ? 'loading="lazy"' : ""}>`)).join("")}
         <div class="sa-slide-text"><span class="sa-kick">${esc(p.category || t("New in"))}</span>
-          <h1>${esc(p.name)}</h1><span class="sa-cta" data-go="pdp">${esc(t("View this piece"))}</span></div></div>`;
+          <h1>${esc(p.name)}</h1><span class="sa-cta" data-go="${buttonEverywhere ? "button" : "pdp"}">${esc(buttonEverywhere ? ctaText() : t("View this piece"))}</span></div></div>`;
     }).join("")}</div>
       ${slides.length > 1 ? `<div class="sa-dots">${slides.map((_, i) => `<button type="button" aria-label="${esc(t("Slide {n}", { n: i + 1 }))}" data-dot="${i}"${i === 0 ? ' class="on"' : ""}></button>`).join("")}</div>` : ""}`;
     if (!slides.length) {
       hero.classList.add("is-plain");
-      hero.innerHTML = `<div class="sa-slide is-plain"><div class="sa-slide-text"><h1>${esc(storeName)}</h1>${facts?.tagline ? `<p>${esc(facts.tagline)}</p>` : ""}</div></div>`;
+      hero.innerHTML = `<div class="sa-slide is-plain"><div class="sa-slide-text"><h1>${esc(storeName)}</h1>${facts?.tagline ? `<p>${esc(facts.tagline)}</p>` : ""}${cta ? `<span class="sa-cta" data-go="button" data-testid="sa-hero-button">${esc(ctaText())}</span>` : ""}</div></div>`;
     }
     frag.appendChild(hero);
     // 13 Dec 2026, Desk #823: a banner slide can carry the shop's own headline and line under it.
@@ -541,23 +566,17 @@ export async function mountStoreApp(outlet, ctx) {
         const i = Number(d.dataset.dot);
         track.scrollTo({ left: (lang() === "ar" ? -1 : 1) * i * track.clientWidth, behavior: "smooth" });
       }));
-      let touched = false;
-      track.addEventListener("pointerdown", () => { touched = true; }, { passive: true });
-      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       clearInterval(heroTimer);
-      if (slides.length > 1 && !reduced) {
-        heroTimer = setInterval(() => {
-          if (touched || !track.isConnected || document.hidden) return;
-          const i = (at() + 1) % slides.length;
-          track.scrollTo({ left: (lang() === "ar" ? -1 : 1) * i * track.clientWidth, behavior: "smooth" });
-        }, 5200);
-      }
-      track.querySelectorAll(".sa-slide").forEach((el) => el.addEventListener("click", () => {
+      heroTimer = playBanner(track, { slideCount: slides.length, dir: lang() === "ar" ? -1 : 1 });   // Desk #942: every picture of every banner product
+      track.querySelectorAll(".sa-slide").forEach((el) => el.addEventListener("click", (e) => {
+        if (e.target.closest('[data-go="button"]')) return pressButton();
         if (el.dataset.pid) return go("pdp", { id: el.dataset.pid });
-        main.querySelector('[data-anchor="collection"]')?.scrollIntoView({ behavior: "smooth", block: "start" });
+        pressButton();
       }));
       track.querySelectorAll("video").forEach((v) => { v.muted = true; const pr = v.play?.(); if (pr?.catch) pr.catch(() => {}); });
     }
+
+    hero.querySelector(".is-plain [data-go]")?.addEventListener("click", pressButton);
 
     // 2. trust strip
     const facts3 = document.createElement("div");
@@ -581,6 +600,18 @@ export async function mountStoreApp(outlet, ctx) {
         <button type="button" class="sa-btn">${esc(t("I have an account"))}</button>`;
       lock.querySelector("button").addEventListener("click", () => ctx.signIn?.());
       frag.appendChild(lock);
+    }
+
+    else if (signedOut) {   // Desk #942: the way in is on the page, not only in the bar at the bottom
+      const join = document.createElement("section");
+      join.className = "sa-locked sa-join";
+      join.setAttribute("data-testid", "sa-join");
+      join.innerHTML = `<h2>${esc(t("Wholesale prices"))}</h2><p>${esc(ctx.accessMode === "open"
+        ? t("{store} is open to every shop: sign up and start ordering straight away.", { store: storeName })
+        : t("Sign up and {store} will let you in to see prices and order.", { store: storeName }))}</p>
+        <span class="sv-btns"><a class="sa-btn is-solid" href="${esc(ctx.signUpHref || "#/")}">${esc(t("Sign up to order"))}</a><button type="button" class="sa-btn">${esc(t("I have an account"))}</button></span>`;
+      join.querySelector("button").addEventListener("click", () => ctx.signIn?.());
+      frag.appendChild(join);
     }
 
     // 3. shop by category — TILES that open a page, not a filter
@@ -697,11 +728,11 @@ export async function mountStoreApp(outlet, ctx) {
   }
   function applyFilters(key, list) {
     const f = filtersFor(key);
-    return filterAndSortCatalog(list, f, { lowMoqThreshold: ctx.lowMoqThreshold ?? 12 });
+    return filterAndSortCatalog(list, f);
   }
   function activeFilterCount(key) {
     const f = filtersFor(key);
-    return f.colors.size + f.sizes.size + (f.inStockOnly ? 1 : 0) + (f.lowMoqOnly ? 1 : 0) + (f.sort !== "newest" ? 1 : 0);
+    return f.colors.size + f.sizes.size + (f.inStockOnly ? 1 : 0) + (f.sort !== "newest" ? 1 : 0);
   }
   function openFilters(key, onDone) {
     const f = filtersFor(key);
@@ -714,17 +745,16 @@ export async function mountStoreApp(outlet, ctx) {
       <div class="sa-sheet-body">
         <p class="sa-sheet-label">${esc(t("Sort"))}</p>
         <div class="sa-chips">${[["newest", t("Newest first")], ["price-asc", t("Price: low to high")], ["price-desc", t("Price: high to low")], ["name-asc", t("Name A–Z")]]
-          .map(([k, l]) => `<button type="button" class="sa-chip${f.sort === k ? " is-on" : ""}" data-sort="${k}">${esc(l)}</button>`).join("")}</div>
+          .filter(([k]) => !signedOut || !k.startsWith("price")).map(([k, l]) => `<button type="button" class="sa-chip${f.sort === k ? " is-on" : ""}" data-sort="${k}">${esc(l)}</button>`).join("")}</div>
         ${colors.length ? `<p class="sa-sheet-label">${esc(t("Colour"))}</p><div class="sa-chips">${colors.map((c) => `<button type="button" class="sa-chip sa-chip-colour${f.colors.has(c.name) ? " is-on" : ""}" data-colour="${esc(c.name)}"><i style="background:${esc(c.hex || "#ccc")}"></i>${esc(c.name)}</button>`).join("")}</div>` : ""}
         ${sizes.length ? `<p class="sa-sheet-label">${esc(t("Size"))}</p><div class="sa-chips">${sizes.map((s) => `<button type="button" class="sa-chip${f.sizes.has(s) ? " is-on" : ""}" data-size="${esc(s)}">${esc(s)}</button>`).join("")}</div>` : ""}
-        <p class="sa-sheet-label">${esc(t("Show"))}</p>
-        <div class="sa-chips"><button type="button" class="sa-chip${f.inStockOnly ? " is-on" : ""}" data-flag="inStockOnly">${esc(t("In stock only"))}</button>
-          <button type="button" class="sa-chip${f.lowMoqOnly ? " is-on" : ""}" data-flag="lowMoqOnly">${esc(t("Low minimum only"))}</button></div>
+        ${signedOut ? "" : `<p class="sa-sheet-label">${esc(t("Show"))}</p>
+        <div class="sa-chips"><button type="button" class="sa-chip${f.inStockOnly ? " is-on" : ""}" data-flag="inStockOnly">${esc(t("In stock only"))}</button></div>`}
       </div>
       <div class="sa-sheet-foot"><button type="button" class="sa-btn" data-clear>${esc(t("Clear"))}</button><button type="button" class="sa-btn is-solid" data-done></button></div>
     </div>`;
     const doneBtn = back.querySelector("[data-done]");
-    const count = () => { doneBtn.textContent = t("Show {n} styles", { n: filterAndSortCatalog(key === "home" ? products : listFor(key), f, { lowMoqThreshold: ctx.lowMoqThreshold ?? 12 }).length }); };
+    const count = () => { doneBtn.textContent = t("Show {n} styles", { n: filterAndSortCatalog(key === "home" ? products : listFor(key), f).length }); };
     back.querySelectorAll("[data-sort]").forEach((b) => b.addEventListener("click", () => {
       f.sort = b.dataset.sort; back.querySelectorAll("[data-sort]").forEach((x) => x.classList.toggle("is-on", x === b)); count();
     }));
@@ -777,7 +807,7 @@ export async function mountStoreApp(outlet, ctx) {
         requestAnimationFrame(() => hop.querySelector(".is-on")?.scrollIntoView({ block: "nearest", inline: "center" }));
       }
     }
-    if (!signedOut && !ctx.locked) {
+    if (!ctx.locked) {   // Desk #942: a visitor filters by colour and size too
       const bar = document.createElement("div");
       bar.className = "sa-listbar";
       bar.innerHTML = `<span>${esc(t("{n} shown", { n: shown.length }))}</span><button type="button" class="sa-filterbtn">${icon.filter}${esc(t("Filter & sort"))}${n ? `<b>${n}</b>` : ""}</button>`;
@@ -870,13 +900,8 @@ export async function mountStoreApp(outlet, ctx) {
     wrap.setAttribute("data-testid", "sa-pdp");
 
     if (signedOut || !ctx.makeCard) {
-      const photos = photosOf(p);
-      wrap.innerHTML = `<div class="sa-pdp-gallery">${photos.length ? photos.map((u) => `<img src="${esc(u)}" alt="">`).join("") : `<span class="sa-ph-empty">${esc(p.name.charAt(0))}</span>`}</div>
-        <div class="sa-pdp-body"><span class="sa-kick">${esc(p.category || "")}</span><h1>${esc(p.name)}</h1>
-        ${p.colours ? `<p class="sa-muted">${esc(t("{n} colours", { n: p.colours }))}</p>` : ""}
-        <div class="sa-lockcard">${icon.lock}<div><b>${esc(t("Prices show once {store} lets you in.", { store: storeName }))}</b>
-          <a class="sa-btn is-solid" href="${esc(ctx.signUpHref || "#/")}">${esc(t("Sign up to order"))}</a></div></div></div>`;
-      wrap.querySelectorAll(".sa-pdp-gallery img").forEach((im, i) => im.addEventListener("click", () => openPhotoViewer(photos, { label: p.name, start: i })));
+      wrap.classList.add("is-visitor");   // Desk #942: the whole item, every colour — only the price is missing
+      wrap.appendChild(visitorPage(p, { storeName, signUpHref: ctx.signUpHref || "#/", signIn: ctx.signIn, open: ctx.accessMode === "open", lockIcon: icon.lock }));
       frag.appendChild(wrap);
     } else {
       const rule = ruleOf(p);
@@ -990,7 +1015,8 @@ export async function mountStoreApp(outlet, ctx) {
     } else if (v === "offer") {
       const o = products.map(offerOf).find(Boolean);
       content = viewList("offer", o?.name || t("Offer"), o ? t("−{pct}% on every style here{ends}", { pct: o.pct, ends: o.endsOn ? ` · ${t("ends {day}", { day: formatOfferDay(o.endsOn) })}` : "" }) : "");
-    } else if (v === "cats") content = viewCats();
+    } else if (v === "all") content = viewList("all", t("Full collection"));   // Desk #942
+    else if (v === "cats") content = viewCats();
     else if (v === "search") content = viewSearch();
     else if (v === "pdp") content = viewProduct(state.id);
     else content = viewHome();
