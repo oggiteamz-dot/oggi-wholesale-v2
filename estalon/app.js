@@ -15,7 +15,7 @@
 
 import { initStyle, tile as styleTile, renderStyle, resetStyle, loadHome as loadBoards, boards, boardName, boardTags, boardArt, boardLine, boardFor, studying } from "/estalon/style.js";
 import { picImg, picBg, sharp, warm } from "/estalon/pics.js";
-import { initReview, renderReview, counts as reviewCounts, reviewBusy, stateOf } from "/estalon/review.js";
+import { initReview, renderReview, counts as reviewCounts, reviewBusy, stateOf, hideDeleted } from "/estalon/review.js";
 import { hasCamera, openCamera } from "/estalon/camera.js";
 import { initVoice, talkRow, stopRecording, join as joinWords } from "/estalon/voice.js";
 import { initCategories, renderCategories, picker, loadCats, resetCats, homeTile as catsTile, path as catPath } from "/estalon/categories.js";
@@ -69,9 +69,11 @@ function h(tag, attrs = {}, ...kids) {
 const uid = () => crypto.randomUUID();
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 let toastT;
-function toast(msg, ms = 2600) {
+function toast(msg, ms = 2600, act = null) {      // act = { label, fn }: one button in the toast ("Undo")
   const t = $("#toast");
   t.textContent = msg;
+  t.classList.toggle("act", !!act);
+  if (act) t.append(h("button", { onclick: () => { t.classList.remove("show"); act.fn(); } }, act.label));
   t.classList.add("show");
   clearTimeout(toastT);
   toastT = setTimeout(() => t.classList.remove("show"), ms);
@@ -364,7 +366,7 @@ async function refresh() {
     return;
   }
   if (shop) useShop(shop);
-  S.wid = data.wid; S.store = data.store || ""; S.cap = data.cap; S.batches = data.batches || [];
+  S.wid = data.wid; S.store = data.store || ""; S.cap = data.cap; S.batches = data.batches || []; hideDeleted(S.batches);
   if (!S.destInfo) sb.rpc("v2_estalon_dest_info").then(({ data: di }) => { if (di) S.destInfo = di; }).catch(() => {});
   S.loaded = true;
   loadMissing().then((l) => { const k = JSON.stringify(l); if (k !== S.missKey) { S.missKey = k; rerender(); } }).catch(() => {});
@@ -382,7 +384,8 @@ const serverItem = (key) => {
 // hands-free products: made (and approved, where the store approves first) but not on the website yet (nobody has to do anything)
 const goingLive = (b) => handsFree(b) && (b.items || []).some((i) => (i.images || []).length && !waitsApproval(b, i) && !["live", "hidden"].includes(shopItem(i)?.state));
 function itemState(i, b) {
-  const made = (i.images || []).length, planned = Math.max(i.planned || 0, made);
+  const made = (i.images || []).length, binned = (i.deleted || []).length, planned = Math.max((i.planned || 0) - binned, made);
+  if (binned && !made && !(i.making > 0) && !(i.redoing > 0)) return { cls: "off", text: "All images deleted", p: 1 };      // Desk #965
   const sh = b && handsFree(b) && i.status !== "held" ? shopItem(i) : null;
   if (made && b && !(i.making > 0) && waitsApproval(b, i)) {
     const n = i.images.filter((m) => stateOf(m) === "review").length;

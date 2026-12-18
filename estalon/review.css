@@ -76,7 +76,7 @@
 .rvw-orig-btn.on { background: var(--ink); color: #fff; }
 .rvw-body { flex: 1; min-height: 0; position: relative; }
 .rvw-stage { position: absolute; inset: 0; display: flex; gap: 8px; padding: 4px 14px; touch-action: pan-y; }
-.rvw-frame { flex: 1; min-width: 0; position: relative; display: grid; place-items: center; border-radius: 16px; transition: box-shadow .3s; }
+.rvw-frame { flex: 1; min-width: 0; position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; border-radius: 16px; transition: box-shadow .3s; }
 .rvw-frame img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 14px; opacity: .35; transition: opacity .2s; box-shadow: 0 6px 30px rgba(0,0,0,.08); }
 .rvw-frame img.in { opacity: 1; }
 .rvw-frame.flash img { animation: okflash .5s var(--ease); }
@@ -151,3 +151,27 @@ body:has(.rvw) #toast { top: calc(var(--safe-t) + 60px); bottom: auto; }
 .shop-note .ico { width: 24px; height: 24px; flex: 0 0 24px; }
 .shop-note .t-small { margin-top: 3px; }
 .shop-open { flex: 0 0 auto; margin-left: auto; align-self: center; min-height: 40px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); color: inherit; font-weight: 600; font-size: 14px; text-decoration: none; }
+
+/* ---- deleting an image (Desk #965) ---- */
+.rvw-del { position: absolute; right: 8px; top: 8px; display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 15px 0 12px; border-radius: 99px;
+  background: rgba(255,255,255,.95); color: var(--red); font-size: 14px; font-weight: 600; box-shadow: 0 2px 10px rgba(0,0,0,.14); transition: transform .15s var(--ease); }
+.rvw-del:active { transform: scale(.95); }
+.rvw-del span { display: grid; }
+.rvw-del svg { width: 18px; height: 18px; }
+.btn.ghost.danger { color: var(--red); }
+.rv-dock .rv-dock-in { gap: 8px; }
+.rv-dock .btn { padding: 0 12px; gap: 6px; font-size: 15px; white-space: nowrap; }
+.rv-dock .btn svg { width: 18px; height: 18px; }
+.rv-trash { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; margin: 4px 0 20px; color: var(--muted); font-size: 14px; font-weight: 500; }
+.rv-trash span { display: grid; }
+.rv-trash svg { width: 18px; height: 18px; }
+.rv-trash-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 8px; max-height: 52vh; overflow-y: auto; }
+.rv-trash-cell { display: grid; gap: 6px; min-width: 0; align-content: start; }
+.rv-trash-cell img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 10px; background: var(--soft); }
+.rv-trash-cell .t-small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv-trash-cell .btn { width: 100%; padding: 0; }
+.dot-s.off { background: #c9c9cf; }
+#toast.act { display: flex; align-items: center; gap: 14px; padding: 6px 8px 6px 18px; width: max-content; text-align: left; }
+body:has(.rvw) #toast.act { top: auto; bottom: calc(var(--safe-b) + 92px); }      /* clear of Delete, so the next one can go right away */
+#toast.act.show { pointer-events: auto; }
+#toast.act button { color: #fff; font-weight: 700; font-size: 14px; min-height: 40px; padding: 0 12px; border-radius: 10px; background: rgba(255,255,255,.16); white-space: nowrap; }

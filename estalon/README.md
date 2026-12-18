@@ -112,3 +112,11 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: 
   Nothing of the recording is stored. Every recorder uses `record()`: the raw microphone at 96 kb/s. Never use a plain `getUserMedia({audio: true})`: a phone treats that as a call and ruins the voice.
 - **Mood boards made of words** are studied too, and again when the words change (`183_...sql`). Instagram links can't be opened: the app says to add a screenshot.
 - **Fast pictures** — `pics.js`. Lists and tiles load the small copies (`_s/240|800|1400`, migration 178); a big preview shows the 800 px copy, then the full file. Downloads and sending use the full file.
+
+## Delete an image (Desk #965, Dec 18 2026) — migration `188_estalon_delete_an_image.sql`
+- **Delete** on the open image, or **Select → Delete N** for many. No confirm box: the message has **Undo**. The image leaves the batch at once, is never sent to the website /
+  WhatsApp / Drive, and waits under **Deleted images** at the end of the batch, where **Put back** returns it to "To review".
+- `v2_estalon_delete(runs)` / `v2_estalon_restore(runs)`. Deleted = `desk.job_files.status 'removed'` with `decided_by '… (Estalon app)'`, the state every screen already leaves out (the Desk too).
+- A store that approves first (Orca): a deleted image no longer holds its product back. Deleting the last one waiting sends the approved rest live.
+- Not possible: an image already delivered or on its way, or one being redone right now (wait for the new version). A deleted image still counts in the cost: it was made.
+- Known: if every image of one Orca product is deleted, the Desk task may list that code as "not live: not checked yet".

@@ -12,6 +12,7 @@
 //   v2_estalon_ask_change(p_run, p_text, p_voice, p_mime, p_draw)  ask for a change (note / voice note / drawing over the image)
 //                                                  -> Desk file note -> Estalon redoes that one image (migration 159)
 //   v2_estalon_deliver(p_batch)                     send / save the approved, never-delivered images
+//   v2_estalon_delete(p_runs) / v2_estalon_restore(p_runs)   delete an extra or bad image / put it back (migration 188, Desk #965)
 // Approving is optimistic: the tile turns green at once; the server is told right after (put back if it says no).
 
 import { picImg, picBg, sharp, warm } from "/estalon/pics.js";
@@ -21,6 +22,7 @@ let X = null;                       // app context (h, sb, I, toast, sheet, refr
 const pending = new Map();          // run -> { state, at }   optimistic states until the server agrees
 let selecting = null;               // batch id while Select mode is on
 const picked = new Set();           // runs picked in Select mode
+const gone = new Map();             // run -> when it was deleted here: kept out of sight until the server says the same
 let openViewer = null;              // the open viewer (re-synced after each refresh)
 
 export function initReview(ctx) { X = ctx; }
@@ -58,6 +60,99 @@ export function counts(b) {
 }
 export function reviewBusy(b) {
   return (b.items || []).some((it) => it.redoing > 0) || imagesOf(b).some((m) => stateOf(m) === "redoing" || (stateOf(m) === "sending" && !X.waitsApproval(b, m.it)));
+}
+
+// ---------------------------------------------------------------- deleted images (Desk #965)
+// A deleted image leaves the batch at once and is never sent anywhere. It waits under "Deleted images" at the end of the batch.
+function canDelete(b, m) {
+  const s = stateOf(m);
+  if (s === "review") return !X.handsFree(b) || X.approvesFirst(b);
+  if (s === "changes") return true;                                            // a change nobody finished
+  if (s === "approved") return X.destOf(b) !== "store";                        // approved, not sent yet
+  return s === "sending" && X.approvesFirst(b) && X.waitsApproval(b, m.it);    // approved, the product waits for its other images
+}
+export function hideDeleted(batches) {       // a refresh that left before the delete arrived must not bring the image back
+  if (!gone.size) return;
+  const now = Date.now();
+  for (const b of batches) for (const it of b.items || []) {
+    for (const d of it.deleted || []) gone.delete(d.run);
+    const out = (it.images || []).filter((m) => now - (gone.get(m.run) || 0) < 45000);
+    if (!out.length) continue;
+    it.images = it.images.filter((m) => !out.includes(m));
+    it.deleted = [...out, ...(it.deleted || [])];
+  }
+}
+async function remove(b, runs) {
+  runs = imagesOf(b).filter((m) => runs.includes(m.run) && canDelete(b, m)).map((m) => m.run);
+  const n = runs.length;
+  if (!n) return;
+  for (const r of runs) { gone.set(r, Date.now()); pending.delete(r); }
+  const out = [];                                        // [product, image] pairs, to put back if the server says no
+  for (const it of b.items || []) {
+    const mine = (it.images || []).filter((m) => runs.includes(m.run));
+    if (!mine.length) continue;
+    out.push(...mine.map((m) => [it, m]));
+    it.images = it.images.filter((m) => !mine.includes(m));
+    it.deleted = [...mine, ...(it.deleted || [])];
+  }
+  X.rerender();
+  const undo = { label: "Undo", fn: async () => { const r = await sent; if (!r.error) putBack(r.data?.runs || runs); } };
+  const sent = X.sb.rpc("v2_estalon_delete", { p_runs: runs }).then((r) => r, (e) => ({ error: e }));
+  X.toast(n === 1 ? "Image deleted" : `${n} images deleted`, 6000, undo);
+  const { data, error } = await sent;
+  const kept = error ? runs : runs.filter((r) => !(data?.runs || []).includes(r));
+  if (kept.length) {
+    for (const r of kept) gone.delete(r);
+    for (const [it, m] of out) if (kept.includes(m.run)) {
+      it.deleted = (it.deleted || []).filter((x) => x.run !== m.run);
+      it.images = [...(it.images || []), m].sort((p, q) => p.pos - q.pos || p.run - q.run);
+    }
+    X.rerender();
+    X.toast(error ? "Couldn't delete — " + friendly(error.message)
+      : data?.redoing ? "A new version is being made. Delete it once it's here."
+      : data?.delivered ? "Already sent, so it can't be deleted here."
+      : "Couldn't delete — refresh and try again");
+  } else if (data?.going_live) X.toast(`${n === 1 ? "Image" : `${n} images`} deleted. The rest is going live.`, 6000, undo);
+  X.refresh();
+}
+async function putBack(runs) {
+  const { data, error } = await X.sb.rpc("v2_estalon_restore", { p_runs: runs });
+  if (error) { X.toast("Couldn't put it back — " + friendly(error.message)); return false; }
+  for (const r of runs) { gone.delete(r); pending.delete(r); }
+  const n = data?.restored ?? runs.length;
+  X.toast(n === 1 ? "Back in the batch, to review" : `${n} images back in the batch, to review`);
+  await X.refresh();
+  return true;
+}
+const deletedOf = (b) => (b.items || []).flatMap((it) => (it.deleted || []).filter((m) => m.url).map((m) => ({ ...m, it })));
+function trashRow(b) {
+  const { h } = X;
+  const n = deletedOf(b).length;
+  return n ? h("button", { class: "rv-trash", onclick: () => trashSheet(b) }, h("span", { html: ICON.trash }), `Deleted images · ${n}`) : null;
+}
+function trashSheet(b) {
+  const { h } = X;
+  document.querySelector("#toast")?.classList.remove("show");       // "Undo" would lie over the "Put back" buttons
+  const grid = h("div", { class: "rv-trash-grid" });
+  const scrim = h("div", { class: "scrim rv-scrim", onclick: (e) => { if (e.target === scrim) scrim.remove(); } },
+    h("div", { class: "sheet", role: "dialog", "aria-label": "Deleted images" },
+      h("div", { class: "grab" }),
+      h("div", { class: "t-title" }, "Deleted images"),
+      h("div", { class: "t-small", style: { margin: "4px 0 14px" } }, "These are never sent anywhere. Deleted one by mistake? Put it back."),
+      grid,
+      h("div", { class: "btns" }, h("button", { class: "btn ghost", onclick: () => scrim.remove() }, "Close"))));
+  for (const m of deletedOf(b)) {
+    const name = `${m.it.code} · ${X.KIND_LABEL[m.slot] || m.slot}`;
+    const btn = h("button", { class: "btn ghost sm", "aria-label": `Put back ${name}` }, "Put back");
+    const cell = h("div", { class: "rv-trash-cell" }, picImg(h, m.url, 400), h("div", { class: "t-small" }, name), btn);
+    btn.onclick = async () => {
+      btn.disabled = true; btn.replaceChildren(h("span", { class: "spin" }));
+      if (await putBack([m.run])) { cell.remove(); if (!grid.children.length) scrim.remove(); }
+      else { btn.disabled = false; btn.replaceChildren("Put back"); }
+    };
+    grid.append(cell);
+  }
+  document.body.append(scrim);
 }
 
 // ---------------------------------------------------------------- actions
@@ -136,6 +231,8 @@ export function renderReview(b) {
   const head = reviewBox(b);
   if (head) nodes.push(head);
   for (const it of b.items || []) nodes.push(itemCard(b, it));
+  const trash = trashRow(b);
+  if (trash) nodes.push(trash);
   if (selecting === b.id) nodes.push(selectDock(b));
   openViewer?.sync(b);
   return nodes;
@@ -193,8 +290,8 @@ function reviewBox(b) {
     actions.append(dl);
   }
   const line = {
-    store: X.handsFree(b) ? "A product goes live once you approve all its images. Ask for a change and Estalon makes a new version."
-      : "Approve an image and it goes into your store right away. Ask for a change and Estalon makes a new version.",
+    store: X.handsFree(b) ? "Approve, ask for a change, or delete the ones you don't want. A product goes live once none of its images are waiting."
+      : "Approve an image and it goes into your store right away. Ask for a change, or delete the ones you don't want.",
     whatsapp: `Approve the images you like, then send them all at once to ${b.wa ? "+" + b.wa : "your WhatsApp"}. Only approved images are sent, never twice.`,
     drive: "Approve the images you like, then save them to Google Drive. Only approved images are saved.",
     social: "Approve the images you like, then save them to Google Drive for your posts. Only approved images are saved.",
@@ -223,7 +320,7 @@ function itemCard(b, it) {
   const { h } = X;
   const st = X.itemState(it, b), shop = X.handsFree(b) ? X.shopItem(it) : null;
   const imgs = (it.images || []).filter((m) => m.url);
-  const ghosts = Math.max(0, (it.making > 0 || ["queued", "photos", "planning"].includes(it.status)) ? Math.max((it.planned || 0) - imgs.length, 1) : 0);
+  const ghosts = Math.max(0, (it.making > 0 || ["queued", "photos", "planning"].includes(it.status)) ? Math.max((it.planned || 0) - imgs.length - (it.deleted || []).length, 1) : 0);
   const sel = selecting === b.id;
   const ready = imgs.filter((m) => stateOf(m) === "review").length;
   return h("div", { class: "detail-item" },
@@ -263,6 +360,8 @@ function selectDock(b) {
   const n = picked.size;
   return h("div", { class: "dock rv-dock" }, h("div", { class: "inner rv-dock-in" },
     h("button", { class: "btn ghost", onclick: () => { selecting = null; picked.clear(); X.rerender(); } }, "Cancel"),
+    n ? h("button", { class: "btn ghost danger", onclick: () => { const runs = [...picked]; selecting = null; picked.clear(); remove(b, runs); } },
+      h("span", { html: ICON.trash }), `Delete ${n}`) : null,
     h("button", { class: "btn primary grow", disabled: !n, onclick: () => { const runs = [...picked]; selecting = null; picked.clear(); approve(b, runs); } },
       n ? `Approve ${n}` : "Tap images to pick")));
 }
@@ -289,7 +388,8 @@ function openReviewer(b, run) {
     try { localStorage.setItem("estalon-originals", showOrig ? "1" : "0"); } catch { /* fine */ }
     paint();
   } }, h("span", { html: ICON.photos }), "Originals");
-  const frame = h("div", { class: "rvw-frame" }, img, h("div", { class: "rvw-badges" }, pill, ver));
+  const del = h("button", { class: "rvw-del", onclick: () => { const m = cur(); if (m) remove(b, [m.run]); } }, h("span", { html: ICON.trash }), "Delete");
+  const frame = h("div", { class: "rvw-frame" }, img, h("div", { class: "rvw-badges" }, pill, ver), del);
   let x0 = null, y0 = null;
   const stage = h("div", { class: "rvw-stage",
     ontouchstart: (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; },
@@ -327,6 +427,7 @@ function openReviewer(b, run) {
     const lbl = labelOf(b, m.it, s);
     pill.className = `rv-tag t-${s}`; pill.textContent = lbl;
     ver.textContent = m.v > 1 ? `v${m.v}` : ""; ver.style.display = m.v > 1 ? "" : "none";
+    del.style.display = canDelete(b, m) ? "" : "none";
     origBtn.classList.toggle("on", showOrig); origBtn.setAttribute("aria-pressed", showOrig ? "true" : "false");
     stage.classList.toggle("with-orig", showOrig);
     const photos = m.it.photos?.length ? m.it.photos : (m.it.photo ? [m.it.photo] : []);
