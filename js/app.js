@@ -41,6 +41,7 @@ import { registerWhatsappRoutes } from "./views/whatsapp.js";
 import { registerPlanRoutes } from "./views/plans.js";   // 150 (Chat 10): #/owner/plans, #/wholesaler/plan
 import { bilingualShell } from "./lib/shell-i18n.js";   // Chat 10: Arabic for the older screens
 import { storefrontByHost } from "./data/storefronts.js";
+import { isAccessLinkPath, registerAccessLinkRoutes } from "./views/access-links.js";   // Desk #963: a link per role, a personal sign-in link
 import "./lib/pics.js";   // Desk #944: a small picture that is not made yet shows the original
 import { watchConnection } from "./components/connection-bar.js";   // Desk #944: a dropped read says so
 
@@ -53,12 +54,12 @@ watchConnection();
 // Desk #942 (18 Dec, "the client sign-up link isn't available"): and a public page only knows its OWN kind of address.
 // "Sign up" on a shop goes to /s/…, which is public too but belongs to the sign-up pages — so it said "Page not found"
 // until a refresh. Going from one kind to another refreshes as well; the new page then knows that address.
-const publicKind = (p) => (isStoreAccessPublicPath(p) ? "access" : isStorefrontPath(p) ? "shop" : isPublicPath(p) ? "link" : "");
+const publicKind = (p) => (isAccessLinkPath(p) ? "person" : isStoreAccessPublicPath(p) ? "access" : isStorefrontPath(p) ? "shop" : isPublicPath(p) ? "link" : "");
 let mountedPublicKind = "";
 function leftThePublicPage(o) {
   const p = router.currentPath();
   if (publicKind(p) !== mountedPublicKind) { window.location.reload(); return; }
-  if (!isStoreAccessPublicPath(p) && !isStorefrontPath(p) && !isPublicPath(p)) { window.location.reload(); return; }
+  if (!isAccessLinkPath(p) && !isStoreAccessPublicPath(p) && !isStorefrontPath(p) && !isPublicPath(p)) { window.location.reload(); return; }
   o.innerHTML = `<div class="empty-state card"><h4>Page not found</h4><p>That link doesn't exist.</p></div>`;
 }
 
@@ -104,6 +105,16 @@ function mountShell(established) {
   // 142 (Chat 2): the store's own sign-up page, its products before approval,
   // and "waiting for approval". No session needed, like every public page.
   router.setGuard(null);   // 143: set again below once a role is known
+  if (isAccessLinkPath(path)) {   // Desk #963
+    mountedPublicKind = "person";
+    const outlet = document.createElement("div");
+    outlet.id = "public-outlet";
+    root.appendChild(outlet);
+    registerAccessLinkRoutes(router);
+    router.notFound(leftThePublicPage);
+    router.init(outlet);
+    return;
+  }
   if (isStoreAccessPublicPath(path)) {
     mountedPublicKind = "access";
     const outlet = document.createElement("div");
