@@ -84,6 +84,10 @@ const CSP = [
   "object-src 'none'",
 ].join("; ");
 
+// Estalon Live (Desk #928): the voice call is its own page under /estalon-live/ and talks straight to Google's voice service with a
+// key that lives for minutes. Only that folder gets the extra address; every other page keeps the policy above, word for word.
+const CSP_LIVE = CSP.replace("connect-src 'self'", "connect-src 'self' wss://generativelanguage.googleapis.com");
+
 export default {
   async fetch(request, env) {
     // Serve the actual static file (index.html, /css/*, /js/*, etc.)
@@ -95,7 +99,7 @@ export default {
     // Response objects returned by ASSETS.fetch() have immutable
     // headers -- clone into a new Response to modify them.
     const withHeaders = new Response(response.body, response);
-    withHeaders.headers.set("Content-Security-Policy", CSP);
+    withHeaders.headers.set("Content-Security-Policy", new URL(request.url).pathname.startsWith("/estalon-live/") ? CSP_LIVE : CSP);
     withHeaders.headers.set("X-Content-Type-Options", "nosniff");
     withHeaders.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
     withHeaders.headers.set("Permissions-Policy", "geolocation=(), camera=(self), microphone=(self)");
