@@ -70,7 +70,11 @@ export async function storefrontView(outlet, params) {
   outlet.appendChild(page);
   page.innerHTML = `<div class="sf-loading" aria-busy="true"><div class="skeleton sf-skel-hero"></div><div class="skeleton sf-skel-row"></div></div>`;
 
+  // Desk #944: the goods and the layout are asked for at the same moment as the facts, not one after the other.
+  const early = storeAppWanted() && devAuth.getSession()?.role !== "buyer" ? { goods: storefrontGoods(slug), layout: rawStorefrontLayout(slug) } : null;
+  early?.goods.catch(() => {});   // read below; a shop that is not found never gets there
   const facts = await storefrontFacts(slug);
+  const asked = early && facts?.slug === slug ? early : null;
   if (!facts) {
     page.innerHTML = "";
     page.appendChild(emptyState({
@@ -100,12 +104,12 @@ export async function storefrontView(outlet, params) {
   // pages — with no prices and the store's own sign-up buttons (js/views/store-app.js). The page below stays for a
   // tab that chose the classic list.
   if (storeAppWanted()) {
-    const visitorItems = facts.showBeforeApproval ? await storefrontGoods(facts.slug) : [];   // Desk #942: every colour, no price
+    const visitorItems = facts.showBeforeApproval ? await (asked?.goods || storefrontGoods(facts.slug)) : [];   // Desk #942: every colour, no price
     if (facts.showBeforeApproval && !visitorItems.length && readFailedHere()) { page.replaceChildren(didNotLoad()); return; }   // Desk #944
     const signupLink = facts.storeToken ? `#/s/${encodeURIComponent(facts.storeToken)}` : "#/";
     const opened = mountStoreApp(outlet, {
       wid: facts.wid, storeName: facts.name, currency: facts.currency, storefront: facts,
-      products: visitorItems,
+      products: visitorItems, layoutRow: asked?.layout,
       signedOut: true, locked: !facts.showBeforeApproval, accessMode: facts.accessMode, signUpHref: signupLink,
       signIn: () => {
         try { sessionStorage.setItem("v2:after-login", `/shop/${facts.slug}`); } catch { /* private mode */ }
