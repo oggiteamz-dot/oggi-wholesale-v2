@@ -135,7 +135,7 @@ ok(/openModal\(back,/.test(sheetSrc) && !/document\.body\.appendChild/.test(shee
 // 8 ---------------------------------------------------------------- wiring
 const app = read("js/app.js"), whole = read("js/views/wholesaler.js"), pr = read("js/views/photo-requests.js"), integ = read("js/views/integrations.js");
 ok(/registerWhatsappRoutes\(router\);/.test(app) && /"\/wholesaler\/whatsapp\/business"/.test(viewSrc), "8a the three WhatsApp routes are registered");
-ok(/outlet\.insertBefore\(whatsappDashboardCard\(\)/.test(whole) && /outlet\.appendChild\(waProductsLink\(\)\);/.test(whole) && /orderWhatsappCard\(order\)\.then/.test(whole),
+ok(/dashboardTools\(/.test(whole) && /"#\/wholesaler\/whatsapp\/broadcast"/.test(readFileSync(new URL("../js/components/dashboard-tools.js", import.meta.url), "utf8")) && /outlet\.appendChild\(waProductsLink\(\)\);/.test(whole) && /orderWhatsappCard\(order\)\.then/.test(whole),
   "8b Dashboard card, Products link and the order card are in the console");
 ok(/sec\.appendChild\(waButtonForImages\(/.test(pr) && /im\.published \|\| im\.file_status === "approved"/.test(pr), "8c approved AI images get Send on WhatsApp");
 ok(/grid\.appendChild\(waIntegrationsLink\(\)\);/.test(integ) && /grid\.appendChild\(await renderWhatsappCard\(wid, settingsByType\.whatsapp\)\);/.test(integ),

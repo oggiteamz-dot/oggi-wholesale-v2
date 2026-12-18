@@ -164,7 +164,7 @@ ok(!calls.some((c) => c.name === "v2_save_generation_pricing"), "an impossible t
 console.log("5. wiring");
 const read = (p) => readFileSync(join(ROOT, p), "utf8");
 ok(/planPicker\(w\.wid/.test(read("js/views/owner.js")) && /ownerPlansLink\(\)/.test(read("js/views/owner.js")), "owner Wholesalers: a plan on every card, and the way into Plans & prices");
-ok(/myPlanDashboardCard\(\)/.test(read("js/views/wholesaler.js")), "wholesaler Dashboard: the My plan card");
+ok(/dashboardTools\(\{ wid \}\)/.test(read("js/views/wholesaler.js")) && /myPlanLine\(\)/.test(read("js/components/dashboard-tools.js")) && /"#\/wholesaler\/plan"/.test(read("js/components/dashboard-tools.js")), "wholesaler Dashboard: the way into My plan");   // Desk #944: a tile now
 const prq = read("js/views/photo-requests.js");
 ok(/planGate\(outlet, "desk"\)/.test(prq) && /quoteLine\(state\.items\)/.test(prq), "Product photos: the Desk upgrade card and the price before sending");
 ok(/plan_no_desk/.test(prq), "Product photos: the server's plan_no_desk is put into words");
