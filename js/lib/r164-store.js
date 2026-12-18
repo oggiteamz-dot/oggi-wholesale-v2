@@ -21,6 +21,7 @@
 // and quantity breaks stay as the server checks them. Nothing here decides a price.
 // =============================================================================
 
+import { pic as sized } from "./pics.js";   // Desk #944: the right size of a picture for its place
 import { AR, t, lang } from "./i18n.js";
 import { esc, money } from "./utils.js";
 import { cart } from "../data/cart.js";
@@ -512,7 +513,7 @@ export function accordionSheet(card, p, { wid, locationId, pricing = {}, currenc
       }).join("");
       return `<div class="r164-col${isOpen ? " is-open" : ""}${n ? " has-qty" : ""}" data-c="${esc(c)}">
         <button type="button" class="r164-colhead" aria-expanded="${isOpen}" aria-label="${esc(t("Open {colour}", { colour: c }))}">
-          ${pic.url ? `<img class="r164-cut is-${esc(pic.kind)}" src="${esc(pic.url)}" alt="" loading="lazy">` : `<i class="r164-dot"></i>`}
+          ${pic.url ? `<img class="r164-cut is-${esc(pic.kind)}" src="${esc(sized(pic.url, "thumb"))}" alt="" loading="lazy">` : `<i class="r164-dot"></i>`}
           <span class="r164-cn"><b>${esc(c)}</b></span>
           <span class="r164-cq">${n ? esc(t("{n} pcs", { n })) : ""}</span>
           <span class="r164-chev" aria-hidden="true">›</span>

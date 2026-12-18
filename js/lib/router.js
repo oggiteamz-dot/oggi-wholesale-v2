@@ -6,6 +6,8 @@
 // "/buyer/orders/:id". Re-render happens on hashchange and on manual
 // router.go() calls (so views can navigate programmatically after actions).
 
+import { didNotLoad } from "../components/empty-state.js";
+
 const routes = [];
 let notFoundHandler = null;
 let outlet = null;
@@ -79,6 +81,9 @@ export const router = {
   go(path) {
     window.location.hash = path.startsWith("#") ? path : `#${path}`;
   },
+
+  /** Desk #944: draw the screen that is open again ("Try again"). */
+  again() { if (outlet) this._resolve(); },
 
   currentPath() {
     const hash = window.location.hash || "#/";
@@ -173,7 +178,11 @@ export const router = {
         // afterwards and the last one wins.
         document.dispatchEvent(new CustomEvent("v2:navigated", { detail: { path, params } }));
 
-        await r.render(host, params);
+        // Desk #944: a screen that stops half way says so, with a way to try again, instead of staying half drawn.
+        try { await r.render(host, params); } catch (err) {
+          console.error("[router]", path, err);
+          if (mine === generation) host.replaceChildren(didNotLoad());
+        }
         if (mine !== generation) { host.remove(); return; }   // superseded
         return;
       }

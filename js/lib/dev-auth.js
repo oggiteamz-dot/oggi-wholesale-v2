@@ -63,6 +63,32 @@ function clearLocalSession() {
   localStorage.removeItem(STORAGE_KEY);
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Desk #944 (18 Dec 2026): THE SHOP CLOSED BY ITSELF WHILE HE VIEWED IT AS A BUYER. Three causes, all here:
+//   1. the "I am previewing" mark lived in sessionStorage, which the phone throws away with the tab;
+//   2. coming back to the app makes the sign-in library say SIGNED_IN again, and the listener below answered by putting
+//      the wholesaler's own session over the preview — so the next screen was the closed shop;
+//   3. on a weak connection his own sign-in was "not ready" for a moment, and that DELETED the preview.
+// Now the borrowed session is the mark. It stays until "Back to my back end" or a real sign-out, in every tab.
+const OWN_SIGN_IN = "oggi-v2-auth";       // where supabase-client.js keeps the wholesaler's own sign-in
+const PROFILE_KEY = "v2:own-profile";     // the last profile read, for a moment when it cannot be read again
+
+/** The id of the wholesaler signed in on this phone, even while that sign-in cannot be refreshed. "" = signed out. */
+function ownId() {
+  try { return JSON.parse(localStorage.getItem(OWN_SIGN_IN) || "null")?.user?.id || ""; } catch { return ""; }
+}
+/** The saved "View as buyer" session, if it belongs to whoever is signed in here. */
+function previewSession() {
+  const l = readLocalSession();
+  return l?.preview && l.role === "buyer" && ownId() && (!l.previewOf || l.previewOf === ownId()) ? l : null;
+}
+/** He typed or opened an address of his back end: that tab is the back end, and the preview waits where it was. */
+const atBackEnd = () => /^#\/(wholesaler|owner)(\/|$)/.test(window.location.hash || "");
+function keepProfile(p) { try { localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); } catch { /* private mode */ } return p; }
+function keptProfile(id) {
+  try { const p = JSON.parse(localStorage.getItem(PROFILE_KEY) || "null"); return p && id && p.actorId === id && ["owner", "wholesaler"].includes(p.role) ? p : null; } catch { return null; }
+}
+
 /** Builds the app session object for an owner/wholesaler from their
  * v2_user_profiles row. Returns null if there's a real Supabase Auth
  * user but no profile yet (signed up but hasn't redeemed an invite, or
@@ -75,15 +101,16 @@ async function loadOwnerWholesalerProfile(authUser) {
     .select("role, wid, wholesaler_name, actor_label")
     .eq("id", authUser.id)
     .maybeSingle();
-  if (error || !data) return null;
-  return {
+  if (error) return keptProfile(authUser.id);   // Desk #944: could not be read is not "has no profile"
+  if (!data) return null;
+  return keepProfile({
     role: data.role,
     wid: data.wid || null,
     wholesalerName: data.wholesaler_name || null,
     actorId: authUser.id,
     actorLabel: data.actor_label || (data.role === "owner" ? "Owner" : "Wholesaler"),
     authUserId: authUser.id,
-  };
+  });
 }
 
 async function resolveSession() {
@@ -92,7 +119,8 @@ async function resolveSession() {
   if (authUser) {
     // Desk #828: a wholesaler looking at his own store as a buyer ("See my store") stays in it, in this tab, until he
     // taps "Back to my back end" (js/components/r164-switch.js). His own sign-in is untouched underneath.
-    { let pv = null; try { pv = sessionStorage.getItem("v2:store-preview"); } catch { pv = null; } const l0 = pv ? readLocalSession() : null; if (l0 && l0.role === "buyer") return l0; }
+    // Desk #944: and in every other tab, after a reload and after the phone closed the app.
+    if (!atBackEnd()) { const l0 = previewSession(); if (l0) return l0; }
     const profile = await loadOwnerWholesalerProfile(authUser);
     if (profile) return profile;
     // Signed in (real Supabase Auth identity exists) but no role yet --
@@ -100,6 +128,12 @@ async function resolveSession() {
     // (role === null && pendingAuthUser) to jump straight to the
     // "redeem your invite code" step instead of the sign-in form.
     return { role: null, pendingAuthUser: authUser };
+  }
+  // Desk #944: no session, but a sign-in is still saved on the phone: it could not be refreshed just now (weak
+  // connection). That is not signed out. The library removes the saved sign-in itself when it is really over.
+  if (ownId()) {
+    const waiting = (!atBackEnd() && previewSession()) || keptProfile(ownId());
+    if (waiting) return waiting;
   }
   let local = readLocalSession();
   // Desk #942: "View as buyer" borrows a buyer session inside the wholesaler's own sign-in. Without that sign-in it is
@@ -137,6 +171,14 @@ export const devAuth = {
     supabase.auth.onAuthStateChange(async (event, authSession) => {
       if (event === "TOKEN_REFRESHED") return; // cache is still correct, nothing to redo
       const authUser = authSession?.user;
+      if (cachedSession?.preview) {   // Desk #944: looking as a buyer. Only a real sign-out ends it.
+        if (event === "SIGNED_OUT") { clearLocalSession(); cachedSession = null; }
+        return;
+      }
+      // Desk #944: SIGNED_IN is said again every time the app comes back to the front. Same person: nothing to redo —
+      // and asking the database from inside this listener while the library holds its lock could hang every screen.
+      if (authUser && cachedSession?.authUserId === authUser.id) return;
+      if (event === "SIGNED_OUT") { try { localStorage.removeItem(PROFILE_KEY); } catch { /* private mode */ } }
       if (authUser) {
         const profile = await loadOwnerWholesalerProfile(authUser);
         cachedSession = profile || { role: null, pendingAuthUser: authUser };
@@ -301,6 +343,9 @@ export const devAuth = {
   /** Desk #942: the end of "View as buyer". Only ever drops the borrowed session. */
   dropPreview() { if (readLocalSession()?.preview) clearLocalSession(); },
 
+  /** Desk #944: is this tab looking at the wholesaler's own store as a buyer? */
+  isPreview() { return !!cachedSession?.preview; },
+
   async loginSales(username, password) {
     const { data, error } = await supabase.rpc("v2_sales_login", { p_user: username, p_pass: password });
     if (error) return { ok: false, error: error.message };
@@ -390,6 +435,8 @@ export const devAuth = {
     // doesn't await this) still leaves getSession() correct immediately
     // -- the actual network sign-out call trails behind harmlessly.
     const wasOwnerWholesaler = cachedSession?.role === "owner" || cachedSession?.role === "wholesaler";
+    // Desk #944: signing out of a preview ends the preview and lands in his own back end, as it did before.
+    try { localStorage.removeItem(PROFILE_KEY); } catch { /* private mode */ }
     clearLocalSession();
     try { localStorage.removeItem(ACTING_KEY); } catch { /* private mode */ }   // 143
     // Block 7: a desk lives under a different key, so clearing the old one

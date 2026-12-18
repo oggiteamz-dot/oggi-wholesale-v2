@@ -32,6 +32,7 @@
 // unreachable is also a real, if rare, production risk, not just a test
 // artifact. Vendoring removes the external dependency entirely -- the app
 // now has zero runtime network dependency on a third-party CDN to boot.
+import { steadyFetch } from "./net.js";   // Desk #944: a read that drops is asked again
 const createClient = window.supabase.createClient;
 
 const SUPABASE_URL = "https://olaipgdckbgjediddloj.supabase.co";
@@ -46,6 +47,7 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     autoRefreshToken: true,
     storageKey: "oggi-v2-auth", // distinct key from any v1 storage, no collision
   },
+  global: { fetch: steadyFetch },
 });
 
 /** Small helper: wraps a Supabase call, normalizes errors, never throws —

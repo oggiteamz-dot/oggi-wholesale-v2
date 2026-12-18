@@ -11,6 +11,7 @@
 //   swipePhotos()       the strip on a tile; visitorPage() the item page
 //
 // Both the visitor and the buyer use the tile's strip, so what the wholesaler checks is what everyone gets.
+import { pic as sized } from "./pics.js";   // Desk #944: the right size of a picture for its place
 import { esc } from "./utils.js";
 import { t } from "./i18n.js";
 import { sortSizes } from "./size-order.js";
@@ -62,18 +63,23 @@ export function allPictures(p, small = false) {
   return out;
 }
 
-/** Makes a sideways strip out of `host`; returns { show(i) }. Dots follow the finger. */
-function strip(host, pics, { label = "", eager = 1 } = {}) {
+/** Makes a sideways strip out of `host`; returns { show(i) }. Dots follow the finger.
+ *  Desk #944: only the picture on screen and the next one are asked for; the rest wait until somebody swipes. */
+function strip(host, pics, { label = "", size = "tile" } = {}) {
   const track = document.createElement("span");
   track.className = "sv-track";
-  track.innerHTML = pics.map((x, i) => `<img src="${esc(x.url)}" alt="${esc(x.colour ? `${label} — ${x.colour}` : label)}" ${i < eager ? "" : 'loading="lazy"'} decoding="async" data-i="${i}">`).join("");
+  const altOf = (x) => (x.colour ? `${label} — ${x.colour}` : label);
+  track.innerHTML = pics.map((x, i) => `<img ${i ? "data-src" : "src"}="${esc(sized(x.url, size))}" alt="${i ? "" : esc(altOf(x))}" ${size === "tile" ? 'loading="lazy"' : ""} decoding="async" data-i="${i}">`).join("");
+  const load = (i) => { const im = track.children[i]; if (im?.dataset.src) { im.alt = altOf(pics[Number(im.dataset.i)]); im.removeAttribute("loading"); im.src = im.dataset.src; delete im.dataset.src; } };
   host.appendChild(track);
   const dots = document.createElement("span");
   dots.className = "sv-dots"; dots.setAttribute("aria-hidden", "true");
   if (pics.length > 1) { dots.innerHTML = pics.map((_, i) => `<i${i ? "" : ' class="on"'}></i>`).join(""); host.appendChild(dots); }
   const at = () => Math.round(Math.abs(track.scrollLeft) / Math.max(track.clientWidth, 1));
-  const api = { track, dots, at, onChange: null, show(i, smooth = true) { track.scrollTo({ left: (getComputedStyle(track).direction === "rtl" ? -1 : 1) * i * track.clientWidth, behavior: smooth ? "smooth" : "auto" }); } };
-  track.addEventListener("scroll", () => { const i = at(); [...dots.children].forEach((d, k) => d.classList.toggle("on", k === i)); api.onChange?.(i); }, { passive: true });
+  const api = { track, dots, at, onChange: null, show(i, smooth = true) { load(i); load(i + 1); track.scrollTo({ left: (getComputedStyle(track).direction === "rtl" ? -1 : 1) * i * track.clientWidth, behavior: smooth ? "smooth" : "auto" }); } };
+  // the next picture is fetched once this one is here, so it never slows down the one being looked at
+  if (pics.length > 1) track.firstElementChild.addEventListener("load", () => load(1), { once: true });
+  track.addEventListener("scroll", () => { const i = at(); load(i); load(i + 1); [...dots.children].forEach((d, k) => d.classList.toggle("on", k === i)); api.onChange?.(i); }, { passive: true });
   // a picture that does not load leaves the strip instead of a torn square
   track.querySelectorAll("img").forEach((im) => im.addEventListener("error", () => { im.remove(); dots.lastElementChild?.remove(); if (dots.children.length < 2) dots.remove(); if (!track.querySelector("img")) host.dispatchEvent(new CustomEvent("sv-empty")); }, { once: true }));
   return api;
@@ -105,7 +111,7 @@ export function visitorPage(p, { storeName = "", signUpHref = "#/", signIn = nul
   gal.className = "sv-gallery";
   gal.setAttribute("data-testid", "sv-gallery");
   if (!pics.length) gal.innerHTML = `<span class="sa-ph-empty">${esc((p.name || "?").charAt(0))}</span>`;
-  const s = pics.length ? strip(gal, pics, { label: p.name }) : null;
+  const s = pics.length ? strip(gal, pics, { label: p.name, size: "page" }) : null;
   if (pics.length > 1) {
     const n = document.createElement("span");
     n.className = "sv-count"; n.textContent = `1 / ${pics.length}`; gal.appendChild(n);
@@ -116,7 +122,7 @@ export function visitorPage(p, { storeName = "", signUpHref = "#/", signIn = nul
   body.innerHTML = `${p.category ? `<span class="sa-kick">${esc(p.category)}</span>` : ""}<h1>${esc(p.name)}</h1>
     ${cs.length ? `<div class="sv-sec"><p class="sv-label">${esc(cs.length === 1 ? t("1 colour") : t("{n} colours", { n: cs.length }))} <b data-colour-now></b></p>
       <div class="sv-colours" role="group" aria-label="${esc(t("Colours"))}">${cs.map((c) => { const pic = colourPicture(p, c.name);
-        return `<button type="button" class="sv-colour" data-c="${esc(c.name)}" aria-pressed="false" aria-label="${esc(c.name)}" title="${esc(c.name)}">${pic.url ? `<img class="is-${pic.kind}" src="${esc(pic.url)}" alt="" loading="lazy">` : `<i style="background:${esc(c.hex)}"></i>`}<span dir="auto">${esc(c.name)}</span></button>`; }).join("")}</div></div>` : ""}
+        return `<button type="button" class="sv-colour" data-c="${esc(c.name)}" aria-pressed="false" aria-label="${esc(c.name)}" title="${esc(c.name)}">${pic.url ? `<img class="is-${pic.kind}" src="${esc(sized(pic.url, "thumb"))}" alt="" loading="lazy">` : `<i style="background:${esc(c.hex)}"></i>`}<span dir="auto">${esc(c.name)}</span></button>`; }).join("")}</div></div>` : ""}
     ${p.sizes?.length ? `<div class="sv-sec"><p class="sv-label">${esc(t("Sizes"))}</p><div class="sv-sizes">${p.sizes.map((z) => `<span>${esc(z)}</span>`).join("")}</div></div>` : ""}
     ${p.material ? `<div class="sv-sec"><p class="sv-label">${esc(t("Fabric"))}</p><p dir="auto">${esc(p.material)}</p></div>` : ""}
     ${about ? `<div class="sv-sec"><p class="sv-label">${esc(t("About it"))}</p><p dir="auto">${esc(about)}</p></div>` : ""}
