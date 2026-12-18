@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Estalon call screens</title>
+<meta name="claude:search" content="Clickable screens of Estalon, a voice-first studio for designers and social media people. You tap what the person would say and Estalon answers aloud, opening and closing panels: brief, clients, upload, test images, style guide, price and approve, progress, viewer, edit, compare, past work and settings. White app in a phone frame with a black and green voice dot. A prototype with sample products.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<link rel="stylesheet" href="./screens.css">
+</head>
+<body>
+<div id="app">
+  <aside id="map" aria-label="All screens">
+    <div class="map-h"><h1>Estalon, the call</h1><p>Tap what the person says. Estalon answers and moves the panels.</p></div>
+    <nav id="list"></nav>
+    <label class="snd"><input type="checkbox" id="snd" checked><span>Estalon’s voice</span></label>
+  </aside>
+
+  <main id="phone" aria-label="The app">
+    <div id="stage">
+      <button id="brief" aria-label="Open the live brief"></button>
+      <section id="call"><div id="orb" class="orb"><i></i></div><div id="big"></div><div id="rail"></div></section>
+      <div id="panel" role="dialog" aria-live="polite"></div>
+      <button id="pill"></button>
+      <footer id="dock"></footer>
+      <div id="toast" role="status"></div>
+    </div>
+  </main>
+
+  <section id="say" aria-label="What the person says">
+    <div class="say-h"><b>You say</b><button id="all">All screens</button></div>
+    <div id="lines"></div>
+    <div id="note"></div>
+  </section>
+</div>
+<script src="./data.js"></script>
+<script src="./panels.js"></script>
+<script src="./screens.js"></script>
+</body>
+</html>
