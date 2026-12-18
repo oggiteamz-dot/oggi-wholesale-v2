@@ -11,7 +11,7 @@ import { supabase, sbCall } from "../lib/supabase-client.js";
 import { selectIn } from "../lib/chunked-in.js";
 import { sortSizes } from "../lib/size-order.js";
 import { hexForName } from "../lib/colour-names.js";   // 173 (Desk #937)
-import { attachFabrics } from "./order-change.js";   // Chat 7 (147): the fabric reaches the buyer
+import { attachFabrics, askFabrics } from "./order-change.js";   // Chat 7 (147): the fabric reaches the buyer
 
 const NEW_BADGE_DAYS = 30;
 const LOW_STOCK_THRESHOLD = 15;
@@ -382,11 +382,12 @@ export async function getBuyerCatalog(accountId, catalogId) {
  *  so the cards cannot tell which read produced them. */
 export async function getBuyerStore(accountId) {
   if (!accountId) return [];
+  const asked = askFabrics(accountId);   // Desk #944: at the same moment as the products, not after them
   const { data } = await sbCall(
     supabase.rpc("v2_buyer_store_read", { p_account_id: accountId })
   );
   // Chat 7 (147): the fabric, same as above.
-  const withFabricInStore = await attachFabrics(groupCatalogRows(data), { accountId });
+  const withFabricInStore = await attachFabrics(groupCatalogRows(data), { accountId, asked });
   if (Array.isArray(withFabricInStore)) return withFabricInStore;
   return groupCatalogRows(data);
 }
