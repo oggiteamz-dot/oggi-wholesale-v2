@@ -28,6 +28,7 @@
 // a SKU from 0 -> 1 -> many photos is a purely additive upgrade, never a
 // different-looking feature.
 
+import { pic } from "../pics.js";   // Desk #944: the right size of a picture for its place
 import { prefersReducedMotion, watchReducedMotion } from "./motion-prefs.js";
 
 import { esc } from "../utils.js";
@@ -106,7 +107,7 @@ export function renderHologramStage({ images = [], colorHex, productName = "Prod
     stage.appendChild(visual);
 
     renderFrame = function () {
-      visual.src = images[frameIndex].url;
+      visual.src = pic(images[frameIndex].url, "page");
       visual.alt = `${productName} — angle ${frameIndex + 1} of ${images.length}`;
     };
     renderFrame();
@@ -157,7 +158,7 @@ export function renderHologramStage({ images = [], colorHex, productName = "Prod
     if (images.length === 1) {
       visual = document.createElement("img");
       visual.className = "v2-hologram-frame";
-      visual.src = images[0].url;
+      visual.src = pic(images[0].url, "page");
       visual.alt = productName;
       visual.draggable = false;
     } else {
