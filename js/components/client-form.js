@@ -5,42 +5,10 @@
 // secondary important stuff can be created another day. That's not a
 // problem. Just to make it easier for them to actually do this."
 //
-// SIX REQUIRED FIELDS, AND NOT A SEVENTH
-// ---------------------------------------------------------------------
-// Company name · Owner name · Owner phone · What they sell · Username ·
-// Password. Everything else lives behind "Add more details" and can be
-// filled in any day after.
-//
-// This is not a guess about attention spans. Across the 19 B2B platforms
-// researched for this feature, the ones that ask everything up front are
-// the ones buyers abandon: JOOR's real retailer form asks for no tax ID
-// and no licence, Shopify B2B's only mandatory fields are company name
-// and email, and Faire defers verification until AFTER a first order
-// rather than blocking signup on it. The pattern that works is a short
-// create plus event-triggered asks later.
-//
-// Equally: form LENGTH is not the lever people think it is. Zuko, which
-// instruments real live forms rather than surveying opinions, found "the
-// length of a form makes almost no difference to the rate at which people
-// complete it". What they did measure was ~10% from preserving what the
-// user typed when they navigate. So this form keeps its values on a
-// failed submit instead of clearing them, and that matters more than the
-// field count does.
-//
-// THE PASSWORD IS SHOWN ONCE
-// ---------------------------------------------------------------------
-// It is bcrypt-hashed server-side inside v2_create_client and returned in
-// that one response. There is no column holding it readable and no
-// function that can hand it back -- only a reset. So the reveal panel is
-// the single moment it exists in plain text, which is why it carries Copy
-// and Send-on-WhatsApp buttons and refuses to close quietly.
-//
-// The wholesaler WILL send it over WhatsApp. That is how this market
-// works and pretending otherwise builds the wrong product. The mitigation
-// is `must_change_password`: the buyer has to replace it on first
-// sign-in, so the copy sitting in a WhatsApp thread is dead on arrival.
+// Desk #963 (18 Dec 2026): three things to fill in, not six. What they sell is optional, the password is optional (they
+// choose their own from the link), and the result is the "Sign-in details" sheet (js/components/login-details.js).
 import { esc } from "../lib/utils.js";
-import { openModal, closeModal } from "../lib/modal-stack.js";
+import { openLoginDetails } from "./login-details.js";   // Desk #963
 import { renderTagInput } from "./tag-input.js";
 import { createClient } from "../data/clients.js";
 
@@ -83,7 +51,7 @@ export function renderClientForm({ onCreated = () => {} } = {}) {
   card.innerHTML = `
     <div style="font-weight:700;font-size:15px;margin-bottom:2px;">Add a client</div>
     <div style="font-size:12px;color:var(--text-secondary);margin-bottom:14px;">
-      Six things to get them trading. Everything else can wait — you can fill it in any time.
+      Their shop, their name and their phone. One phone can have several shops.
     </div>
 
     <div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px;">
@@ -92,26 +60,18 @@ export function renderClientForm({ onCreated = () => {} } = {}) {
       ${field("Owner phone", "cf-phone", { required: true, placeholder: "03 456 789", width: "170px" })}
     </div>
 
-    <div style="margin-bottom:12px;">
-      <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">
-        What do they sell? <span style="color:var(--danger,#b42318);">*</span>
-      </label>
-      <div id="cf-sells-host"></div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;" id="cf-sells-suggest"></div>
-    </div>
-
     <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-bottom:4px;">
       ${field("Username", "cf-user", { required: true, placeholder: "farah", width: "170px" })}
       <div style="flex:1 1 240px;min-width:0;">
         <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">
-          Password <span style="color:var(--danger,#b42318);">*</span>
+          Password (optional)
         </label>
         <div style="display:flex;gap:8px;align-items:center;">
-          <input class="input" id="cf-pass" type="text" placeholder="Leave empty to generate one" style="flex:1;min-width:0;" />
+          <input class="input" id="cf-pass" type="text" placeholder="Leave empty: they choose their own" style="flex:1;min-width:0;" />
           <button type="button" class="btn btn-ghost btn-sm" id="cf-gen" title="Generate a random password">Generate</button>
         </div>
         <div style="font-size:11px;color:var(--text-tertiary);margin-top:4px;">
-          Shown once, then never again — only reset. They must change it on first sign-in.
+          You can change it and send it again anytime from “Sign-in details”.
         </div>
       </div>
     </div>
@@ -121,6 +81,14 @@ export function renderClientForm({ onCreated = () => {} } = {}) {
     </button>
 
     <div id="cf-more" hidden style="border-top:1px solid var(--border-subtle);padding-top:14px;">
+    <div style="margin-bottom:12px;">
+      <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">
+        What do they sell?
+      </label>
+      <div id="cf-sells-host"></div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;" id="cf-sells-suggest"></div>
+    </div>
+
       <div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px;">
         ${field("City", "cf-city", { width: "150px" })}
         ${field("Area / district", "cf-area", { width: "150px" })}
@@ -159,7 +127,7 @@ export function renderClientForm({ onCreated = () => {} } = {}) {
         ${field("Note", "cf-note", { width: "240px" })}
       </div>
       <div style="font-size:11px;color:var(--text-tertiary);margin-top:10px;">
-        Nothing here is required. A client with only the six fields above works exactly the same.
+        Nothing here is required. A client with only the fields above works exactly the same.
       </div>
     </div>
 
@@ -236,7 +204,6 @@ export function renderClientForm({ onCreated = () => {} } = {}) {
     if (!shop)  missing.push("company name");
     if (!owner) missing.push("owner name");
     if (!phone) missing.push("owner phone");
-    if (!list.length) missing.push("what they sell");
     if (!user)  missing.push("username");
     if (missing.length) {
       err.textContent = "Still needed: " + missing.join(", ") + ".";
@@ -278,14 +245,10 @@ export function renderClientForm({ onCreated = () => {} } = {}) {
       return;
     }
 
-    showCredentials({
-      shopName: shop,
-      ownerName: owner,
-      phone,
-      username: res.username,
-      password: res.temp_password || $("cf-pass").value.trim(),
-      wasGenerated: !!res.temp_password,
-    });
+    // Desk #963: their link, username and password on one sheet, ready to send — and there again whenever it is needed.
+    const typed = $("cf-pass").value.trim();
+    onCreated();
+    await openLoginDetails({ accountId: res.account_id, password: typed, choose: !typed });
 
     // Reset for the next one -- wholesalers add clients in batches.
     ["cf-shop","cf-owner","cf-phone","cf-user","cf-pass","cf-city","cf-area","cf-address",
@@ -293,73 +256,7 @@ export function renderClientForm({ onCreated = () => {} } = {}) {
       .forEach((id) => { const el = $(id); if (el) el.value = ""; });
     sells.clear();
     userTouched = false;
-    $("cf-shop").focus();
-
-    onCreated();
   });
 
   return card;
-}
-
-// ---------------------------------------------------------------------
-// The one and only time this password exists in readable form.
-// ---------------------------------------------------------------------
-function showCredentials({ shopName, ownerName, phone, username, password, wasGenerated }) {
-  const back = document.createElement("div");
-  back.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:1100;padding:16px;";
-
-  const waText = `Hi ${ownerName}, your account is ready.\nUsername: ${username}\nPassword: ${password}\nYou'll be asked to change the password when you sign in.`;
-  const waHref = `https://wa.me/${String(phone).replace(/\D/g, "")}?text=${encodeURIComponent(waText)}`;
-
-  const box = document.createElement("div");
-  box.className = "card";
-  box.style.cssText = "max-width:440px;width:100%;padding:22px;";
-  box.innerHTML = `
-    <div style="font-size:17px;font-weight:700;margin-bottom:4px;">${esc(shopName)} is set up</div>
-    <div style="font-size:13px;color:var(--text-secondary);margin-bottom:16px;">
-      ${wasGenerated ? "This password was generated just now and is shown <b>once</b>." : "Keep this somewhere safe — it is shown <b>once</b>."}
-      After you close this, it can only be reset, never read back.
-    </div>
-    <div style="background:var(--surface-2,rgba(0,0,0,.04));border-radius:8px;padding:14px;margin-bottom:14px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">
-      <div style="font-size:11px;color:var(--text-tertiary);text-transform:uppercase;letter-spacing:.04em;">Username</div>
-      <div style="font-size:15px;font-weight:600;margin-bottom:10px;">${esc(username)}</div>
-      <div style="font-size:11px;color:var(--text-tertiary);text-transform:uppercase;letter-spacing:.04em;">Password</div>
-      <div style="font-size:15px;font-weight:600;" id="cred-pass">${esc(password)}</div>
-    </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
-      <button class="btn btn-ghost btn-sm" id="cred-copy">Copy both</button>
-      <a class="btn btn-ghost btn-sm" id="cred-wa" href="${esc(waHref)}" target="_blank" rel="noopener">Send on WhatsApp</a>
-    </div>
-    <div style="font-size:12px;color:var(--text-secondary);background:var(--surface-2,rgba(0,0,0,.03));border-radius:6px;padding:10px;margin-bottom:14px;">
-      They will be asked to choose their own password the first time they sign in, so this one
-      stops working after that.
-    </div>
-    <button class="btn btn-primary" id="cred-done" style="width:100%;">I've saved it — close</button>
-  `;
-  back.appendChild(box);
-  // Batch 8A. This sheet shows a password that appears NOWHERE else, ever.
-  // Leaving it orphaned over another screen was the mild version of the risk;
-  // the real one is that it used to survive a navigation, so the person could
-  // wander off, come back, and find a credential dialog they no longer had
-  // any context for.
-  openModal(back, { label: "New client sign-in details" });
-
-  box.querySelector("#cred-copy").addEventListener("click", async () => {
-    const btn = box.querySelector("#cred-copy");
-    try {
-      await navigator.clipboard.writeText(`Username: ${username}\nPassword: ${password}`);
-      btn.textContent = "Copied";
-    } catch (e) {
-      // Clipboard can be refused (permissions, insecure context). Say so
-      // rather than pretending it worked -- they are about to close the
-      // only screen this password ever appears on.
-      btn.textContent = "Copy failed — select it by hand";
-    }
-    setTimeout(() => { btn.textContent = "Copy both"; }, 2500);
-  });
-
-  // No click-outside-to-dismiss, and no Escape. Every other dialog in this
-  // app closes that way; this one must not, because a stray click would
-  // destroy the only copy of the password.
-  box.querySelector("#cred-done").addEventListener("click", () => closeModal(back));
 }
