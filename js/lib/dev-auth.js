@@ -101,7 +101,10 @@ async function resolveSession() {
     // "redeem your invite code" step instead of the sign-in form.
     return { role: null, pendingAuthUser: authUser };
   }
-  const local = readLocalSession();
+  let local = readLocalSession();
+  // Desk #942: "View as buyer" borrows a buyer session inside the wholesaler's own sign-in. Without that sign-in it is
+  // nothing: signing out must never leave a store open on the phone.
+  if (local?.preview) { clearLocalSession(); local = null; }
   if (local && (local.role === "buyer" || local.role === "sales")) return local;
 
   // A desk keeps its session under its own key, and is RE-VALIDATED against the
@@ -294,6 +297,9 @@ export const devAuth = {
     cachedSession = session;
     return true;
   },
+
+  /** Desk #942: the end of "View as buyer". Only ever drops the borrowed session. */
+  dropPreview() { if (readLocalSession()?.preview) clearLocalSession(); },
 
   async loginSales(username, password) {
     const { data, error } = await supabase.rpc("v2_sales_login", { p_user: username, p_pass: password });

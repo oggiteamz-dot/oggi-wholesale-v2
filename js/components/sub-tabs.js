@@ -38,7 +38,9 @@ export function renderSubTabs({ tabs, active, params = {} }) {
   wrap.className = "sub-tabs-wrap";
 
   const bar = document.createElement("div");
-  bar.className = "sub-tabs";
+  // Desk #942 (18 Dec 2026): nine tabs wrapped inside a pill-shaped strip made one big oval on the Honor Fold, with the
+  // first tab cut off by its round corners. Many tabs are a plain grid of tiles instead; a few stay a strip.
+  bar.className = "sub-tabs" + (tabs.length > 5 ? " sub-tabs-many" : "");
   bar.setAttribute("role", "tablist");
   wrap.appendChild(bar);
 

@@ -1,6 +1,6 @@
 # Feature Manifest — OGGI Wholesale v2
 
-**Last reconciled: 13 December 2026**
+**Last reconciled: 18 December 2026**
 days and seven batches out of date, which is the problem this rewrite exists to stop repeating.)
 
 One row per shipped feature, naming **the file it lives in** and **the assertion
@@ -52,12 +52,12 @@ broke · ❌ not built
 
 | # | Feature | Lives in | Proven by | Status |
 |---|---|---|---|---|
-| 1 | Per-SKU minimum order quantity | `migrations/009,010` | `check_pack_moq.sh` — "honest order below the SKU minimum" | ✅ |
-| 2 | Product-level minimum across colours/sizes | `migrations/010` | `check_pack_moq.sh` — accepted/rejected cases | ✅ |
-| 3 | Wholesaler order minimum (qty and value) | `v2_submit_order` | `check_data_invariants.sql` §6 | ✅ |
-| 4 | Reorder minimums differ from first order | `v2_products.moq_reorder_qty` | *(no assertion yet)* | ⚠️ |
-| 5 | **MOQ cannot be disabled by the client** | `migrations/028` | `check_pack_moq.sh` — 8 rejection cases | ✅ |
-| 6 | **Minimum pieces per colour** | `migrations/063`, `v2_enforce_selling_model` | `check_size_ratios.sql`; surfaced to the buyer and asserted by `check_buyer_product_card.mjs` | ✅ |
+| 1 | **No minimum order per SKU** (↺ 18 Dec 2026, Desk #942: was a minimum per SKU; Hadi removed MOQ everywhere) | migration 176 `v2_submit_order` | `check_pack_moq.sh` — "one loose piece" | ✅ |
+| 2 | **No minimum per product** (↺ 18 Dec 2026: was a product-level minimum) | migration 176; `js/components/product-card.js` | `check_buyer_product_card.mjs` — "a product minimum left in the database is not shown" | ✅ |
+| 3 | **No minimum per order** (↺ 18 Dec 2026: was the wholesaler's order minimum, quantity and value) | migration 176; `js/views/wholesaler.js` pricing pane | `check_inventory_panes.mjs` — "no minimum-order box is left" | ✅ |
+| 4 | **No reorder minimum** (↺ 18 Dec 2026: the column stays, nothing reads it) | migration 176 | *(no assertion yet)* | ⚠️ |
+| 5 | **A pack cannot be faked by the client** — its pieces must be exactly the wholesaler's composition | `migrations/028`, 176 | `check_pack_moq.sh` — 7 rejection cases | ✅ |
+| 6 | **No minimum pieces per colour** (↺ 18 Dec 2026: was enforced by 063) | migration 176 `v2_enforce_selling_model` | `check_buyer_card_capabilities.mjs` 10, 21; `check_order_setup.mjs` | ✅ |
 
 ## Selling models
 
@@ -1124,7 +1124,7 @@ broke · ❌ not built
 | 794 | **A lowered price shows the old price struck and −N%; a raised one shows nothing** (10:32–10:59) | `r164-store.js` `dropOf()`, `arrangeProductPage()` | `check_r164_store.mjs` 1a–1c, 3c | ✅ |
 | 795 | **Packs: no "Add to order" — every + puts a pack in the cart, every − takes one out**; the number is what is in the cart; a short-stock + puts back what the buyer had (07:35–07:52) | `r164-store.js` `autoCartPacks()` (first pack through the row's own Add pack; then `cart.updatePackQty` / `removePack`) | `check_r164_store.mjs` 5a–5f | ✅ |
 | 796 | **Size × colour sheet as colours that open with an arrow** — several open, nothing jumps, each + / − saved to the cart at once (`cart.setLineQty`, same price path), colours with pieces open on return (17:44–19:46) | `r164-store.js` `accordionSheet()`; `buyer.js` passes `locationId` (inserted line) | `check_r164_store.mjs` 4a–4e, 4h, 6h | ✅ |
-| 797 | **The minimum is green, never red** — "Min 12 per colour", "4 more to reach the minimum", "✓ Minimum reached" (18:14–18:25) | `r164-store.js` `minChip`; `css/r164.css` | `check_r164_store.mjs` 4f–4g | ✅ |
+| 797 | **No minimum chip in the store app** (↺ 18 Dec 2026: was a green "4 more to reach the minimum") | `js/lib/r164-store.js` | `check_r164_store.mjs` 4f | ✅ |
 | 798 | **"32 in your cart"** instead of "in your order" (EN + AR) (16:36) | `r164-store.js` `inCartText()`; `store-app.js` (inserted line) | `check_r164_store.mjs` 6a–6b | ✅ |
 | 799 | **Home in Hadi's order** — Buy it again (returning buyers, today's price, only items still in the store) → offer (only with an offer) → Best sellers → New this week → Shop by category → On sale → Full collection (03:05–03:44, 12:44–14:48) | `r164-store.js` `arrangeHome()`, `HOME_ORDER`; `store-app.js` (inserted lines) | `check_r164_store.mjs` 2a–2f, 6c | ✅ |
 | 800 | **Flags in their own colours** — New blue, Best seller amber, Sale red; the rule chip dark (13:13–15:21) | `r164-store.js` `flagTiles()`; `css/r164.css` | `check_r164_store.mjs` 2g–2h | ✅ |
@@ -1153,8 +1153,31 @@ broke · ❌ not built
 | 823 | **A renamed colour is the same goods** — same items, stock, orders and boxes | `js/data/products-admin.js` (`updateProduct`) | `check_pictures_stay.mjs` (24) — drives the real editor at phone width and reads what is written | ✅ |
 | 824 | **Show in** — the product form lists the storefronts with a tick each; unticking takes the product off that one only | `js/components/product-form.js`, `v2_set_product_storefronts` (174) | `check_storefront_screens.mjs` (30) — drives the real screens at phone width and reads what is written | ✅ |
 | 825 | **A product can never be on no website by accident** — every new product joins the store's full list and the main storefront, whoever made it (form, quick add, Estalon, import) | triggers of 174 + 175 | read back on the live database, 18 Dec 2026 | ⚠️ |
+| 826 | **Saving after "Set pack" updates the same product** — the first save makes the form an editor of what it made, so the code is never "already used" by itself; a save that reached the server but not the phone is found again | `js/components/product-form.js` `becomeEditor()`, `js/data/products-admin.js` | `check_dec18_product_form.mjs` (56) — drives the real form on a folding phone, closed and open | ✅ |
+| 827 | **Stock is locked until "Set quantity"** — numbers are read-only while scrolling; Done locks them again | `js/components/product-form.js` | `check_dec18_product_form.mjs` (56) — drives the real form on a folding phone, closed and open; `check_pictures_stay.mjs` | ✅ |
+| 828 | **The quantity mismatch warning has two answers** — "Fix the quantities" and "Continue anyway" | `js/components/product-form.js`, `js/components/ask.js` | `check_dec18_product_form.mjs` (56) — drives the real form on a folding phone, closed and open; `check_pictures_stay.mjs` | ✅ |
+| 829 | **Photos upload while you fill in the rest** — each picture shows where it stands; Save waits only for what is left; a dropped picture is taken off the server | `js/components/photo-uploads.js`, `js/data/quick-product.js` | `check_dec18_product_form.mjs` (56) — drives the real form on a folding phone, closed and open | ✅ |
+| 830 | **Category and supplier are one searchable list, with "Create new" last** — a supplier needs only a name | `js/components/search-pick.js`, `css/search-pick.css` | `check_dec18_product_form.mjs` (56) — drives the real form on a folding phone, closed and open | ✅ |
+| 831 | **A colour can be renamed from its pictures too** | `js/components/product-form.js` | `check_dec18_product_form.mjs` (56) — drives the real form on a folding phone, closed and open | ✅ |
+| 832 | **⭐ A shop without prices still shows everything else** — every tile swipes through one picture per colour, the colour marks jump to theirs; the item page has every picture, colours by name, sizes, fabric, description and the way to sign up. No price, stock or code leaves the server | migration 176 `v2_storefront_goods`; `js/lib/store-visitor.js`, `css/store-visitor.css` | `check_dec18_storefront.mjs` (82) — drives the real screens on a folding phone, closed and open | ✅ |
+| 833 | **Going from a shop to its sign-up page works without a refresh** — and "See their products first" opens the storefront itself | `js/app.js` `publicKind()`; migration 177; `js/views/store-access.js` | `check_dec18_storefront.mjs` (82) — drives the real screens on a folding phone, closed and open | ✅ |
+| 834 | **The banner's button does what the wholesaler chose** — every product, a category, a product, the offer or sign-up; a choice with nothing behind it opens everything | migration 176 `v2_set_storefront_button`; `js/views/storefronts.js`, `js/views/store-app.js`, `js/lib/store-layout.js` | `check_dec18_storefront.mjs` (82) — drives the real screens on a folding phone, closed and open | ✅ |
+| 835 | **Banner products show all their pictures, one after another** — a finger on the banner stops it for a few seconds | `js/lib/store-visitor.js` `playBanner()` | `check_dec18_storefront.mjs` (82) — drives the real screens on a folding phone, closed and open | ✅ |
+| 836 | **An offer is created and run from the storefront builder** — tapping "The offer banner" opens it over the page; a live offer switches its banner on | `js/components/store-offers-part.js`, `js/views/offers.js` | `check_dec18_storefront.mjs` (82) — drives the real screens on a folding phone, closed and open | ✅ |
+| 837 | **View as buyer** — the wholesaler's own shop, unlocked, with prices and cart, no second account; it can never send an order and ends with one tap | migration 176 `v2_store_preview_session`; `js/components/r164-switch.js` `openAsBuyer()` | `check_dec18_storefront.mjs` (82) — drives the real screens on a folding phone, closed and open | ✅ |
+| 838 | **The nine Inventory tabs are a tidy grid on a phone** — no stretched oval round them and no drifting circle behind | `js/components/sub-tabs.js`, `css/v3.css` | looked at on 384 and 748 px, 18 Dec 2026 | ⚠️ |
 
 
+
+## Reconciliation — 18 December 2026, night (Desk #942: the inventory and storefront fixes brief — minimums gone, the shop without prices shows every colour, View as buyer)
+
+| | |
+|---|---|
+| Features listed | **838** |
+| Enforced and proven (✅) | **774** |
+| Present but unproven (⚠️) | **64** |
+| Not built (❌) | **0** |
+| **Features lost since the last count** | **0** (what was retired on purpose is in REMOVALS-APPROVED.md) |
 
 ## Reconciliation — 18 December 2026 (Desk #937: pictures belong to the product, bulk stock, catalogues scrapped and storefronts in their place, offers on their own screen)
 

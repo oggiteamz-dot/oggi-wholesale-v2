@@ -17,7 +17,7 @@ import { defaultCatalogFilters, distinctColorsAndSizes } from "../data/catalog-f
  * see js/views/buyer.js's dashboard(). Returns the toolbar element plus
  * `setResultCount` so the caller can report how many products matched
  * after each re-render. */
-export function renderCatalogToolbar({ catalog, lowMoqThreshold, onChange }) {
+export function renderCatalogToolbar({ catalog, onChange }) {
   const filters = defaultCatalogFilters();
   const { colors, sizes } = distinctColorsAndSizes(catalog);
 
@@ -47,11 +47,9 @@ export function renderCatalogToolbar({ catalog, lowMoqThreshold, onChange }) {
   sortSelect.addEventListener("change", () => { filters.sort = sortSelect.value; emit(); });
 
   const inStockLabel = toggleChip("In stock only", (checked) => { filters.inStockOnly = checked; emit(); });
-  const lowMoqLabel = toggleChip(`Low MOQ only (≤ ${lowMoqThreshold})`, (checked) => { filters.lowMoqOnly = checked; emit(); });
 
   topRow.appendChild(searchInput);
   topRow.appendChild(inStockLabel);
-  topRow.appendChild(lowMoqLabel);
   topRow.appendChild(sortSelect);
   wrap.appendChild(topRow);
 

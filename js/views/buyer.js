@@ -10,7 +10,7 @@ import { getBuyerCatalog, getBuyerStore, getBuyerVisibleProducts, getWholesaler,
 import { buyerCatalogs } from "../data/catalogs.js";
 import { cart } from "../data/cart.js";
 import { getBuyerOrders, orderedTimesCount, getBuyerOrderedProductIds } from "../data/orders.js";
-import { getPricingContext, tierForQty, nextTier, effectivePrice, productMoqStatus, marginPct } from "../data/pricing.js";
+import { getPricingContext, tierForQty, nextTier, effectivePrice, marginPct } from "../data/pricing.js";
 // Chat 5 (145): every cart line says which discount applied.
 import { appliedDiscountText } from "../data/pricing.js";
 import { listPacksForBuyerCatalog, getBuyerPack } from "../data/prepacks.js";
@@ -268,7 +268,6 @@ async function dashboard(outlet) {
       wid, storeName: wholesaler.name || session.wholesalerName || wid, currency: wholesaler.currency || "$",
       storefront, products: shownCatalog, packsByProduct,
       locationId: location.id,   // Desk #826: the size sheet saves each + / − to the cart straight away
-      lowMoqThreshold: wholesaler.low_moq_threshold ?? 12,
       pricing: { tiersByProduct, overridesByVariant, discountPct, customerPct, offersByProduct },
       makeCard: (product) => renderProductCard({
         product, wid, locationId: location.id, currency: wholesaler.currency || "$",
@@ -415,7 +414,7 @@ async function dashboard(outlet) {
 
   function renderGrid(filters) {
     lastGridFilters = filters;   // Chat 6: so a category tap can redraw with the same filters
-    const filtered = filterAndSortCatalog(shownCatalog, filters, { lowMoqThreshold: wholesaler.low_moq_threshold ?? 12 });
+    const filtered = filterAndSortCatalog(shownCatalog, filters);
     toolbar.setResultCount(filtered.length, catalog.length);
     gridWrap.innerHTML = "";
     if (!filtered.length) {
@@ -440,7 +439,7 @@ async function dashboard(outlet) {
   }
 
   const toolbar = renderCatalogToolbar({
-    catalog, lowMoqThreshold: wholesaler.low_moq_threshold ?? 12,
+    catalog,
     onChange: renderGrid,
   });
   outlet.insertBefore(toolbar.el, gridWrap);

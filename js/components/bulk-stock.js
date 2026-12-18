@@ -34,17 +34,20 @@ export function invoiceState(entered, invoice) {
 /**
  * @param {object} o
  * @param {() => Array} o.colours   the form's colours ({ id, name, hex, sizes, cells })
- * @param {"qty"|"add"} o.field     which number of a cell it fills: opening stock, or pieces to add on an edit
+ * @param {"qty"|"add"|(() => "qty"|"add")} o.field  which number of a cell it fills: opening stock, or pieces to add on an edit.
+ *   A function since Desk #942: a new product becomes an edit the moment it is first saved.
  * @param {() => void} o.onFill     redraw the form's own cells
+ * @param {() => void} o.onCount    the total or the invoice changed
  */
-export function createBulkStock({ colours, field = "qty", onFill = () => {} }) {
+export function createBulkStock({ colours, field: fieldOf = "qty", onFill = () => {}, onCount = () => {} }) {
   const el = document.createElement("div");
   el.className = "bks";
   el.setAttribute("data-testid", "bulk-stock");
   const series = new Map();      // colour id -> { ratio: {size: n}, boxes }
   let invoice = "";
+  const field = () => (typeof fieldOf === "function" ? fieldOf() : fieldOf);
   const of = (c) => { if (!series.has(c.id)) series.set(c.id, { ratio: {}, boxes: "" }); return series.get(c.id); };
-  const piecesOf = (c) => c.sizes.reduce((n, s) => n + (Number(c.cells[s]?.[field]) || 0), 0);
+  const piecesOf = (c) => c.sizes.reduce((n, s) => n + (Number(c.cells[s]?.[field()]) || 0), 0);
   const entered = () => colours().reduce((n, c) => n + piecesOf(c), 0);
 
   function fill(c) {
@@ -53,7 +56,7 @@ export function createBulkStock({ colours, field = "qty", onFill = () => {} }) {
     if (!ready && !s.filled) return;      // nothing typed here yet: the cells are the person's own, leave them
     s.filled = !!ready;                   // emptied again: what this box put in the cells goes with it
     const got = seriesTimesBoxes(s.ratio, s.boxes, c.sizes);
-    c.sizes.forEach((z) => { c.cells[z] = { ...(c.cells[z] || { sku: "", barcode: "" }), [field]: got[z] }; });
+    c.sizes.forEach((z) => { c.cells[z] = { ...(c.cells[z] || { sku: "", barcode: "" }), [field()]: got[z] }; });
   }
   function copy(from, to) {
     const a = of(from);
@@ -71,6 +74,7 @@ export function createBulkStock({ colours, field = "qty", onFill = () => {} }) {
     const inv = whole(invoice);
     line.querySelector("i").style.width = inv ? `${Math.min(100, Math.round((entered() / inv) * 100))}%` : "0%";
     colours().forEach((c) => { const t = el.querySelector(`[data-bks-total="${c.id}"]`); if (t) t.textContent = `= ${piecesOf(c)}`; });
+    onCount();
   }
 
   function paint() {
@@ -80,7 +84,7 @@ export function createBulkStock({ colours, field = "qty", onFill = () => {} }) {
     if (!list.length) return;
     el.innerHTML = `
       <div class="bks-head">
-        <div><strong>${field === "add" ? "Add stock" : "How much do you have?"}</strong>
+        <div><strong>${field() === "add" ? "Add stock" : "How much of each?"}</strong>
           <p>Type one box — how many of each size — and how many boxes. Optional: you can sell without entering any.</p></div>
         <label class="bks-inv"><span>Pieces on the invoice</span>
           <input class="input" data-bks-invoice inputmode="numeric" autocomplete="off" placeholder="e.g. 240" value="${esc(invoice)}"></label>
@@ -113,5 +117,8 @@ export function createBulkStock({ colours, field = "qty", onFill = () => {} }) {
     paintCount();
   }
 
-  return { el, paint, paintCount, entered, check: () => invoiceState(entered(), invoice), invoice: () => whole(invoice), hasFocus: () => el.contains(document.activeElement) };
+  /** The pieces went into stock: the boxes start empty again, so a second save cannot add them twice (Desk #942). */
+  function reset() { series.clear(); invoice = ""; }
+
+  return { el, paint, reset, paintCount, entered, check: () => invoiceState(entered(), invoice), invoice: () => whole(invoice), hasFocus: () => el.contains(document.activeElement) };
 }

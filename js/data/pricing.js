@@ -11,7 +11,7 @@
 
 import { supabase, sbCall } from "../lib/supabase-client.js";
 
-/** Batch-fetches everything needed to price and MOQ-check a whole catalog
+/** Batch-fetches everything needed to price a whole catalog
  * view in one round trip: tiers for every given product, MOQ/retail fields
  * already come back on the product/variant rows themselves from
  * catalog.js, so this only needs to add tiers + (if a client is known)
@@ -280,24 +280,6 @@ export function effectivePrice({
  *  place so the cart, the line total and the check all round identically. */
 export function round2(n) {
   return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
-}
-
-/** MOQ status for a product given its current aggregate cart qty and
- * whether this buyer has ordered it before (reorder). Returns
- * { met, required, short } so the UI can show "add N more to meet the
- * M-unit minimum" inline, matching the server's own first-order vs.
- * reorder distinction. */
-export function productMoqStatus(product, aggregateQty, isReorder) {
-  const required = isReorder && product.moqReorderQty != null ? product.moqReorderQty : product.moqQty || 1;
-  const met = aggregateQty >= required;
-  return { met, required, short: met ? 0 : required - aggregateQty };
-}
-
-/** SKU-level MOQ status for one line. */
-export function variantMoqStatus(variant, qty) {
-  const required = variant.moqQty || 1;
-  const met = qty >= required;
-  return { met, required, short: met ? 0 : required - qty };
 }
 
 /** Margin display: wholesale (what the buyer pays) vs. retail (MSRP), as

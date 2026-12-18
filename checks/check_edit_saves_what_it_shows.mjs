@@ -80,6 +80,10 @@ ok(form.el.querySelector("#pb-save").textContent === "Save changes",
 const qtyBoxes = [...form.el.querySelectorAll(".pb-cell input[type=number]")];
 ok(qtyBoxes.length === 0,
   `no editable quantity box in the grid (${qtyBoxes.length} found) — stock moves through Receive & transfer, and a box that accepts a number and drops it is worse than no box`);
+// Desk #942, 18 Dec 2026: read-only numbers until "Set quantity" is pressed; then the same buttons as before.
+ok(form.el.querySelectorAll(".pb-cell-locked").length === 2 && /40/.test(form.el.querySelector(".pb-cell-locked").textContent),
+  "the stock is shown, locked, until Set quantity is pressed");
+form.el.querySelector("[data-set-qty]").click();
 ok(form.el.querySelectorAll(".pb-cell-onhand").length === 2,
   "each cell states what is on hand instead");
 ok(/40 on hand/.test(form.el.textContent), "and states the real figure, not zero");

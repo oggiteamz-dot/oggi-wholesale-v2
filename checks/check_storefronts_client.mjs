@@ -39,6 +39,7 @@ let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log("  ✓ " + m); } else { fail++; console.log("  ✗ " + m); } };
 
 const i18n = await import("../js/lib/i18n.js");
+await import("../js/lib/store-visitor-ar.js");   // Desk #942
 const hero = await import("../js/components/storefront-hero.js");
 
 // categoriesOf / inCategory live in js/data/storefronts.js, which imports the
@@ -107,7 +108,7 @@ for (const f of ["worker.js", "_headers", "index.html"]) {
 
 // ---------------------------------------------------------------- 4
 console.log("4. Arabic for every storefront string");
-const files = ["js/views/storefronts.js", "js/components/storefront-hero.js", "js/views/offers.js", "js/components/product-picks.js"];
+const files = ["js/views/storefronts.js", "js/components/storefront-hero.js", "js/views/offers.js", "js/components/product-picks.js", "js/components/store-offers-part.js", "js/lib/store-visitor.js"];
 const missing = [];
 for (const f of files) {
   const src = readFileSync(join(ROOT, f), "utf8");

@@ -16,6 +16,7 @@ export async function listPortalAccounts(wid) {
     supabase.from("v2_portal_accounts")
       .select("id,role,username,actor_label,client_id,active,created_at")
       .eq("wid", wid)
+      .neq("username", "__store_preview")   // Desk #942: the "View as buyer" session is not a person
       .order("created_at", { ascending: false })
   );
   return data || [];

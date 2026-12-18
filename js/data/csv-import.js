@@ -3,7 +3,7 @@
 //
 // Row schema (CSV headers, case-insensitive, order-independent):
 //   product_name, sku, color, size, price   -- required
-//   cost, compare_at_price/retail_price, moq_qty, barcode, on_hand_qty  -- optional
+//   cost, compare_at_price/retail_price, barcode, on_hand_qty  -- optional
 //
 // True binary .xlsx parsing isn't done here (see the Batch 11 deploy record
 // for why) -- a wholesaler exports/saves their spreadsheet as CSV first,
@@ -68,7 +68,6 @@ function normalizeRow(raw) {
     price: raw.price === "" || raw.price == null ? null : Number(raw.price),
     cost: raw.cost === "" || raw.cost == null ? null : Number(raw.cost),
     retailPrice: raw.retail_price ?? raw.compare_at_price,
-    moqQty: raw.moq_qty === "" || raw.moq_qty == null ? null : parseInt(raw.moq_qty, 10),
     barcode: (raw.barcode || "").trim() || null,
     onHandQty: raw.on_hand_qty === "" || raw.on_hand_qty == null ? 0 : parseInt(raw.on_hand_qty, 10),
   };
@@ -177,11 +176,10 @@ export async function commitImport(wid, plannedRows, defaultLocationId) {
         const patch = { price: row.price, updated_at: new Date().toISOString() };
         if (row.cost != null) patch.cost = row.cost;
         if (row.retailPrice != null && row.retailPrice !== "") patch.retail_price = Number(row.retailPrice);
-        if (row.moqQty != null) patch.moq_qty = row.moqQty;
         if (row.barcode) patch.barcode = row.barcode;
         const { error } = await sbCall(supabase.from("v2_product_variants").update(patch).eq("id", row.existingVariantId));
         if (error) throw new Error(error.message);
-        results.push({ ...row, ok: true, note: "Updated existing SKU's price/cost/MOQ/retail/barcode — stock was NOT changed." });
+        results.push({ ...row, ok: true, note: "Updated existing SKU's price/cost/retail/barcode — stock was NOT changed." });
         continue;
       }
 
@@ -189,7 +187,7 @@ export async function commitImport(wid, plannedRows, defaultLocationId) {
         supabase.from("v2_product_variants").insert({
           product_id: productId, sku: row.sku, price: row.price, cost: row.cost,
           retail_price: row.retailPrice != null && row.retailPrice !== "" ? Number(row.retailPrice) : null,
-          moq_qty: row.moqQty || 1, barcode: row.barcode,
+          barcode: row.barcode,
           // Do NOT hardcode the selling model here. Until 15 Aug 2026 this
           // said sellMode: "open", so every CSV import silently overwrote
           // whatever the wholesaler had set -- a catalogue sold in ratio packs

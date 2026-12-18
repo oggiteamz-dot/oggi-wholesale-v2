@@ -11,16 +11,15 @@ import { supabase, sbCall } from "../lib/supabase-client.js";
 
 export async function getWholesalerSettings(wid) {
   const { data } = await sbCall(
-    supabase.from("v2_wholesalers").select("wid,low_moq_threshold,trust_message,return_policy,payment_terms,card_facts").eq("wid", wid).maybeSingle()
+    supabase.from("v2_wholesalers").select("wid,trust_message,return_policy,payment_terms,card_facts").eq("wid", wid).maybeSingle()
   );
-  return data || { wid, low_moq_threshold: 12, trust_message: null, return_policy: null, payment_terms: null, card_facts: null };
+  return data || { wid, trust_message: null, return_policy: null, payment_terms: null, card_facts: null };
 }
 
-/** patch may include any of: lowMoqThreshold (number), trustMessage,
+/** patch may include any of: trustMessage,
  * returnPolicy, paymentTerms (strings, empty string clears to null). */
 export async function updateWholesalerSettings(wid, patch) {
   const row = {};
-  if (patch.lowMoqThreshold != null) row.low_moq_threshold = Math.max(1, parseInt(patch.lowMoqThreshold, 10) || 12);
   if ("trustMessage" in patch) row.trust_message = patch.trustMessage?.trim() || null;
   if ("returnPolicy" in patch) row.return_policy = patch.returnPolicy?.trim() || null;
   if ("paymentTerms" in patch) row.payment_terms = patch.paymentTerms?.trim() || null;

@@ -90,7 +90,7 @@ export function mountColourCards(host, state, repaint) {
   file.addEventListener("change", () => {
     const f = file.files && file.files[0];
     file.value = "";
-    if (f && target) { state.colourPhotos.set(key(target), f); repaint(); }
+    if (f && target) { state.colourPhotos.set(key(target), f); state.onPhoto?.(f); repaint(); }
   });
   const swap = (a, b) => { const x = list[a]; list[a] = list[b]; list[b] = x; repaint(); };
   host.querySelectorAll("[data-up]").forEach((b) => b.addEventListener("click", () => { const i = Number(b.dataset.up); if (i > 0) swap(i, i - 1); }));

@@ -47,8 +47,14 @@ const root = document.getElementById("app-root");
 // Desk #937 (18 Dec): a public page (a shop, an order link) opens bare, with only its own addresses known. Press Back
 // from it to one of your own screens in the same tab and that screen was "Page not found" until a refresh. So refresh.
 // Only when the new address is not itself public: that one would come straight back here, for ever.
+// Desk #942 (18 Dec, "the client sign-up link isn't available"): and a public page only knows its OWN kind of address.
+// "Sign up" on a shop goes to /s/…, which is public too but belongs to the sign-up pages — so it said "Page not found"
+// until a refresh. Going from one kind to another refreshes as well; the new page then knows that address.
+const publicKind = (p) => (isStoreAccessPublicPath(p) ? "access" : isStorefrontPath(p) ? "shop" : isPublicPath(p) ? "link" : "");
+let mountedPublicKind = "";
 function leftThePublicPage(o) {
   const p = router.currentPath();
+  if (publicKind(p) !== mountedPublicKind) { window.location.reload(); return; }
   if (!isStoreAccessPublicPath(p) && !isStorefrontPath(p) && !isPublicPath(p)) { window.location.reload(); return; }
   o.innerHTML = `<div class="empty-state card"><h4>Page not found</h4><p>That link doesn't exist.</p></div>`;
 }
@@ -96,6 +102,7 @@ function mountShell(established) {
   // and "waiting for approval". No session needed, like every public page.
   router.setGuard(null);   // 143: set again below once a role is known
   if (isStoreAccessPublicPath(path)) {
+    mountedPublicKind = "access";
     const outlet = document.createElement("div");
     outlet.id = "public-outlet";
     root.appendChild(outlet);
@@ -109,6 +116,7 @@ function mountShell(established) {
   // bare outlet, like the store sign-up page. An approved BUYER instead gets it
   // inside the shell (below), so the cart and the navigation are there.
   if (isStorefrontPath(path) && session?.role !== "buyer") {
+    mountedPublicKind = "shop";
     const outlet = document.createElement("div");
     outlet.id = "public-outlet";
     root.appendChild(outlet);
@@ -119,6 +127,7 @@ function mountShell(established) {
   }
 
   if (isPublicPath(path)) {
+    mountedPublicKind = "link";
     const outlet = document.createElement("div");
     outlet.id = "public-outlet";
     root.appendChild(outlet);

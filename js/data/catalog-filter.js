@@ -16,7 +16,6 @@ export function defaultCatalogFilters() {
     colors: new Set(),
     sizes: new Set(),
     inStockOnly: false,
-    lowMoqOnly: false,
     sort: "newest",
   };
 }
@@ -47,7 +46,7 @@ const SORTERS = {
   "name-asc": (a, b) => a.name.localeCompare(b.name),
 };
 
-/** Applies search + colour + size + stock + low-MOQ filters, then the
+/** Applies search + colour + size + stock filters, then the
  * chosen sort, and returns a NEW array (never mutates the source catalog --
  * the caller's original fetch result stays the reusable source of truth
  * across re-filters). `lowMoqThreshold` comes from the wholesaler's own
@@ -59,14 +58,13 @@ const SORTERS = {
  * distinction per-card via isReorder) -- a grid-level filter is shown
  * before we know which specific card each buyer has already reordered, so
  * it uses the same minimum every buyer sees on a first look. */
-export function filterAndSortCatalog(catalog, filters, { lowMoqThreshold = 12 } = {}) {
+export function filterAndSortCatalog(catalog, filters) {
   const search = filters.search.trim().toLowerCase();
   const result = catalog.filter((p) => {
     if (search && !p.name.toLowerCase().includes(search) && !p.variants.some((v) => v.sku?.toLowerCase().includes(search))) return false;
     if (filters.colors.size && !p.colors.some((c) => filters.colors.has(c.name))) return false;
     if (filters.sizes.size && !p.sizes.some((s) => filters.sizes.has(s))) return false;
     if (filters.inStockOnly && p.outOfStock) return false;
-    if (filters.lowMoqOnly && p.moqQty > lowMoqThreshold) return false;
     return true;
   });
   const sorter = SORTERS[filters.sort] || SORTERS.newest;

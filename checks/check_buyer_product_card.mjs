@@ -266,7 +266,7 @@ function render(over = {}, opts = {}) {
   const card = render({ isNew: true, outOfStock: false, lowStock: true, moqQty: 24 });
   ok(/New/.test(card.textContent), "the New badge still renders");
   ok(/Low stock/.test(card.textContent), "the Low stock badge still renders");
-  ok(/Min 24/.test(card.textContent), "the product minimum still renders");
+  ok(!/Min 24/.test(card.textContent), "a product minimum left in the database is not shown (Desk #942: MOQ removed)");
   ok(!!card.querySelector("button[aria-label='Open 360-degree product view']"), "the 360° button is still there");
   ok(card.dataset.productId === "p1", "and the card is still findable by product id, which the billboard's button needs");
 
@@ -280,8 +280,7 @@ function render(over = {}, opts = {}) {
 // ------------------------------------------------------- per-colour minimum --
 {
   const card = render({ moqPerColour: 30 });
-  ok(/30 pieces of each colour/.test(card.textContent),
-     "a per-colour minimum is stated up front — the server enforces it (migration 063) and no screen used to mention it, so buyers met the product MOQ and were refused at checkout by a rule they had never seen");
+  ok(!/30 pieces of each colour/.test(card.textContent), "nor a per-colour minimum (Desk #942; 176 stopped the server enforcing it)");
 }
 
 // ------------------------------------------- a product with NO colours at all --

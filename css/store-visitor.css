@@ -1,0 +1,49 @@
+/* The shop without prices: pictures you swipe (18 Dec 2026, Desk #942). Same look as css/store-app.css. */
+.sa .sv-ph{display:block}
+.sv-track{display:flex;width:100%;height:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-x pan-y pinch-zoom}
+.sv-track::-webkit-scrollbar{display:none}
+.sa .sv-track img{position:static;inset:auto;flex:0 0 100%;width:100%;height:100%;object-fit:cover;scroll-snap-align:start;scroll-snap-stop:always;transition:none}
+.sa .sa-tile:active .sv-track img{transform:none}
+.sv-dots{position:absolute;z-index:2;inset-inline:0;bottom:8px;display:flex;justify-content:center;gap:5px;pointer-events:none}
+.sv-dots i{width:6px;height:6px;border-radius:99px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.3);transition:width .2s}
+.sv-dots i.on{width:16px;background:#111;box-shadow:0 0 0 1px rgba(255,255,255,.75)}
+.sa .sa-tile{cursor:pointer}
+.sa-sw .sv-jump,.sa-cuts .sv-jump{cursor:pointer}
+.sa-sw i.sv-jump{width:18px;height:18px}
+.sa-tile:focus-visible{outline:2px solid var(--sa-ink);outline-offset:4px;border-radius:14px}
+
+.sv-gallery{position:relative;aspect-ratio:4/5;max-height:82vh;width:100%;background:var(--sa-stone);overflow:hidden}
+.sv-gallery img{cursor:zoom-in}
+.sv-gallery .sv-dots{bottom:14px}
+.sv-count{position:absolute;z-index:2;top:14px;inset-inline-end:14px;padding:4px 10px;border-radius:99px;background:rgba(0,0,0,.5);color:#fff;font-size:12px;font-weight:700}
+.sv-body{padding:18px 16px 8px}
+.sv-body h1{font-size:30px;line-height:1.08;margin:6px 0 4px}
+.sv-sec{margin-top:18px}
+.sv-sec p{margin:0;color:var(--sa-ink2);font-size:14.5px;white-space:pre-line}
+.sv-sec .sv-label{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--sa-ink3);margin-bottom:8px}
+.sa[dir=rtl] .sv-sec .sv-label{letter-spacing:0}
+.sv-label b{color:var(--sa-ink);text-transform:none;letter-spacing:0;font-size:13.5px;margin-inline-start:6px}
+.sv-colours{display:flex;flex-wrap:wrap;gap:10px}
+.sa .sv-colour{width:72px;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:12px;line-height:1.2;color:var(--sa-ink2)}
+.sv-colour img,.sv-colour i{display:block;width:64px;height:80px;border-radius:12px;object-fit:cover;border:1.5px solid var(--sa-line);background:#fff}
+.sv-colour img.is-cut{object-fit:contain;padding:4px}
+.sv-colour span{max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-align:center;overflow-wrap:anywhere}
+.sv-colour[aria-pressed=true] img,.sv-colour[aria-pressed=true] i{border-color:var(--sa-ink);box-shadow:0 0 0 1px var(--sa-ink)}
+.sv-colour[aria-pressed=true]{color:var(--sa-ink);font-weight:700}
+.sv-sizes{display:flex;flex-wrap:wrap;gap:8px}
+.sv-sizes span{min-width:44px;height:38px;padding:0 12px;border-radius:10px;border:1px solid var(--sa-line);display:grid;place-items:center;font-weight:600;font-size:14px}
+.sv-btns{display:flex;flex-wrap:wrap;gap:8px}
+.sa-lockcard>div{flex:1}
+.sa-locked.sa-join{margin-top:20px;padding:20px;gap:8px}
+.sa-locked.sa-join h2{font-size:22px}
+.sa-join .sv-btns{justify-content:center;margin-top:4px}
+@media (min-width:600px){
+  .sa .sa-pdp.is-visitor{max-width:1040px;padding:24px 32px 8px}
+  .sv-page{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+  .sv-gallery{border-radius:18px;position:sticky;top:76px}
+  .sv-body{padding:0}
+}
+
+/* the banner: a product's pictures fade from one to the next */
+.sa-slide .sv-rot{opacity:0;transition:opacity .7s ease}
+.sa-slide .sv-rot.on{opacity:1}

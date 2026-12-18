@@ -4,7 +4,7 @@
 // rules. For example, they sell per pack, they sell per colour, per size."
 //
 // The app has been able to sell every one of these ways since Batches 5–8 (selling_model, base_unit,
-// moq_per_colour, packs) and the server enforces them (v2_enforce_selling_model). What a buyer could not do is
+// packs) and the server enforces them (v2_enforce_selling_model). What a buyer could not do is
 // SEE, at a glance on a tile, which way an item is sold. This module reads a product's own data and its packs and
 // names the rule — so every store gets the chip, not only the demo, and nothing here can disagree with the server:
 // it reads the same columns the server enforces.
@@ -15,7 +15,7 @@ import { compareSizes } from "./size-order.js";
 import { packBreakdown } from "./pack-breakdown.js";
 
 /** The kinds, in the order a buyer meets them on the "How ordering works" strip. */
-export const RULE_KINDS = ["any", "units", "min-colour", "min", "series-box", "full-series", "by-colour", "by-size", "carton", "bundle-missing"];
+export const RULE_KINDS = ["any", "units", "series-box", "full-series", "by-colour", "by-size", "carton", "bundle-missing"];
 
 const distinct = (xs) => [...new Set(xs.filter((x) => x != null && x !== ""))];
 
@@ -40,7 +40,7 @@ export function packContentsText(pack) {
 
 /**
  * The rule for one product.
- * @param {object} product  catalog.js shape: sellingModel, baseUnit, moqPerColour, moqQty, ratioCurve
+ * @param {object} product  catalog.js shape: sellingModel, baseUnit, ratioCurve
  * @param {Array}  packs    the buyer's packs for this product ({ name, color, components:[{size,color,qtyPerPack}] })
  * @returns {{kind:string, short:string, long:string, pieces:number|null, example:object|null}}
  *   short → the chip on a tile; long → the sentence on the product page; example → one pack to draw.
@@ -53,26 +53,14 @@ export function describeRule(product, packs = []) {
 
   if (model === "open") {
     const unit = Number(product?.baseUnit) > 1 ? Math.floor(Number(product.baseUnit)) : 1;
-    const perColour = Number(product?.moqPerColour) > 0 ? Number(product.moqPerColour) : 0;
-    const moq = Number(product?.moqQty) > 1 ? Number(product.moqQty) : 0;
     if (unit > 1) {
       return { kind: "units", pieces: unit, example: null,
         short: t("Units of {n}", { n: unit }),
         long: t("Sold in units of {n}. Every + adds {n} pieces of the size and colour you pick.", { n: unit }) };
     }
-    if (perColour) {
-      return { kind: "min-colour", pieces: perColour, example: null,
-        short: t("Min {n} per colour", { n: perColour }),
-        long: t("Pick any sizes you like, with at least {n} pieces of each colour you choose.", { n: perColour }) };
-    }
-    if (moq) {
-      return { kind: "min", pieces: moq, example: null,
-        short: t("Min {n} pieces", { n: moq }),
-        long: t("Pick any sizes and colours, at least {n} pieces in all.", { n: moq }) };
-    }
     return { kind: "any", pieces: 1, example: null,
       short: t("Any amount"),
-      long: t("Pick any number of each size and colour. No packs, no minimum.") };
+      long: t("Pick any number of each size and colour. No packs.") };
   }
 
   if (!first) {

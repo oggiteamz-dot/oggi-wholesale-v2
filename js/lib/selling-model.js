@@ -38,7 +38,7 @@ export const MODEL_SHORT = {
 /** Why it matters, on hover. The badge says what it is; the title says what
  *  it does to the buyer, which is the part that is actually load-bearing. */
 export const MODEL_HINT = {
-  open:    "Buyers can order any quantity of any size or colour, subject to the minimums.",
+  open:    "Buyers can order any quantity of any size or colour.",
   ratio:   "Buyers order a fixed size curve per colour — the server rejects an order that breaks the proportion.",
   prepack: "Buyers order whole packs only. Stock still decrements per real SKU underneath.",
   series:  "Buyers take the entire size run for a colour or none of it.",

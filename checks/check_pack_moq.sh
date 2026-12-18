@@ -176,7 +176,10 @@ LOC=55555555-5555-5555-5555-555555555555   # WS-001's default location (seed.sql
 echo "MOQ / pack-line integrity checks"
 echo
 
-rejected_case "honest order below the SKU minimum" "requires a minimum of 12 units per order" \
+# 18 Dec 2026, Desk #942: Hadi removed the minimum order everywhere. Migration 176 stopped the server asking for one; the
+# numbers are still in their columns. One loose piece of a "minimum 12" SKU is therefore a good order now. Every pack rule
+# below is unchanged: a pack is still exactly what the wholesaler made.
+accepted_case "one loose piece, whatever minimum is left in the table" \
   "[{\"variant_id\":\"$S\",\"qty\":1}]"
 
 rejected_case "fabricated pack line cannot unlock the minimum" "do not match the composition" \

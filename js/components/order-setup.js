@@ -66,7 +66,7 @@ import { esc } from "../lib/utils.js";
 import { coloursOf, sizesOf, variantAt, colourMeta } from "../lib/variant-grid.js";
 import { toast } from "./toast.js";
 import { setBaseUnit } from "../data/size-ratios.js";
-import { setProductMoq, setSellingModel } from "../data/pricing-admin.js";
+import { setSellingModel } from "../data/pricing-admin.js";
 import { listPacksForProduct, createPack, archivePack } from "../data/prepacks.js";
 // PRESERVED, not dropped. CR-0001 named the 64-row builder for deletion but
 // did not name these two, and they lived only inside it:
@@ -80,8 +80,7 @@ import { listRatios, ratioShorthand } from "../data/size-ratios.js";
 
 /**
  * @param {object}   o
- * @param {object}   o.product   { id, name, selling_model, base_unit, moq_qty,
- *                                 moq_per_colour, variants: [...] }
+ * @param {object}   o.product   { id, name, selling_model, base_unit, variants: [...] }
  * @param {string}   o.wid
  * @param {Function} [o.onSaved] Called after anything is written, so the
  *                               caller can refetch. Never called on failure.
@@ -162,49 +161,30 @@ export function renderOrderSetup({ product, wid, onSaved = () => {}, onAddVarian
       <div class="os-hint">Leave blank to sell by the single piece. Set it to 12 and the buyer
         sees the price for one piece, but every tap of “+” adds 12.</div>
     </div>
-    <div class="os-field">
-      <label class="os-label" for="os-moq-colour">At least this many pieces of each colour</label>
-      <input class="input os-num" id="os-moq-colour" type="number" min="1" inputmode="numeric"
-             value="${product.moq_per_colour ?? ""}" placeholder="no minimum">
-      <div class="os-hint">The usual trade rule — “12 per colour”. Blank means no minimum.</div>
-    </div>
-    <div class="os-field">
-      <label class="os-label" for="os-moq-total">At least this many pieces in total</label>
-      <input class="input os-num" id="os-moq-total" type="number" min="1" inputmode="numeric"
-             value="${product.moq_qty ?? ""}" placeholder="no minimum">
-    </div>
     <div class="os-preview" id="os-open-preview"></div>
     <button class="btn btn-primary" id="os-save-open" type="button">Save</button>
   `;
 
   const unitEl = openPane.querySelector("#os-unit");
-  const moqColEl = openPane.querySelector("#os-moq-colour");
-  const moqTotEl = openPane.querySelector("#os-moq-total");
   const openPreview = openPane.querySelector("#os-open-preview");
 
   // The sentence is the whole point. Hadi could not tell what he was building;
   // this says what the buyer will experience, in words, while he types.
   function paintOpenPreview() {
     const n = parseInt(unitEl.value, 10);
-    const min = parseInt(moqColEl.value, 10);
     const bits = [];
     bits.push(n > 1
       ? `A buyer taps “+” once and gets <strong>${n} pieces</strong>.`
       : `A buyer taps “+” once and gets <strong>1 piece</strong>.`);
-    if (Number.isFinite(min) && min > 0) bits.push(`They must take at least <strong>${min}</strong> of any colour they pick.`);
     openPreview.innerHTML = bits.join(" ");
   }
-  [unitEl, moqColEl, moqTotEl].forEach((i) => i.addEventListener("input", paintOpenPreview));
+  unitEl.addEventListener("input", paintOpenPreview);
   paintOpenPreview();
 
   openPane.querySelector("#os-save-open").addEventListener("click", async (ev) => {
     const btn = ev.currentTarget;
     btn.disabled = true;
     await setBaseUnit(product.id, unitEl.value);
-    await setProductMoq(product.id, {
-      moqQty: moqTotEl.value === "" ? null : parseInt(moqTotEl.value, 10),
-      moqPerColour: moqColEl.value === "" ? null : parseInt(moqColEl.value, 10),
-    });
     const r = await setSellingModel(product.id, "open");
     btn.disabled = false;
     if (r?.error) return toast("Could not save that.", { type: "danger" });

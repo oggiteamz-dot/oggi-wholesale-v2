@@ -135,12 +135,12 @@ ok(!!stockPane,    "stockPane() exists");
 
 const SIX = [
   ["pricing tiers",          productsPane, "renderPricingPanel",  "Products pane, on each card"],
-  ["product MOQ",            productsPane, "Pricing & MOQ",       "the same panel"],
   ["archive / unarchive",    productsPane, "toggleArchived",      "Products pane, on each card"],
   ["duplicate as template",  productsPane, "duplicateAsTemplate", "Products pane, on each card"],
   ["bulk price update",      pricingPane,  "applyBulkPrice",      "Pricing rules pane, rebuilt safe"],
-  ["order-level minimum",    pricingPane,  "setOrderMinimums",    "Pricing rules pane"],
 ];
+// Desk #942, 18 Dec 2026. Hadi: "remove the MOQ". Two of the six were minimums; they must now be GONE, not survive.
+ok(!/MOQ/.test(productsPane || "") && !/setOrderMinimums/.test(pricingPane || ""), "no minimum-order box is left on either pane (REMOVALS-APPROVED.md, 18 Dec 2026)");
 for (const [feature, body, needle, home] of SIX) {
   ok(!!body && body.includes(needle), `"${feature}" survived the fold and lives in its stated home: ${home}`);
 }

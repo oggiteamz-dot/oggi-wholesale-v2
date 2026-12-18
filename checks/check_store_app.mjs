@@ -63,8 +63,8 @@ const sizePack = (size, colours) => ({ name: `Size ${size}`, color: null, compon
 console.log("\n1. every way of selling is named from the product's own data");
 ok(describeRule({ sellingModel: "open" }, []).short === "Any amount", "1a open → Any amount");
 ok(describeRule({ sellingModel: "open", baseUnit: 6 }, []).short === "Units of 6", "1b base unit 6 → Units of 6");
-ok(describeRule({ sellingModel: "open", moqPerColour: 12 }, []).short === "Min 12 per colour", "1c moq per colour → Min 12 per colour");
-ok(describeRule({ sellingModel: "open", moqQty: 24 }, []).short === "Min 24 pieces", "1d product moq → Min 24 pieces");
+ok(describeRule({ sellingModel: "open", moqPerColour: 12 }, []).short === "Any amount", "1c an old per-colour minimum is not shown (Desk #942: MOQ removed)");
+ok(describeRule({ sellingModel: "open", moqQty: 24 }, []).short === "Any amount", "1d nor an old product minimum");
 const r1 = describeRule({ sellingModel: "ratio" }, [seriesBox("Black", [1, 2, 1, 1, 1]), seriesBox("White", [1, 2, 1, 1, 1])]);
 ok(r1.short === "Series 1-2-1-1-1" && r1.pieces === 6 && r1.kind === "series-box", `1e ratio → ${r1.short}, 6 pieces`);
 const r2 = describeRule({ sellingModel: "prepack" }, SIZES.map((s) => sizePack(s, ["Black", "Bone", "Green", "White"])));

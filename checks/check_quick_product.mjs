@@ -51,8 +51,8 @@ ok(normaliseCode("art   4471") === "ART 4471", "Q2b inner spaces collapse to one
     colours: ["Khaki", "White"], sizes: SIZE_PRESETS["S–XXL"], price: "7.5" });
   const v = r.draft?.variants || [];
   ok(r.ok && v.length === 10, "Q3 2 colours × 5 sizes = 10 variants");
-  ok(v.every((x) => x.price === "7.5" && x.moqQty === 1), "Q3b price 7.50 on every variant, minimum 1 (never required)");
-  ok(r.draft.code === "LS-01" && r.draft.sellingModel === "open" && r.draft.moqQty === 1, "Q3c the draft carries the code; sells loose; product minimum 1");
+  ok(v.every((x) => x.price === "7.5" && !("moqQty" in x)), "Q3b price 7.50 on every variant, and no minimum (Desk #942: MOQ removed)");
+  ok(r.draft.code === "LS-01" && r.draft.sellingModel === "open" && !("moqQty" in r.draft), "Q3c the draft carries the code; sells loose; no minimum");
   ok(v.some((x) => x.color === "Khaki" && x.size === "XXL" && x.colorHex), "Q3d a known colour gets its swatch colour");
 }
 

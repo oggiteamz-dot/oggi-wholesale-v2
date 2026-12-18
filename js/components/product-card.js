@@ -6,7 +6,7 @@
 
 import { cart } from "../data/cart.js";
 import { toast } from "./toast.js";
-import { tierForQty, nextTier, effectivePrice, productMoqStatus, variantMoqStatus, marginPct, round2 } from "../data/pricing.js";
+import { tierForQty, nextTier, effectivePrice, marginPct, round2 } from "../data/pricing.js";
 // Chat 5 (145): the offer badge and the "which discount applied" line.
 import { appliedDiscountText, formatOfferDay } from "../data/pricing.js";
 import { flyToCart } from "../lib/animations/fly-to-cart.js";
@@ -209,9 +209,6 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
   if (product.isNew) badges.push('<span class="badge badge-info">New</span>');
   if (product.outOfStock) badges.push('<span class="badge badge-danger">Out of stock</span>');
   else if (product.lowStock) badges.push('<span class="badge badge-warning">Low stock</span>');
-  const moqReq = isReorder && product.moqReorderQty != null ? product.moqReorderQty : product.moqQty;
-  if (moqReq > 1) badges.push(`<span class="badge badge-neutral">Min ${moqReq}${isReorder ? " (reorder)" : ""}</span>`);
-
   const baseUnit = baseUnitOf(product);
   const tiersByProductLocal = new Map([[product.id, tiers]]);
 
@@ -270,7 +267,6 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
         ${baseUnit > 1 ? `<span class="badge badge-neutral pc-multiplier" title="One unit of this product is ${baseUnit} pieces. Each + adds ${baseUnit}, and the total is the piece price times the pieces.">×${baseUnit}</span>` : ""}
       </div>
       ${baseUnit > 1 ? `<div style="font-size:11px;color:var(--text-tertiary);margin-top:2px;">Sold in units of ${baseUnit} — one unit is ${baseUnit} pieces.</div>` : ""}
-      ${product.moqPerColour ? `<div style="font-size:11px;color:var(--text-tertiary);margin-top:2px;">At least ${product.moqPerColour} pieces of each colour you pick.</div>` : ""}
       ${tiers.length ? `<div style="font-size:11px;color:var(--accent-600,#2f6b4f);margin-top:2px;">${tiers.map((t) => `${t.minQty}+ pieces: ${money(t.unitPrice, currency)} each`).join(" · ")}</div>` : ""}
     `;
   }
@@ -971,13 +967,6 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
       const rt = document.createElement("td");
       rt.className = "os-rt";
       rt.textContent = String(total);
-      // The per-colour minimum, on the colour it is about. The server enforces
-      // it in v2_enforce_selling_model; a buyer used to meet the product MOQ,
-      // press submit, and be refused by a rule no screen had mentioned.
-      if (product.moqPerColour && total > 0 && total < product.moqPerColour) {
-        rt.classList.add("os-short");
-        rt.title = `Add ${product.moqPerColour - total} more in ${c.name} — minimum ${product.moqPerColour} per colour`;
-      }
       tr.appendChild(rt);
       tbody.appendChild(tr);
 
@@ -1104,23 +1093,9 @@ export function renderProductCard({ product, wid, locationId, currency, tiers = 
         }).applied);
         if (appliedText) lines.push(`<div class="pc-applied">${esc(appliedText)}</div>`);
         lines.push(`<div><strong>${draft}</strong> pieces${baseUnit > 1 ? ` <span class="pc-multiplier">(${draft / baseUnit} × ${baseUnit})</span>` : ""} = <strong>${money(round2(price * draft), currency)}</strong></div>`);
-        const skuMoq = variantMoqStatus(variant, draft);
-        if (!skuMoq.met) lines.push(`<div class="os-warn">Add ${skuMoq.short} more of this SKU (min ${skuMoq.required})</div>`);
-        const prodMoq = productMoqStatus(product, aggQty, isReorder);
-        if (!prodMoq.met) lines.push(`<div class="os-warn">Add ${prodMoq.short} more of this product, any colour/size (min ${prodMoq.required})</div>`);
       }
       const nt = nextTier(tiers, aggQty);
       if (nt) lines.push(`<div class="os-nudge">Add ${nt.minQty - aggQty} more pieces (any colour/size) to reach ${money(nt.unitPrice, currency)} each</div>`);
-      if (product.moqPerColour) {
-        const thisColour = allSizes.reduce((sum, sz) => {
-          const v2 = variantAt(variant.color, sz);
-          if (!v2) return sum;
-          return sum + (v2.id === variant.id ? draft : cellQty(v2));
-        }, 0);
-        if (thisColour > 0 && thisColour < product.moqPerColour) {
-          lines.push(`<div class="os-warn">Add ${product.moqPerColour - thisColour} more in ${esc(variant.color)} (min ${product.moqPerColour} per colour)</div>`);
-        }
-      }
       feedback.innerHTML = lines.join("");
     }
 

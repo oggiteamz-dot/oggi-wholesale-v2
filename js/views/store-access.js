@@ -24,6 +24,7 @@
 // through rewriting them. Nothing that worked yesterday was edited.
 // =============================================================================
 
+import { storefrontForSignup, storefrontFacts } from "../data/storefronts.js";   // Desk #942
 import { esc } from "../lib/utils.js";
 import { t, lang, applyDir, langToggle, translateDom, humanWait } from "../lib/i18n.js";
 import {
@@ -267,6 +268,13 @@ export async function storePreviewView(outlet, params) {
   applyDir(outlet);
   outlet.innerHTML = `<div class="po-loading">${esc(t("Loading…"))}</div>`;
   const rerender = () => storePreviewView(outlet, params);
+  // Desk #942: their products are their storefront — every colour to swipe through. The bare list below stays for a store
+  // whose storefronts are all switched off or private.
+  const slug = await storefrontForSignup(token).catch(() => null);
+  if (slug && (await storefrontFacts(slug).catch(() => null))?.showBeforeApproval) {
+    window.location.replace(`#/shop/${encodeURIComponent(slug)}`);
+    return;
+  }
   const [facts, items] = await Promise.all([storeLinkFacts(token), storePreview(token)]);
   const store = iso(facts?.wholesalerName || "OGGI");
 
@@ -506,6 +514,7 @@ export function renderStoreAccessCard({ compact = false } = {}) {
         <input class="input" readonly value="${esc(url)}" data-a="url" dir="ltr">
         <div class="sa-link-actions">
           <button type="button" class="btn btn-primary btn-sm" data-a="copy">Copy link</button>
+          <a class="btn btn-secondary btn-sm" href="${esc(url)}" target="_blank" rel="noopener" data-a="open">Open it</a>
           <a class="btn btn-secondary btn-sm" href="${esc(storeSignupWhatsappHref(s.token, session?.wholesalerName || ""))}" target="_blank" rel="noopener">WhatsApp</a>
         </div>
       </div>

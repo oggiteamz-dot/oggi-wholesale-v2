@@ -163,10 +163,12 @@ export function ask({
  *                                   the button itself.
  * @param {string}  [o.cancelLabel]
  * @param {boolean} [o.danger]       Red confirm button for destructive acts.
+ * @param {boolean} [o.preferCancel] The way back is the big button and the confirming one is the quiet one (Desk #942:
+ *                                   "warn him to fix it, with a Continue anyway option").
  * @returns {Promise<boolean>}       false on cancel, exactly like confirm().
  */
 export function confirmAction({
-  title, body = "", confirmLabel = "Confirm", cancelLabel = "Cancel", danger = false,
+  title, body = "", confirmLabel = "Confirm", cancelLabel = "Cancel", danger = false, preferCancel = false,
 } = {}) {
   return new Promise((resolve) => {
     const back = document.createElement("div");
@@ -185,6 +187,11 @@ export function confirmAction({
                 ${danger ? 'style="background:var(--danger,#b42318);color:#fff;"' : ""}>${esc(confirmLabel)}</button>
       </div>
     `;
+    if (preferCancel) {
+      const ok = box.querySelector('[data-a="ok"]'), no = box.querySelector('[data-a="cancel"]');
+      ok.className = "btn btn-secondary"; no.className = "btn btn-primary";
+      no.before(ok);
+    }
     back.appendChild(box);
 
     let settled = false;

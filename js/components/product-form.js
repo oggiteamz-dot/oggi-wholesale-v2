@@ -76,6 +76,9 @@ import { createBulkStock } from "./bulk-stock.js";   // 17 Dec 2026, Desk #937: 
 import { KIND_LABEL, kindOf } from "../lib/product-pictures.js";   // Desk #937 (173): pictures belong to the product
 import { hexForName } from "../lib/colour-names.js";
 import { mountMainPhoto, mainPhotoHost } from "./r164-main-photo.js";   // 13 Dec 2026, Desk #826 (Recording 164): the main photo + 360° add-on
+import { createSearchPick } from "./search-pick.js";   // Desk #942: category and supplier are lists you can search
+import { confirmAction } from "./ask.js";   // Desk #942: the invoice check asks, with "Continue anyway"
+import { createPhotoUploads } from "./photo-uploads.js";   // Desk #942: pictures go up while the form is being filled
 import { mountBestTick, bestTickHost } from "./r829-best-tick.js";   // Desk #829 (fix D): the "Best seller" tick
 
 /** A small palette for products with no photos yet. The eyedropper is the
@@ -150,10 +153,16 @@ export function renderProductForm({
   // The host supplies it, for the same reason it supplies onOpenSellingSetup:
   // a component must not reach into a view. Signature: (variant) => void.
   onOpenStock = null,
+  loadCategories = null,   // Desk #942: async () => ["Linen shirts", …] — this store's own categories
+  uploadPhoto = null,      // Desk #942: async ({ file, productId }) => { ok, url, error } — starts the moment a picture is added
+  discardPhoto = null,     // Desk #942: (url) => void — a picture that went up and was then taken out, or a form that was cancelled
   onMakeBarcodes = null,   // Desk #937: () => [{ variantId, barcode }]
   onSubmit = async () => ({ ok: true }), onCancel = () => {},
 } = {}) {
-  const isEdit = !!initial;
+  // Desk #942. Not a constant any more: the moment the first save lands ("Create product", or "Set ratios", which saves
+  // first) the product is real, and this same form becomes its editor. It used to stay a "new product" form, so the next
+  // press created a second one and was refused: "Another product already has the code…".
+  let isEdit = !!initial;
   // Back-compat: older callers passed hasLocation/locationName rather than the
   // list. Synthesising a single entry keeps them working unchanged.
   if (!locations.length && hasLocation) locations = [{ id: null, name: locationName || "your warehouse", is_default: true }];
@@ -161,7 +170,8 @@ export function renderProductForm({
   // ---- state ----
   const photos = [];            // { file, url, id, kind }
   let hideCloseups = !!initial?.hideCloseups;   // 173 (Desk #937)
-  let invoiceWarned = false;                    // Desk #937: the first Save warns, the second saves
+  let openedWith = initial?.images || [];       // 173: the pictures this form knows about (grows when a save lands)
+  let stockOpen = false;                        // Desk #942: the quantities are locked until "Set quantity" is pressed
   // CR-0004. `photoIds` is the real answer to "which photographs are this
   // colour's", and `photoId` is kept as its FIRST entry rather than deleted --
   // the eyedropper, openColourPicker() and the swatch preview all read
@@ -189,11 +199,11 @@ export function renderProductForm({
   el.className = "card detail-card product-form product-builder";
 
   const ids = {
-    name: nid(), cat: nid(), desc: nid(), model: nid(), moq: nid(),
+    name: nid(), cat: nid(), desc: nid(), model: nid(), 
     price: nid(), cost: nid(), retail: nid(), loc: nid(), sizes: nid(),
     supplier: nid(), supName: nid(), supContact: nid(), supPhone: nid(),
     supEmail: nid(), supAddress: nid(), supCountry: nid(), supRef: nid(), supNotes: nid(),
-    supSells: nid(), supBrands: nid(), supMoq: nid(), supLead: nid(), supTerms: nid(),
+    supSells: nid(), supBrands: nid(), supLead: nid(), supTerms: nid(),
     supCurrency: nid(), supSite: nid(), supWhats: nid(), supInsta: nid(), supCatalog: nid(),
     barcode: nid(),
     // Chat 4 (Desk #778): the product's own code, and what it is made of.
@@ -223,11 +233,8 @@ export function renderProductForm({
         </div>
         <div class="pf-field">
           <label class="pf-label" for="${ids.cat}">Category</label>
-          <input class="input" id="${ids.cat}" placeholder="e.g. Knitwear" autocomplete="off">
-        </div>
-        <div class="pf-field">
-          <label class="pf-label" for="${ids.moq}">Minimum order</label>
-          <input class="input" id="${ids.moq}" type="number" min="1" step="1" value="1" inputmode="numeric">
+          <input class="input" id="${ids.cat}" placeholder="Choose or type a category" autocomplete="off">
+          <p class="sp-hint" data-cat-hint hidden></p>
         </div>
         <div class="pf-field">
           <label class="pf-label" for="${ids.price}">Wholesale price</label>
@@ -241,7 +248,7 @@ export function renderProductForm({
           <p class="pf-hint">Never shown to buyers.</p>
         </div>
         <div class="pf-field">
-          <label class="pf-label" for="${ids.retail}">Retail / RRP <span class="pf-optional">optional</span></label>
+          <label class="pf-label" for="${ids.retail}">RRP <span class="pf-optional">optional · the price the shop should sell it at</span></label>
           <input class="input" id="${ids.retail}" type="number" min="0" step="0.01" inputmode="decimal">
         </div>
         <div class="pf-field">
@@ -263,6 +270,7 @@ export function renderProductForm({
         <div class="pf-field pf-span-2">
           <label class="pf-label" for="${ids.material}">Fabric / made of <span class="pf-optional">optional</span></label>
           <input class="input" id="${ids.material}" placeholder="e.g. 100% cotton" autocomplete="off">
+          <p class="pf-hint">Shown with the description on your website.</p>
         </div>
       </div>
 
@@ -277,7 +285,7 @@ export function renderProductForm({
       <p class="pf-error" data-for="colours" hidden></p>
 
       <div class="pf-section-head"><h4>Sizes and stock</h4>
-        <p>Set the sizes once; any colour that differs can have its own.</p></div>
+        <p>Tap a ready set or type your own. Any colour that differs can have its own.</p></div>
       <div class="pb-sizes" id="pb-sizes"></div>
       <div class="pf-field pf-span-2 pb-product-barcode" hidden><!-- Desk #937 (Recording 168, 01:00): the model number is the product's code, so this is not asked any more. A code saved here before is kept and still scans. -->
         <label class="pf-label" for="${ids.barcode}">Barcode for the whole product <span class="pf-optional">optional</span></label>
@@ -324,14 +332,15 @@ export function renderProductForm({
   // information' button at the end opens the rest." and "Minimum order —
   // 90% don't have one." The fields are MOVED into a closed section when the
   // form is drawn, not deleted from the template above: every id, value and
-  // save path stays exactly as it was (Gate 1).
+  // save path stays exactly as it was (Gate 1). The minimum order itself is
+  // gone since Desk #942 (migration 176).
   {
     const mainGrid = el.querySelector(".pf-grid");
     const adv = document.createElement("details");
     adv.className = "pf-advanced";
     adv.innerHTML = '<summary class="pf-advanced-sum">Details / Advanced information</summary><div class="pf-grid pf-advanced-grid"></div>';
     const advGrid = adv.querySelector(".pf-advanced-grid");
-    [ids.cost, ids.retail, ids.moq, ids.material, ids.desc].forEach((fid) => {
+    [ids.cost, ids.retail, ids.material, ids.desc].forEach((fid) => {
       const field = el.querySelector(`#${fid}`)?.closest(".pf-field");
       if (field) advGrid.appendChild(field);
     });
@@ -349,8 +358,25 @@ export function renderProductForm({
   const stockSplit = {};
   // Desk #937: series × boxes. On a new product it fills the opening stock; on an existing one, pieces to ADD — both are
   // saved with the form, so entering stock never closes it.
-  const bulk = createBulkStock({ colours: () => colours, field: isEdit ? "add" : "qty", onFill: () => { invoiceWarned = false; syncCells(); } });
-  $("#pb-bulk").appendChild(bulk.el);
+  const bulk = createBulkStock({ colours: () => colours, field: () => (isEdit ? "add" : "qty"), onFill: () => syncCells(), onCount: () => refreshLock() });
+  // Desk #942. Hadi: "How much do we have" must not always be open, "so it isn't changed by mistake". The numbers are
+  // shown; "Set quantity" opens the boxes; "Done" locks them again. Typed numbers are kept either way.
+  const lock = document.createElement("div");
+  lock.className = "qty-lock";
+  lock.setAttribute("data-testid", "qty-lock");
+  $("#pb-bulk").append(lock, bulk.el);
+  function paintLock() {
+    const cells = colours.flatMap((c) => c.sizes.map((s) => c.cells[s] || {}));
+    lock.hidden = !cells.length;
+    const have = cells.reduce((n, x) => n + (Number(x.qty) || 0), 0), plus = isEdit ? cells.reduce((n, x) => n + (Number(x.add) || 0), 0) : 0;
+    const inv = bulk.check();
+    lock.classList.toggle("is-open", stockOpen);
+    lock.innerHTML = `<div><strong>How much do we have?</strong>
+        <p><b data-qty-total>${have}</b> piece${have === 1 ? "" : "s"}${plus ? ` <em>+ ${plus} to add when you save</em>` : ""}${inv.state !== "none" ? ` · invoice: ${esc(inv.text)}` : ""}</p></div>
+      <button type="button" class="btn ${stockOpen ? "btn-secondary" : "btn-primary"} btn-sm" data-set-qty>${stockOpen ? "Done" : "🔒 Set quantity"}</button>`;
+    lock.querySelector("[data-set-qty]").addEventListener("click", () => { stockOpen = !stockOpen; paintGrid(); if (stockOpen) bulk.el.querySelector("input")?.focus({ preventScroll: true }); });
+    bulk.el.hidden = !stockOpen || bulk.el.hidden;
+  }
   if (!document.getElementById("bulk-stock-css")) {
     const l = document.createElement("link"); l.id = "bulk-stock-css"; l.rel = "stylesheet"; l.href = "css/bulk-stock.css"; document.head.appendChild(l);
   }
@@ -362,6 +388,11 @@ export function renderProductForm({
     });
     paintWarehouses();
   }
+  /** Only the sentence, so the button under a finger is never redrawn. */
+  function refreshLock() {
+    const p = lock.querySelector("p"); if (!p) return;
+    const was = document.activeElement; paintLock(); if (was && lock.contains(was)) lock.querySelector("button")?.focus();
+  }
   const supplierHost = $("#pb-supplier");
   const scanHost = $("#pb-scan");
   const status = $(".pf-status");
@@ -369,12 +400,34 @@ export function renderProductForm({
   // =========================================================================
   // PHOTOS
   // =========================================================================
+  // Desk #942. Hadi: pictures "must start uploading automatically in the background as soon as they're added, so the
+  // wholesaler can go on … without waiting". Each one goes up by itself, two at a time; the tile says how far it is.
+  // A new product has no id yet, so the form picks it now and the product is created with it.
+  const draftId = initial?.id || (globalThis.crypto?.randomUUID ? crypto.randomUUID() : null);
+  const uploads = createPhotoUploads({ upload: uploadPhoto && draftId ? (file) => uploadPhoto({ file, productId: draftId }) : null, discard: discardPhoto, onChange: (p) => paintUpload(p) });
+  /** Takes a picture off the server again, but never one that belongs to the saved product. */
+  const dropUpload = (p) => { if (p.file && !openedWith.includes(p.savedUrl)) uploads.drop(p); };
+  function paintUpload(p) {
+    const tile = [...photosHost.querySelectorAll("[data-photo-id]")].find((x) => x.dataset.photoId === String(p.id));
+    const line = el.querySelector("[data-up-line]"), s = uploads.summary(photos);
+    if (line) { line.hidden = !s.text; line.textContent = s.text; line.dataset.state = s.state; }
+    if (!tile) return;
+    let b = tile.querySelector(".pb-up");
+    if (!p.up) { b?.remove(); return; }
+    if (!b) { b = document.createElement("span"); b.className = "pb-up"; tile.appendChild(b); }
+    b.dataset.state = p.up;
+    b.innerHTML = p.up === "done" ? "✓" : p.up === "failed" ? '<button type="button">Try again</button>' : "<i></i>";
+    b.title = p.up === "done" ? "Uploaded" : p.up === "failed" ? (p.upError || "This picture did not go up") : "Uploading";
+    b.querySelector("button")?.addEventListener("click", (ev) => { ev.stopPropagation(); uploads.add(p); });
+  }
+
   function paintPhotos() {
     photosHost.innerHTML = "";
 
     photos.forEach((p, i) => {
       const cell = document.createElement("div");
       cell.className = "pb-photo";
+      cell.dataset.photoId = p.id;
       cell.innerHTML = `
         <img src="${p.url}" alt="Product photo ${i + 1}">
         ${i === 0 ? '<span class="pb-photo-primary">Main</span>' : ""}
@@ -402,6 +455,7 @@ export function renderProductForm({
       del.addEventListener("click", (ev) => {
         ev.stopPropagation();
         photos.splice(i, 1);
+        dropUpload(p);   // Desk #942
         // A colour that pointed at this photo keeps its colour and loses only
         // the reference. Dropping the colour too would throw away naming work
         // for something the operator did not ask to delete.
@@ -437,7 +491,9 @@ export function renderProductForm({
     add.querySelector("input").addEventListener("change", (ev) => {
       [...ev.target.files].forEach((file) => {
         if (!file.type.startsWith("image/")) return;
-        photos.push({ file, url: URL.createObjectURL(file), id: nid(), kind: "photo" });
+        const p = { file, url: URL.createObjectURL(file), id: nid(), kind: "photo" };
+        photos.push(p);
+        uploads.add(p);   // Desk #942: up it goes
       });
       ev.target.value = "";
       paintPhotos(); paintColours();
@@ -449,6 +505,8 @@ export function renderProductForm({
     let foot = el.querySelector("#pb-pics-foot");
     if (!foot) { foot = document.createElement("div"); foot.id = "pb-pics-foot"; photosHost.after(foot); }
     foot.innerHTML = photos.length ? `<p class="pb-pics-note">Only × removes a picture. Taking one off a colour keeps it here, on the item.</p>` : "";
+    { const line = document.createElement("p"); line.className = "pb-up-line"; line.dataset.upLine = ""; line.setAttribute("role", "status"); line.hidden = true; foot.prepend(line); }
+    photos.forEach(paintUpload);
     if (photos.some((p) => p.kind === "closeup")) {
       const lab = document.createElement("label");
       lab.className = "pb-closeups";
@@ -570,7 +628,7 @@ export function renderProductForm({
     function paintPicked() {
       pickedHost.innerHTML = "";
       if (!pickedIds.length) {
-        pickedHost.innerHTML = `<span class="pb-picker-empty">Every tap adds a colour. Switch photos below to keep going.</span>`;
+        pickedHost.innerHTML = `<span class="pb-picker-empty">Every tap adds a colour. If a name is wrong, tap it and type the right one.</span>`;
         return;
       }
       pickedIds.forEach((id) => {
@@ -578,7 +636,9 @@ export function renderProductForm({
         if (!c) return;
         const chip = document.createElement("span");
         chip.className = "pb-picker-picked-chip";
-        chip.innerHTML = `<i style="background:${esc(c.hex)}"></i><span>${esc(c.name || "Unnamed")}</span>`;
+        chip.innerHTML = `<i style="background:${esc(c.hex)}"></i><input class="pb-picker-name" value="${esc(c.name || "")}" placeholder="Name" autocomplete="off" aria-label="Name of this colour">`;
+        // Desk #942: "it said silver for beige" — the name is put right here, on the spot, and what he typed stays.
+        chip.querySelector("input").addEventListener("input", (ev) => { c.name = ev.target.value; c.nameTyped = c.name.trim() !== ""; });
         const undo = document.createElement("button");
         undo.type = "button";
         undo.className = "pb-picker-undo";
@@ -949,29 +1009,31 @@ export function renderProductForm({
   // in migration 050.
   let selectedSupplierId = "";
   let supplierFormOpen = false;
+  let newSupplierName = "";   // Desk #942: what was typed before "New supplier" was tapped
 
   function paintSupplier() {
     supplierHost.innerHTML = "";
 
+    // Desk #942: "a dropdown like Category, with New supplier when none fits."
     const row = document.createElement("div");
     row.className = "pb-supplier-row";
-
-    const sel = document.createElement("select");
-    sel.className = "input";
-    sel.id = ids.supplier;
-    sel.setAttribute("aria-label", "Supplier for this product");
-    sel.innerHTML =
-      `<option value="">No supplier</option>` +
-      supplierList.map((sp) => `<option value="${esc(sp.id)}"${sp.id === selectedSupplierId ? " selected" : ""}>${esc(sp.name)}</option>`).join("");
-    sel.addEventListener("change", () => { selectedSupplierId = sel.value; paintSupplier(); });
-    row.appendChild(sel);
-
-    const newBtn = document.createElement("button");
-    newBtn.type = "button";
-    newBtn.className = "btn btn-secondary btn-sm";
-    newBtn.textContent = supplierFormOpen ? "Cancel new supplier" : "+ New supplier";
-    newBtn.addEventListener("click", () => { supplierFormOpen = !supplierFormOpen; paintSupplier(); });
-    row.appendChild(newBtn);
+    const pick = createSearchPick({
+      value: supplierList.find((sp) => sp.id === selectedSupplierId)?.name || "",
+      options: supplierList.map((sp) => ({ value: sp.id, label: sp.name, sub: sp.country || "" })),
+      createLabel: "New supplier", clearLabel: "No supplier", placeholder: "Choose or type a supplier", ariaLabel: "Supplier for this product",
+      onPick: (o) => { selectedSupplierId = o ? o.value : ""; supplierFormOpen = false; paintSupplier(); },
+      onCreate: (typed) => { supplierFormOpen = true; newSupplierName = typed; paintSupplier(); el.querySelector(`#${ids.supName}`)?.focus(); },
+    });
+    pick.input.id = ids.supplier;
+    row.appendChild(pick.el);
+    if (supplierFormOpen) {
+      const back = document.createElement("button");
+      back.type = "button";
+      back.className = "btn btn-secondary btn-sm";
+      back.textContent = "Cancel new supplier";
+      back.addEventListener("click", () => { supplierFormOpen = false; newSupplierName = ""; paintSupplier(); });
+      row.appendChild(back);
+    }
     supplierHost.appendChild(row);
 
     // Show what was chosen. A bare select says the name and nothing else, and
@@ -1000,27 +1062,27 @@ export function renderProductForm({
     form.innerHTML = `
       <div class="pf-field pf-span-2">
         <label class="pf-label" for="${ids.supName}">Supplier name <span class="pf-required">required</span></label>
-        <input class="input" id="${ids.supName}" autocomplete="off" placeholder="e.g. Zhejiang Textiles">
+        <input class="input" id="${ids.supName}" autocomplete="off" placeholder="e.g. Zhejiang Textiles" value="${esc(newSupplierName)}">
         <p class="pf-error" data-for="${ids.supName}" hidden></p>
       </div>
       <div class="pf-field">
-        <label class="pf-label" for="${ids.supContact}">Contact person <span class="pf-required">required</span></label>
+        <label class="pf-label" for="${ids.supContact}">Contact person <span class="pf-optional">optional</span></label>
         <input class="input" id="${ids.supContact}" autocomplete="off">
       </div>
       <div class="pf-field">
-        <label class="pf-label" for="${ids.supPhone}">Phone <span class="pf-required">required</span></label>
+        <label class="pf-label" for="${ids.supPhone}">Phone <span class="pf-optional">optional</span></label>
         <input class="input" id="${ids.supPhone}" type="tel" autocomplete="off">
       </div>
       <div class="pf-field">
-        <label class="pf-label" for="${ids.supEmail}">Email</label>
+        <label class="pf-label" for="${ids.supEmail}">Email <span class="pf-optional">optional</span></label>
         <input class="input" id="${ids.supEmail}" type="email" autocomplete="off">
       </div>
       <div class="pf-field">
-        <label class="pf-label" for="${ids.supCountry}">Country</label>
+        <label class="pf-label" for="${ids.supCountry}">Country <span class="pf-optional">optional</span></label>
         <input class="input" id="${ids.supCountry}" autocomplete="off">
       </div>
       <div class="pf-field pf-span-2">
-        <label class="pf-label" for="${ids.supAddress}">Address <span class="pf-required">required</span></label>
+        <label class="pf-label" for="${ids.supAddress}">Address <span class="pf-optional">optional</span></label>
         <input class="input" id="${ids.supAddress}" autocomplete="off">
       </div>
       <div class="pf-field pf-span-2">
@@ -1049,20 +1111,10 @@ export function renderProductForm({
     saveBtn.textContent = "Save supplier";
     saveBtn.addEventListener("click", async () => {
       const val = (k) => el.querySelector(`#${ids[k]}`)?.value || "";
-      // The same four required fields the Suppliers screen enforces, named all
-      // at once rather than one refusal at a time.
-      const missing = [];
-      if (!val("supName").trim()) missing.push(["name", ids.supName]);
-      if (!val("supContact").trim()) missing.push(["contact person", ids.supContact]);
-      if (!val("supPhone").trim()) missing.push(["phone", ids.supPhone]);
-      if (!val("supAddress").trim() && !val("supCountry").trim()) missing.push(["location", ids.supAddress]);
-      if (missing.length) {
-        const words = missing.map((m) => m[0]);
-        const list = words.length === 1
-          ? words[0]
-          : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
-        showError(ids.supName, `A supplier needs a ${list}.`);
-        el.querySelector(`#${missing[0][1]}`)?.focus();
+      // Desk #942: only the name. Everything else can wait.
+      if (!val("supName").trim()) {
+        showError(ids.supName, "Give the supplier a name. The rest is optional.");
+        el.querySelector(`#${ids.supName}`)?.focus();
         return;
       }
       if (typeof onCreateSupplier !== "function") {
@@ -1087,7 +1139,7 @@ export function renderProductForm({
       }
       supplierList = supplierList.concat([res.supplier]).sort((a, b) => a.name.localeCompare(b.name));
       selectedSupplierId = res.supplier.id;   // created it, so it is the one they meant
-      supplierFormOpen = false;
+      supplierFormOpen = false; newSupplierName = "";
       paintSupplier();
     });
 
@@ -1373,6 +1425,7 @@ export function renderProductForm({
     // rebuild, so it runs after, not during.
     setTimeout(paintWarehouses, 0);
     if (!bulk.hasFocus()) bulk.paint();   // Desk #937
+    paintLock();   // Desk #942
     gridHost.innerHTML = "";
     if (!colours.length) {
       const p = document.createElement("p");
@@ -1483,7 +1536,15 @@ export function renderProductForm({
         // to the database and was silently dropped on save. A box that accepts
         // a number and discards it is worse than no box: the operator watches
         // themselves type 40, clicks Save, is told it saved, and finds 0.
-        if (isEdit) {
+        if (!stockOpen) {
+          // Desk #942: read-only until "Set quantity" is pressed.
+          const x = c.cells[size] || {}, shown = document.createElement("span");
+          shown.className = "pb-cell-locked";
+          shown.dataset.lockedQty = `${c.id}|${size}`;
+          shown.innerHTML = `${Number(x.qty) || 0}${isEdit && x.add ? ` <em>+${x.add}</em>` : ""}`;
+          shown.setAttribute("aria-label", `${c.name || "colour"} ${size}: ${Number(x.qty) || 0} pieces`);
+          cell.appendChild(shown);
+        } else if (isEdit) {
           // CHANGED 20 Aug 2026. This used to be a plain <span> whose only
           // explanation was a hover title -- invisible on a phone, missed on
           // desktop. Hadi hit it: "I can't update the amount on hand."
@@ -1537,7 +1598,7 @@ export function renderProductForm({
           addIn.setAttribute("aria-label", `Pieces to add to ${c.name || "colour"} ${size}`);
           addIn.addEventListener("input", () => {
             c.cells[size] = { ...(c.cells[size] || { qty: 0, sku: "", barcode: "" }), add: Math.max(0, parseInt(addIn.value.replace(/[^0-9]/g, ""), 10) || 0) };
-            invoiceWarned = false; updateTotal(c); bulk.paintCount();
+            updateTotal(c); bulk.paintCount();
           });
           addWrap.appendChild(addIn);
           cell.appendChild(addWrap);
@@ -1560,7 +1621,7 @@ export function renderProductForm({
             // a stale split pointing at a quantity that no longer exists.
             paintWarehouses();
             updateTotal(c);
-            invoiceWarned = false; bulk.paintCount();
+            bulk.paintCount();
           });
           qty.addEventListener("focus", () => aimScanner(c.id, size));
           cell.appendChild(qty);
@@ -1689,20 +1750,21 @@ export function renderProductForm({
       description: v(ids.desc).trim(),
       category: v(ids.cat).trim(),
       sellingModel: v(ids.model),
-      moqQty: Number(v(ids.moq)) || 1,
       locationId: v(ids.loc) || null,
       // Only NEWLY picked files. In edit mode the strip also holds photos that
       // are already in storage; they have a url and no File, and handing a
       // null to the uploader would fail a save for a photo that is fine.
-      photos: photos.filter((p) => p.file).map((p) => p.file),
+      photos: photos.filter((p) => p.file && !p.savedUrl).map((p) => p.file),
       // The WHOLE strip, in the order it is on screen: existing photos keep
       // their url, new ones carry the File. Creating a product only needs the
       // new files above, but editing one needs the order and the deletions
       // too -- "Make main" and the × button were doing nothing on save,
       // because a list of new files cannot express "this one was removed" or
       // "these two swapped places".
-      photoStrip: photos.map((p) => (p.file ? { file: p.file, kind: p.kind || "photo" } : { url: p.url, kind: p.kind || kindOf(p.url) })),
-      photosOpened: isEdit ? (initial?.images || []) : undefined,   // 173: what this form opened with — a picture that arrived since is never counted as removed
+      photoStrip: photos.map((p) => (p.savedUrl ? { url: p.savedUrl, kind: p.kind || "photo" } : p.file ? { file: p.file, kind: p.kind || "photo" } : { url: p.url, kind: p.kind || kindOf(p.url) })),
+      photosOpened: isEdit ? openedWith : undefined,   // 173: what this form opened with — a picture that arrived since is never counted as removed
+      id: savedProductId || draftId || undefined,   // Desk #942: the product is created with the id its pictures went up under
+      productId: savedProductId,                    // Desk #942: set = this product exists, so saving UPDATES it
       hideCloseups,
       showIn: showIn.value(),   // 174: storefront ids, or null when nothing was changed
       stockNote: bulk.invoice() ? `Invoice of ${bulk.invoice()} pieces` : "",
@@ -1740,7 +1802,7 @@ export function renderProductForm({
         };
       }),
       // Product-level pricing spread onto every variant -- see the header.
-      variants: variants.map((x) => ({ ...x, price, cost, retailPrice: retail, moqQty: 1 })),
+      variants: variants.map((x) => ({ ...x, price, cost, retailPrice: retail })),
     };
   }
 
@@ -1800,7 +1862,7 @@ export function renderProductForm({
     return !bad;
   }
 
-  $("#pb-cancel").addEventListener("click", onCancel);
+  $("#pb-cancel").addEventListener("click", () => { photos.forEach(dropUpload); onCancel(); });   // Desk #942: what was not saved leaves no pictures behind
   // ==========================================================================
   // "How it sells" -> what you have to do about it            Batch 8D, 23 Aug
   // ==========================================================================
@@ -1919,6 +1981,31 @@ export function renderProductForm({
   el.querySelector(`#${ids.model}`).addEventListener("change", paintSellingSetup);
 
   /**
+   * Desk #942. The product exists now. Same form, same typing, but it is its EDITOR: the next save updates it. What was
+   * opening stock is stock on hand, the pictures are the product's own, and each cell knows its item — so nothing is
+   * added, uploaded or created a second time.
+   */
+  function becomeEditor(result) {
+    savedProductId = result.productId;
+    isEdit = true;
+    const made = new Map((result.variants || []).map((v) => [`${String(v.color || "").trim().toLowerCase()}|${String(v.size || "").trim().toLowerCase()}`, v]));
+    colours.forEach((c) => c.sizes.forEach((s) => {
+      const cell = (c.cells[s] ||= { qty: 0, sku: "", barcode: "" });
+      const v = made.get(`${c.name.trim().toLowerCase()}|${s.trim().toLowerCase()}`);
+      if (v) { cell.variantId = v.id; cell.sku = v.sku || cell.sku; }
+      cell.add = 0;
+    }));
+    Object.keys(stockSplit).forEach((k) => { delete stockSplit[k]; });
+    (result.photoUrls || []).forEach((url, i) => { const p = photos[i]; if (p && url && !p.savedUrl) { p.savedUrl = url; p.up = "done"; } });
+    openedWith = photos.map((p) => p.savedUrl || (p.file ? null : p.url)).filter(Boolean);
+    bulk.reset(); stockOpen = false;
+    el.querySelector(".detail-card-head h3").textContent = "Edit product";
+    el.querySelector(".detail-card-head p").textContent = "This product is saved and on your website. Change anything and save again — it stays the same product.";
+    el.dataset.productId = savedProductId;
+    paintPhotos(); paintGrid();
+  }
+
+  /**
    * Save the form. Extracted from the Save button's listener on 23 Aug 2026
    * (Batch 8E) so that "Set ratios" can ALSO reach it.
    *
@@ -1939,31 +2026,40 @@ export function renderProductForm({
    *
    * @returns {Promise<{ok:boolean, productId?:string}>}
    */
+  let saving = false;
   async function doSave() {
-    const draft = readDraft();
+    if (saving) return { ok: false };   // Desk #942: two quick presses are one save
+    let draft = readDraft();
     if (!validate(draft)) return { ok: false };
 
-    // Desk #937: the invoice check. It warns once and lets the second press through — sometimes the invoice is wrong.
+    // The invoice check (Desk #937), as a question since Desk #942: "warn him to fix it, with a Continue anyway option".
     const inv = bulk.check();
-    el.querySelector(".pb-inv-warn")?.remove();
-    if ((inv.state === "short" || inv.state === "over") && !invoiceWarned) {
-      invoiceWarned = true;
-      const w = document.createElement("p");
-      w.className = "pb-inv-warn";
-      w.setAttribute("role", "alert");
-      w.textContent = `${Math.abs(inv.diff)} piece${Math.abs(inv.diff) === 1 ? "" : "s"} ${inv.state === "short" ? "missing" : "too many"} compared with the invoice (${bulk.invoice()}). Check the sizes, or press save again to keep it like this.`;
-      $("#pb-save").parentElement.before(w);
-      return { ok: false };
+    if (inv.state === "short" || inv.state === "over") {
+      const n = Math.abs(inv.diff);
+      const go = await confirmAction({
+        title: `${bulk.entered()} of ${bulk.invoice()} pieces`,
+        body: `You entered ${n} piece${n === 1 ? "" : "s"} ${inv.state === "short" ? "less than" : "more than"} the invoice says. Fix the quantities, or continue if the invoice is the one that is wrong.`,
+        confirmLabel: "Continue anyway", cancelLabel: "Fix the quantities", preferCancel: true,
+      });
+      if (!go) {
+        stockOpen = true; paintGrid();
+        lock.scrollIntoView({ block: "start", behavior: "smooth" });
+        return { ok: false };
+      }
     }
 
     const save = $("#pb-save");
+    saving = true;
     save.disabled = true;
-    save.textContent = "Creating…";
+    save.textContent = isEdit ? "Saving…" : "Creating…";
     status.hidden = false;
     status.className = "pf-status";
-    status.textContent = draft.photos.length
-      ? `Creating ${draft.variants.length} variants and uploading ${draft.photos.length} photo${draft.photos.length === 1 ? "" : "s"}…`
-      : `Creating ${draft.variants.length} variants…`;
+    status.textContent = isEdit ? "Saving…" : `Creating ${draft.variants.length} variants…`;
+    // Desk #942: most pictures are up already; wait only for the ones still on their way, then read the form again so
+    // the draft carries their addresses.
+    await uploads.settle(photos, (m) => { status.textContent = m; });
+    draft = readDraft();
+    const wasNew = !isEdit;
 
     let result;
     try {
@@ -1971,6 +2067,9 @@ export function renderProductForm({
     } catch (err) {
       result = { ok: false, error: err?.message || "Something went wrong." };
     }
+    saving = false;
+    // Desk #942: from here on this form edits that product — whatever else went wrong after it was made.
+    if (wasNew && result?.productId) becomeEditor(result);
 
     save.disabled = false;
     // FIXED 23 Aug 2026 (Batch 8D): this said "Create product" unconditionally,
@@ -2056,7 +2155,6 @@ export function renderProductForm({
     set("name", initial.name);
     set("desc", initial.description || "");
     set("cat", initial.category || "");
-    set("moq", initial.moqQty || 1);
     set("model", initial.sellingModel || "open");
     set("barcode", initial.barcode || "");
     // Chat 4 (144): the code and fabric, and open "Details / Advanced" when
@@ -2073,7 +2171,7 @@ export function renderProductForm({
     {
       const advEl = el.querySelector(".pf-advanced");
       const has = (fid) => String(el.querySelector(`#${fid}`)?.value ?? "").trim();
-      if (advEl && (has(ids.cost) || has(ids.retail) || has(ids.material) || has(ids.desc) || Number(has(ids.moq)) > 1)) advEl.open = true;
+      if (advEl && (has(ids.cost) || has(ids.retail) || has(ids.material) || has(ids.desc))) advEl.open = true;
     }
 
     selectedSupplierId = initial.supplierId || "";
@@ -2126,6 +2224,29 @@ export function renderProductForm({
     }
   }
 
+  // Desk #942: the category is a list of this store's own categories, searched as it is typed.
+  {
+    const catInput = $(`#${ids.cat}`), hint = $("[data-cat-hint]");
+    let known = [];
+    const say = () => {
+      const v = catInput.value.trim();
+      const isNew = v && !known.some((k) => k.toLowerCase() === v.toLowerCase());
+      hint.hidden = !isNew;
+      hint.textContent = isNew ? `New category “${v}”. It appears on your website when you save.` : "";
+    };
+    const pick = createSearchPick({
+      input: catInput, value: catInput.value, freeText: true, createLabel: "Create new category",
+      onPick: say,
+      onCreate: (typed) => { if (!typed) { pick.set(""); hint.hidden = false; hint.textContent = "Type the name of the new category."; catInput.focus(); pick.close(); return; } say(); },
+    });
+    if (loadCategories) Promise.resolve(loadCategories()).then((list) => {
+      const seen = new Set();
+      known = (list || []).filter((c) => { const k = String(c).toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+      pick.setOptions(known.map((c) => ({ value: c, label: c })));
+      say();
+    }).catch(() => { /* the box still takes any name */ });
+  }
+
   seedCuts(cutState, colours, initial?.variants);   // 13 Dec 2026, Desk #823: the cut-outs it already has
   seedColourPhotos(colours, photos, initial?.variants);   // 13 Dec 2026, Desk #823: each colour opens with its own photos
   paintPhotos();
@@ -2141,6 +2262,9 @@ export function renderProductForm({
 
   return {
     el,
+    /** Desk #942: save from outside (the editor saves before it opens the boxes), and which product this form is on. */
+    save: () => doSave(),
+    productId: () => savedProductId,
     /** Desk #937: stock received while this form is open — only the number changes, nothing typed here is lost. */
     setOnHand(colourName, size, n) {
       const c = colours.find((x) => x.name.trim().toLowerCase() === String(colourName || "").trim().toLowerCase());

@@ -121,7 +121,7 @@ ok(["offer", "fresh", "collection", "howto", "others"].every((k) => app.includes
 const sfv = read("js/views/storefronts.js");
 ok(/share\.after\(renderStoreBuilder\(\{ sf, wid \}\)\)/.test(sfv), "3e the storefront page mounts the store builder");
 const sb = read("js/components/store-builder.js");
-ok(/saveStorefrontLayout\(sf\.id/.test(sb) && /href="#\/shop\/\$\{encodeURIComponent\(sf\.slug\)\}"/.test(sb), "3f the builder saves the layout and opens the storefront as a buyer");
+ok(/saveStorefrontLayout\(sf\.id/.test(sb) && /viewAsBuyerButton\(\{ wid, slug: sf\.slug/.test(sb), "3f the builder saves the layout and opens the storefront as a buyer");
 const pf = read("js/components/product-form.js");
 ok(pf.indexOf("initial.variants = sortByColourRank(initial.variants)") > -1 &&
    pf.indexOf("initial.variants = sortByColourRank(initial.variants)") < pf.indexOf("// Rebuild colours and the grid from the variants."),
@@ -142,6 +142,7 @@ ok(/v_wid is null or not exists \(select 1 from wholesale_v2\.v2_storefronts s w
 console.log("\n4. Arabic");
 const { AR } = await import(join(ROOT, "js/lib/i18n.js"));
 await import(join(ROOT, "js/lib/store-builder-ar.js"));
+await import(join(ROOT, "js/lib/store-visitor-ar.js"));
 await import(join(ROOT, "js/lib/store-app-ar.js")).catch(() => {});
 const strings = new Set();
 for (const f of ["js/components/store-builder.js", "js/components/store-checklist.js", "js/components/pf-colour-cuts.js"]) {

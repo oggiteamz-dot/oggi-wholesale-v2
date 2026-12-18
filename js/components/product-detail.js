@@ -106,7 +106,6 @@ export function renderProductDetail(detail, { onEdit, onClose } = {}) {
   facts.innerHTML = [
     row("Category", product.category),
     row("Selling model", MODEL_LABEL[product.selling_model] || product.selling_model),
-    row("Minimum order", product.moq_qty ? `${product.moq_qty} unit${product.moq_qty === 1 ? "" : "s"}` : ""),
     row("Description", product.description),
   ].join("");
   if (facts.innerHTML) el.appendChild(facts);
@@ -123,7 +122,6 @@ export function renderProductDetail(detail, { onEdit, onClose } = {}) {
         row("Sells", supplier.sells),
         row("Brands", supplier.brands),
         row("Lead time", supplier.leadTime),
-        row("Their minimum", supplier.moq),
         row("Payment terms", supplier.paymentTerms),
         row("Reference", supplier.refCode),
       ].join("")}</dl>`;
@@ -176,7 +174,6 @@ export function renderProductDetail(detail, { onEdit, onClose } = {}) {
           ${row("Wholesale price", v.price == null ? "" : money(v.price))}
           ${row("Cost", v.cost == null ? "" : money(v.cost))}
           ${row("Suggested retail", v.retailPrice == null ? "" : money(v.retailPrice))}
-          ${row("Minimum", v.moqQty ? `${v.moqQty}` : "")}
           <div class="pdet-row"><dt>Size barcode</dt><dd>${code(v.sizeBarcode)}</dd></div>
           <div class="pdet-row"><dt>Colour barcode</dt><dd>${code(v.colourBarcode)}</dd></div>
         </dl>

@@ -182,7 +182,7 @@ export async function duplicateAsTemplate(productId) {
 // =============================================================================
 // Added 18 Aug 2026. Until this function existed, THE ONLY WAY TO CREATE A
 // PRODUCT IN THE ENTIRE APPLICATION WAS THE CSV IMPORTER. Products could be
-// archived, duplicated, repriced, have their MOQ and packs edited -- but there
+// archived, duplicated, repriced, have their packs edited -- but there
 // was no "New product" anywhere, in Products, in Inventory or anywhere else.
 // A wholesaler with ten items to add had to build a spreadsheet.
 //
@@ -245,9 +245,8 @@ export async function duplicateAsTemplate(productId) {
  * @param {string} [draft.description]
  * @param {string} [draft.category]
  * @param {string} [draft.sellingModel]  one of open|prepack|series|ratio
- * @param {number} [draft.moqQty]
  * @param {Array}  draft.variants  [{ sku, color, colorHex, size, price, cost,
- *                                    retailPrice, moqQty, barcode, openingStock }]
+ *                                    retailPrice, barcode, openingStock }]
  * @param {string} [draft.catalogId]     file it here; omit for the default
  * @param {string} [draft.locationId]    where opening stock lands
  */
@@ -486,12 +485,12 @@ export async function createProduct(wid, draft = {}, { uploader = uploadProductI
 
   const { data: product, error: pErr } = await sbCall(
     supabase.from("v2_products").insert({
+      ...(draft.id ? { id: draft.id } : {}),   // Desk #942: its pictures went up under this id while the form was being filled
       wid,
       name,
       description: draft.description?.trim() || null,
       category: draft.category?.trim() || null,
       selling_model: model,
-      moq_qty: Math.max(1, Number(draft.moqQty) || 1),
       // Batch 17. Null when the wholesaler did not pick one -- sourcing is
       // optional and a product must never be blocked on it.
       supplier_id: draft.supplierId || null,
@@ -505,6 +504,11 @@ export async function createProduct(wid, draft = {}, { uploader = uploadProductI
       catalog_only: !variants.some((v) => Number(v.openingStock) > 0),
     }).select("id, name").single()
   );
+  // Desk #942: the same form saved twice (a lost connection after the first time) is still one product — finish that one.
+  if (pErr && draft.id) {
+    const { data: mine } = await sbCall(supabase.from("v2_products").select("id").eq("id", draft.id).maybeSingle());
+    if (mine) return updateProduct(draft.id, draft, { uploader });
+  }
   if (pErr && String(pErr.message || "").includes("v2_products_code_per_store_uq")) {
     return { ok: false, error: `Another product already has the code ${String(draft.code || "").trim()}. Open that one, or use a different code.` };
   }
@@ -544,7 +548,6 @@ export async function createProduct(wid, draft = {}, { uploader = uploadProductI
         price: v.price === "" || v.price == null ? null : Number(v.price),
         cost: v.cost === "" || v.cost == null ? null : Number(v.cost),
         retail_price: v.retailPrice === "" || v.retailPrice == null ? null : Number(v.retailPrice),
-        moq_qty: Math.max(1, Number(v.moqQty) || 1),
         barcode: String(v.barcode || "").trim() || null,
         // colorHex lives in extra_attrs beside colour and size because that is
         // where catalog.js already reads all three from -- real columns would
@@ -568,7 +571,7 @@ export async function createProduct(wid, draft = {}, { uploader = uploadProductI
     // The colour travels with the created variant. Without it the photo pass
     // below has ids and no way to know which colour each one belongs to, which
     // is precisely why photography used to be sprayed at all of them.
-    created.push({ ...variant, color: String(v.color || "").trim() || null });
+    created.push({ ...variant, color: String(v.color || "").trim() || null, size: String(v.size || "").trim() || null });
 
     // CR-0006: one receive per (variant, warehouse). A loop of one when there
     // is no split, which is why the old single-location path needs no separate
@@ -616,8 +619,12 @@ export async function createProduct(wid, draft = {}, { uploader = uploadProductI
   // worse failure than a missing image and an invisible one.
   const uploadedByIndex = [];
   const photoErrors = [];
-  const photos = Array.isArray(draft.photos) ? draft.photos : [];
+  // Desk #942: a picture that is up already (it uploaded while the form was being filled) comes as { url } and is not
+  // sent again. The strip keeps every picture's place, so each colour still points at its own.
+  const photos = Array.isArray(draft.photoStrip) ? draft.photoStrip.map((x) => (x?.url ? { url: x.url } : x?.file)) : Array.isArray(draft.photos) ? draft.photos : [];
   for (let i = 0; i < photos.length; i++) {
+    if (photos[i]?.url) { uploadedByIndex[i] = photos[i].url; continue; }
+    if (!photos[i]) { uploadedByIndex[i] = null; continue; }
     draft.onProgress?.(`Uploading photo ${i + 1} of ${photos.length}…`);
     const up = await uploader({ file: photos[i], wid, productId: product.id });
     if (up?.ok && up.url) uploadedByIndex[i] = up.url;
@@ -669,6 +676,8 @@ export async function createProduct(wid, draft = {}, { uploader = uploadProductI
     filedIn,
     fileError,
     imageCount: imageUrls.length,
+    variants: created.map((v) => ({ id: v.id, sku: v.sku, color: v.color, size: v.size })),   // Desk #942: the form turns into this product's editor
+    photoUrls: uploadedByIndex,
     photoErrors,
     barcodeProblems,
     // Deliberately not "Success!". The operator needs to know whether all of
@@ -700,10 +709,10 @@ export async function getProductForEdit(productId) {
       // refetches through here -- without the column the base-unit box came
       // back blank and would have silently reset a product sold in 12s to
       // being sold by the single piece.
-      .select("id, wid, name, description, category, selling_model, base_unit, moq_qty, barcode, supplier_id, archived, gallery, gallery_removed, hide_closeups, catalog_only")
+      .select("id, wid, name, description, category, selling_model, base_unit, barcode, supplier_id, archived, gallery, gallery_removed, hide_closeups, catalog_only")
       .eq("id", productId).maybeSingle()),
     sbCall(supabase.from("v2_product_variants")
-      .select("id, sku, price, cost, retail_price, moq_qty, barcode, extra_attrs, image_url, images, archived")
+      .select("id, sku, price, cost, retail_price, barcode, extra_attrs, image_url, images, archived")
       .eq("product_id", productId)),
     sbCall(supabase.from("v2_product_colour_barcodes")
       .select("id, color, barcode").eq("product_id", productId)),
@@ -805,7 +814,6 @@ export async function updateProduct(productId, draft = {}, { uploader = uploadPr
       description: draft.description?.trim() || null,
       category: draft.category?.trim() || null,
       selling_model: model,
-      moq_qty: Math.max(1, Number(draft.moqQty) || 1),
       supplier_id: draft.supplierId || null,
       barcode: String(draft.barcode || "").trim() || null,
       // Chat 4 (144): only written when the form sent them, so a caller that
@@ -839,7 +847,6 @@ export async function updateProduct(productId, draft = {}, { uploader = uploadPr
       price: v.price === "" || v.price == null ? null : Number(v.price),
       cost: v.cost === "" || v.cost == null ? null : Number(v.cost),
       retail_price: v.retailPrice === "" || v.retailPrice == null ? null : Number(v.retailPrice),
-      moq_qty: Math.max(1, Number(v.moqQty) || 1),
       barcode: String(v.barcode || "").trim() || null,
       extra_attrs: {
         ...(existing?.extra_attrs || {}),
@@ -1076,7 +1083,6 @@ export async function getProductDetail(productId) {
         price: v.price,
         cost: v.cost,
         retailPrice: v.retail_price,
-        moqQty: v.moq_qty,
         sizeBarcode: v.barcode || "",
         colourBarcode: colourBarcodeByColour.get(colour.toLowerCase()) || "",
         stock,

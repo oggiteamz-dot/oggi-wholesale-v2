@@ -27,7 +27,7 @@ import { renderReceiveProduct } from "../components/receive-product.js";
 // onboarded since sees an empty curve list forever. The "Save this curve"
 // button on the receive screen is its first one.
 import { listRatios, createRatio } from "../data/size-ratios.js";
-import { getProductPricing, setProductMoq, addTier, removeTier, setVariantMoq, setVariantRetailPrice, setVariantReorderSettings, setVariantBarcode, setVariantImages, getOrderMinimums, setOrderMinimums } from "../data/pricing-admin.js";
+import { getProductPricing, addTier, removeTier, setVariantRetailPrice, setVariantReorderSettings, setVariantBarcode, setVariantImages } from "../data/pricing-admin.js";
 // CR-0001, 24 Aug 2026: the ratio imports are gone from THIS file because
 // renderRatioSection was deleted with it. js/data/size-ratios.js itself is
 // untouched and still fully exported -- js/components/order-setup.js imports
@@ -78,7 +78,8 @@ import { sellingModelBadge } from "../lib/selling-model.js";
 import { openModal, closeModal } from "../lib/modal-stack.js";
 import { openReceiveDialog } from "../components/receive-dialog.js";
 import { mountQuickBar, mountGroupPricingCard } from "./quick-product.js";   // Chat 4 (Desk #778)
-import { getCodeAndMaterial } from "../data/quick-product.js";              // Chat 4 (Desk #778)
+import { getCodeAndMaterial, usedCategories } from "../data/quick-product.js";              // Chat 4 (Desk #778)
+import { uploadProductImage, deleteProductImage, pathFromPublicUrl } from "../data/uploads.js";   // Desk #942
 import { ask, confirmAction } from "../components/ask.js";
 import { receiveScanView } from "./mobile-ops.js";
 import { renderOrderSetup } from "../components/order-setup.js";
@@ -1096,9 +1097,19 @@ function mountNewProductBar(outlet, { wid, locations = [], suppliers = [], locat
       // holds unsaved photos and a stock grid, neither of which survives a
       // navigation, so "go and make one first" would mean losing the work.
       onCreateSupplier: (draft) => createSupplier(wid, draft),
-      onCancel: () => { formHost.innerHTML = ""; newBtn.textContent = "+ New product"; },
+      loadCategories: () => usedCategories(wid),   // Desk #942
+      uploadPhoto: ({ file, productId }) => uploadProductImage({ file, wid, productId }),
+      discardPhoto: (url) => { deleteProductImage(pathFromPublicUrl(url)).catch(() => {}); },
+      onCancel: () => { const made = form.productId(); formHost.innerHTML = ""; newBtn.textContent = "+ New product"; if (made) reload(); },
       onOpenSellingSetup: (pid, model) => openSellingSetup(pid, model),
       onSubmit: async (draft) => {
+        // Desk #942 (Hadi, 18 Dec): "once Set pack is pressed the product is already live, so pressing save again must
+        // only update that same product". The form says which product it is on; only a form with none makes one.
+        if (draft.productId) {
+          const upd = await updateProduct(draft.productId, { ...draft, locationId: draft.locationId || location?.id || null });
+          if (upd.ok) { await saveShowIn(draft.productId, draft); toast(upd.message, { type: upd.failed?.length ? "warning" : "success" }); formHost.innerHTML = ""; newBtn.textContent = "+ New product"; reload(); }
+          return upd;
+        }
         const res = await createProduct(wid, { ...draft, locationId: draft.locationId || location?.id || null });
         if (res.ok) {
           await saveShowIn(res.productId, draft);
@@ -1206,7 +1217,7 @@ async function productsPane(outlet) {
       actions: [
         { label: "View", variant: "btn-primary", onClick: () => openProductView(p.id, reload) },
         { label: "Edit", onClick: () => openProductEditor(p.id, reload) },
-        { label: "Pricing & MOQ", onClick: () => openPanel("Pricing, tiers and minimums", p, (body) => renderPricingPanel(body, p)) },
+        { label: "Pricing", onClick: () => openPanel("Pricing and quantity prices", p, (body) => renderPricingPanel(body, p)) },
         { label: "Packs", onClick: () => openPanel("Prepacks and ratios", p, (body) => renderPacksPanel(body, wid, p)) },
         { label: p.archived ? "Unarchive" : "Archive", onClick: async () => {
             await toggleArchived(p.id, !p.archived);
@@ -1263,42 +1274,11 @@ async function productsPane(outlet) {
   outlet.appendChild(panelHost);
 }
 
-// ---------- Pricing & MOQ panel (Batch 6, per-product) ----------
+// ---------- Pricing panel (Batch 6, per-product) ----------
 
 async function renderPricingPanel(panel, product) {
   const pricing = await getProductPricing(product.id);
   panel.innerHTML = "";
-
-  const moqRow = document.createElement("div");
-  moqRow.style.cssText = "display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px;";
-  moqRow.innerHTML = `
-    <div><label style="font-size:11px;color:var(--text-tertiary);display:block;">Product MOQ (first order, aggregated across colours/sizes)</label>
-      <input class="input" id="moq-first" type="number" min="1" value="${pricing.moqQty}" style="width:100px;" /></div>
-    <div><label style="font-size:11px;color:var(--text-tertiary);display:block;">Reorder MOQ (optional, usually lower)</label>
-      <input class="input" id="moq-reorder" type="number" min="1" value="${pricing.moqReorderQty ?? ""}" style="width:100px;" placeholder="same as above" /></div>
-    <div><label style="font-size:11px;color:var(--text-tertiary);display:block;" title="Counted across all sizes of that colour. 12 means twelve red in any size mix — not twelve of each size.">Minimum per colour (optional)</label>
-      <input class="input" id="moq-colour" type="number" min="1" value="${pricing.moqPerColour ?? ""}" style="width:110px;" placeholder="no limit" /></div>
-  `;
-  const saveMoqBtn = document.createElement("button");
-  saveMoqBtn.className = "btn btn-primary btn-sm";
-  saveMoqBtn.textContent = "Save MOQ";
-  saveMoqBtn.addEventListener("click", async () => {
-    const moqQty = parseInt(panel.querySelector("#moq-first").value, 10) || 1;
-    const reorderRaw = panel.querySelector("#moq-reorder").value;
-    const moqReorderQty = reorderRaw === "" ? null : parseInt(reorderRaw, 10);
-    // Blank clears the rule. Passing "" rather than leaving it out is
-    // deliberate -- see setProductMoq: omission means "don't touch",
-    // empty means "remove the limit", and a wholesaler needs both.
-    const colourRaw = panel.querySelector("#moq-colour").value;
-    const moqPerColour = colourRaw === "" ? null : parseInt(colourRaw, 10);
-    const { error } = await setProductMoq(product.id, { moqQty, moqReorderQty, moqPerColour });
-    toast(error
-      ? "Failed to save MOQ"
-      : (moqPerColour ? `Saved — every colour now needs at least ${moqPerColour}` : "MOQ saved"),
-      { type: error ? "danger" : "success" });
-  });
-  moqRow.appendChild(saveMoqBtn);
-  panel.appendChild(moqRow);
 
   const tierHeader = document.createElement("div");
   tierHeader.style.cssText = "font-size:12px;font-weight:650;margin-bottom:6px;";
@@ -1334,7 +1314,7 @@ async function renderPricingPanel(panel, product) {
   const addTierRow = document.createElement("div");
   addTierRow.style.cssText = "display:flex;gap:8px;align-items:flex-end;margin-bottom:16px;";
   addTierRow.innerHTML = `
-    <div><label style="font-size:11px;color:var(--text-tertiary);display:block;">Min qty</label><input class="input" id="tier-qty" type="number" min="1" style="width:90px;" /></div>
+    <div><label style="font-size:11px;color:var(--text-tertiary);display:block;">From how many pieces</label><input class="input" id="tier-qty" type="number" min="1" style="width:90px;" /></div>
     <div><label style="font-size:11px;color:var(--text-tertiary);display:block;">Unit price</label><input class="input" id="tier-price" type="number" min="0" step="0.01" style="width:100px;" /></div>
   `;
   const addTierBtn = document.createElement("button");
@@ -1343,9 +1323,9 @@ async function renderPricingPanel(panel, product) {
   addTierBtn.addEventListener("click", async () => {
     const minQty = parseInt(panel.querySelector("#tier-qty").value, 10);
     const unitPrice = parseFloat(panel.querySelector("#tier-price").value);
-    if (!minQty || isNaN(unitPrice)) { toast("Enter a min qty and unit price", { type: "danger" }); return; }
+    if (!minQty || isNaN(unitPrice)) { toast("Enter the number of pieces and the price", { type: "danger" }); return; }
     const { data, error } = await addTier(product.id, minQty, unitPrice);
-    if (error) { toast(error.message?.includes("duplicate") ? "A tier at that min qty already exists" : "Failed to add tier", { type: "danger" }); return; }
+    if (error) { toast(error.message?.includes("duplicate") ? "There is already a price for that many pieces" : "Failed to add tier", { type: "danger" }); return; }
     pricing.tiers.push({ id: data[0]?.id, minQty, unitPrice });
     pricing.tiers.sort((a, b) => a.minQty - b.minQty);
     renderTiers();
@@ -1358,7 +1338,7 @@ async function renderPricingPanel(panel, product) {
 
   const skuHeader = document.createElement("div");
   skuHeader.style.cssText = "font-size:12px;font-weight:650;margin-bottom:6px;";
-  skuHeader.textContent = "Per-SKU minimum order qty & retail price (MSRP, for margin display)";
+  skuHeader.textContent = "Retail price (RRP) and barcode, per colour and size";
   panel.appendChild(skuHeader);
 
   const skuTable = document.createElement("div");
@@ -1366,16 +1346,9 @@ async function renderPricingPanel(panel, product) {
     const row = document.createElement("div");
     row.style.cssText = "display:flex;align-items:center;gap:10px;font-size:12px;padding:4px 0;";
     row.innerHTML = `<div style="flex:1;">${esc(v.sku)} <span style="color:var(--text-tertiary);">(${esc(v.color)}/${esc(v.size)}) · $${v.price.toFixed(2)} wholesale</span></div>`;
-    const moqInput = document.createElement("input");
-    moqInput.className = "input"; moqInput.type = "number"; moqInput.min = "1"; moqInput.value = v.moqQty; moqInput.style.width = "70px"; moqInput.title = "SKU MOQ";
-    moqInput.addEventListener("change", async () => {
-      const q = parseInt(moqInput.value, 10) || 1;
-      const { error } = await setVariantMoq(v.id, q);
-      toast(error ? "Failed to save" : "SKU MOQ saved", { type: error ? "danger" : "success" });
-    });
     const retailInput = document.createElement("input");
     retailInput.className = "input"; retailInput.type = "number"; retailInput.min = "0"; retailInput.step = "0.01";
-    retailInput.value = v.retailPrice ?? ""; retailInput.placeholder = "MSRP"; retailInput.style.width = "90px";
+    retailInput.value = v.retailPrice ?? ""; retailInput.placeholder = "RRP"; retailInput.style.width = "90px";
     retailInput.addEventListener("change", async () => {
       const val = retailInput.value === "" ? null : parseFloat(retailInput.value);
       const { error } = await setVariantRetailPrice(v.id, val);
@@ -1389,7 +1362,6 @@ async function renderPricingPanel(panel, product) {
       const { error } = await setVariantBarcode(v.id, barcodeInput.value);
       toast(error ? "Failed to save (barcode may already be used by another SKU)" : "Barcode saved", { type: error ? "danger" : "success" });
     });
-    row.appendChild(moqInput);
     row.appendChild(retailInput);
     row.appendChild(barcodeInput);
     skuTable.appendChild(row);
@@ -1442,7 +1414,7 @@ async function renderPricingPanel(panel, product) {
   panel.appendChild(photosTable);
 
   // Batch 9: reorder-point automation, per SKU -- a separate mini-table so
-  // it doesn't crowd the existing MOQ/retail row above (this one is opt-in
+  // it doesn't crowd the retail-price row above (this one is opt-in
   // per SKU and most rows will stay blank until a wholesaler wants it).
   const reorderHeader = document.createElement("div");
   reorderHeader.style.cssText = "font-size:12px;font-weight:650;margin:12px 0 6px;";
@@ -2443,7 +2415,7 @@ async function intelligenceView(outlet, { embedded = false } = {}) {
       ? `Across all ${valuation.unitsOnHand.toLocaleString()} units on hand.`
       : `⚠️ Worked out from <strong>${valuation.unitsValued.toLocaleString()} of ${valuation.unitsOnHand.toLocaleString()}</strong> units ` +
         `(${valuation.coveragePct ?? 0}%). The other ${valuation.unitsUnvalued.toLocaleString()} have no cost price recorded, ` +
-        `so they are left out rather than counted as free. Add cost prices under Products → Pricing &amp; MOQ and this figure completes itself.`;
+        `so they are left out rather than counted as free. Add cost prices under Products → Pricing and this figure completes itself.`;
     val.appendChild(sub);
 
     const figs = document.createElement("div");
@@ -2914,8 +2886,7 @@ async function intelligenceView(outlet, { embedded = false } = {}) {
 
 // ---------- Settings (Batch 8) ----------
 //
-// Just the catalog-UX knobs added by migrations/013 for now: the low-MOQ
-// filter threshold the buyer catalog toolbar uses, and the payment-terms/
+// Who can sign up, and the payment-terms/
 // return-policy/trust-message copy shown on the buyer cart's trust card
 // (js/components/trust-badges.js). Broader wholesaler settings (branding,
 // locations, notification prefs) aren't called for by this batch's scope
@@ -2924,7 +2895,7 @@ async function intelligenceView(outlet, { embedded = false } = {}) {
 async function settingsView(outlet) {
   const session = devAuth.getSession();
   const wid = session.wid;
-  outlet.appendChild(pageHeader("Settings", "Shop filters and the trust messages buyers see."));
+  outlet.appendChild(pageHeader("Settings", "Who can sign up, and the messages buyers see."));
 
   const settings = await getWholesalerSettings(wid);
 
@@ -2947,10 +2918,6 @@ async function settingsView(outlet) {
     return wrap;
   }
 
-  const moqInput = document.createElement("input");
-  moqInput.type = "number"; moqInput.min = "1"; moqInput.className = "input";
-  moqInput.value = String(settings.low_moq_threshold ?? 12);
-
   const trustInput = document.createElement("textarea");
   trustInput.className = "input"; trustInput.rows = 2;
   trustInput.value = settings.trust_message || "";
@@ -2966,7 +2933,6 @@ async function settingsView(outlet) {
   returnInput.value = settings.return_policy || "";
   returnInput.placeholder = "e.g. Defects reported within 14 days replaced free of charge.";
 
-  card.appendChild(field("Low MOQ threshold", "Products at or under this minimum-order-quantity show under the shop's \"Low MOQ only\" filter.", moqInput));
   card.appendChild(field("Trust message", "Shown on the buyer's cart alongside the platform's generic trust badges. Optional — leave blank to show only the generic badges.", trustInput));
   card.appendChild(field("Payment terms", "Shown on the buyer's cart. Optional.", paymentInput));
   card.appendChild(field("Return policy", "Shown on the buyer's cart. Optional.", returnInput));
@@ -2978,7 +2944,6 @@ async function settingsView(outlet) {
     saveBtn.disabled = true;
     saveBtn.textContent = "Saving…";
     const { error } = await updateWholesalerSettings(wid, {
-      lowMoqThreshold: moqInput.value,
       trustMessage: trustInput.value,
       paymentTerms: paymentInput.value,
       returnPolicy: returnInput.value,
@@ -4169,7 +4134,6 @@ async function openProductEditor(productId, onSaved) {
     material: codeMat.material,    // Chat 4 (144)
     description: loaded.product.description,
     category: loaded.product.category,
-    moqQty: loaded.product.moq_qty,
     sellingModel: loaded.product.selling_model,
     barcode: loaded.product.barcode,
     supplierId: loaded.product.supplier_id,
@@ -4185,7 +4149,6 @@ async function openProductEditor(productId, onSaved) {
         price: v.price,
         cost: v.cost,
         retailPrice: v.retail_price,
-        moqQty: v.moq_qty,
         barcode: v.barcode,
         color: v.extra_attrs?.color,
         size: v.extra_attrs?.size,
@@ -4208,10 +4171,14 @@ async function openProductEditor(productId, onSaved) {
     locations,
     initial,
     onCreateSupplier: (d) => createSupplier(wid, d),
+    loadCategories: () => usedCategories(wid),   // Desk #942
+    uploadPhoto: ({ file, productId: id }) => uploadProductImage({ file, wid, productId: id }),
+    discardPhoto: (url) => { deleteProductImage(pathFromPublicUrl(url)).catch(() => {}); },
     // Batch 8D. The editor is itself a modal, so it closes before the drawer
     // opens -- two stacked modals is not a state worth supporting, and an
     // editor left open behind a drawer is the orphaned-dialog bug of 23 Aug.
-    onOpenSellingSetup: (pid, model) => { close(); openSellingSetup(pid, model); },
+    // Desk #942: it SAVES first (that also closes it). It used to close without a word, and everything typed went with it.
+    onOpenSellingSetup: async (pid, model) => { const r = await form.save(); if (r?.ok) openSellingSetup(pid, model); },
     // Batch 8A. The "N on hand" figure in the grid used to change the route to
     // Inventory, which closed nothing and left this editor floating over the
     // Inventory screen. Now it opens the receive dialog ON TOP of this one:
@@ -4321,9 +4288,8 @@ async function suppliersView(outlet, { embedded = false } = {}) {
     card.className = "card sup-form";
     card.style.padding = "14px";
     const sp = supplier || {};
-    // Four required fields, the rest optional -- Hadi: "make everything
-    // optional to add except the name and location and phone number and person
-    // of contact". Grouped under headings rather than presented as one wall of
+    // Only the name is required since 18 Dec 2026 (Desk #942: "supplier details are
+    // optional"). Grouped under headings rather than presented as one wall of
     // twenty inputs, because the answer to "what does this supplier sell" and
     // the answer to "what are their payment terms" get filled in at completely
     // different moments.
@@ -4334,15 +4300,15 @@ async function suppliersView(outlet, { embedded = false } = {}) {
           <input class="input" data-f="name" value="${esc(sp.name || "")}" autocomplete="off" placeholder="e.g. Zhejiang Textiles">
         </div>
         <div class="pf-field">
-          <label class="pf-label">Contact person <span class="pf-required">required</span></label>
+          <label class="pf-label">Contact person</label>
           <input class="input" data-f="contactName" value="${esc(sp.contactName || "")}" autocomplete="off">
         </div>
         <div class="pf-field">
-          <label class="pf-label">Phone <span class="pf-required">required</span></label>
+          <label class="pf-label">Phone</label>
           <input class="input" data-f="phone" type="tel" value="${esc(sp.phone || "")}" autocomplete="off">
         </div>
         <div class="pf-field pf-span-2">
-          <label class="pf-label">Address <span class="pf-required">required</span></label>
+          <label class="pf-label">Address</label>
           <input class="input" data-f="address" value="${esc(sp.address || "")}" autocomplete="off" placeholder="Street, city — or just the city">
         </div>
         ${field("Country", "country", sp.country)}
@@ -4359,7 +4325,6 @@ async function suppliersView(outlet, { embedded = false } = {}) {
         </div>
 
         <div class="pf-field pf-span-2 sup-group">Trade terms</div>
-        ${field("Minimum order", "moq", sp.moq)}
         ${field("Lead time", "leadTime", sp.leadTime)}
         ${field("Payment terms", "paymentTerms", sp.paymentTerms)}
         ${field("Currency", "currency", sp.currency)}
@@ -4409,7 +4374,7 @@ async function suppliersView(outlet, { embedded = false } = {}) {
         email: read("email"), address: read("address"), country: read("country"),
         refCode: read("refCode"), notes: read("notes"),
         sells: read("sells"), brands: read("brands"),
-        moq: read("moq"), leadTime: read("leadTime"),
+        leadTime: read("leadTime"),
         paymentTerms: read("paymentTerms"), currency: read("currency"),
         website: read("website"), whatsapp: read("whatsapp"),
         instagram: read("instagram"), catalogUrl: read("catalogUrl"),
@@ -4487,7 +4452,6 @@ async function suppliersView(outlet, { embedded = false } = {}) {
       const trade = [
         (sp.sells || []).length && `Sells: ${sp.sells.join(", ")}`,
         (sp.brands || []).length && `Brands: ${sp.brands.join(", ")}`,
-        sp.moq && `MOQ ${sp.moq}`,
         sp.leadTime && `Lead ${sp.leadTime}`,
         sp.paymentTerms,
         sp.rating && "★".repeat(Number(sp.rating)),
@@ -4543,8 +4507,7 @@ async function suppliersView(outlet, { embedded = false } = {}) {
 // required somewhere for six things to live that existed ONLY on the Products
 // screen, which is why this was the last batch and not the first:
 //
-//   pricing tiers          -> Products pane, "Pricing & MOQ" on each card
-//   product MOQ            -> the same panel
+//   pricing tiers          -> Products pane, "Pricing" on each card
 //   archive / unarchive    -> Products pane, on each card
 //   duplicate as template  -> Products pane, on each card
 //   bulk price update      -> Pricing rules pane, rebuilt safe (migration 078)
@@ -4770,33 +4733,6 @@ async function pricingRulesPane(outlet) {
   }
   outlet.appendChild(history);
 
-  // ---- Order-level minimums ----------------------------------------------
-  const orderMinCard = document.createElement("div");
-  orderMinCard.className = "card";
-  orderMinCard.style.cssText = "margin-top:12px;padding:16px;display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;";
-  const mins = await getOrderMinimums(wid);
-  orderMinCard.innerHTML = `
-    <strong style="font-size:13px;width:100%;">Order-level minimum (applies to every order placed with you)</strong>
-    <div style="font-size:11px;color:var(--text-tertiary);width:100%;margin-top:-4px;">
-      Enforced by the server at checkout, not just shown — a buyer cannot submit under it.
-    </div>
-    <div><label style="font-size:11px;color:var(--text-tertiary);display:block;">Min units total</label><input class="input" id="order-min-qty" type="number" min="1" value="${mins.orderMinQty ?? ""}" placeholder="none" style="width:110px;" /></div>
-    <div><label style="font-size:11px;color:var(--text-tertiary);display:block;">Min order value</label><input class="input" id="order-min-value" type="number" min="0" step="0.01" value="${mins.orderMinValue ?? ""}" placeholder="none" style="width:110px;" /></div>
-  `;
-  const saveOrderMinBtn = document.createElement("button");
-  saveOrderMinBtn.className = "btn btn-primary btn-sm";
-  saveOrderMinBtn.textContent = "Save";
-  saveOrderMinBtn.addEventListener("click", async () => {
-    const orderMinQty = orderMinCard.querySelector("#order-min-qty").value;
-    const orderMinValue = orderMinCard.querySelector("#order-min-value").value;
-    const { error } = await setOrderMinimums(wid, {
-      orderMinQty: orderMinQty === "" ? null : parseInt(orderMinQty, 10),
-      orderMinValue: orderMinValue === "" ? null : parseFloat(orderMinValue),
-    });
-    toast(error ? "Failed to save" : "Order minimum saved", { type: error ? "danger" : "success" });
-  });
-  orderMinCard.appendChild(saveOrderMinBtn);
-  outlet.appendChild(orderMinCard);
 }
 
 // =============================================================================

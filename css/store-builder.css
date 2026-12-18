@@ -87,3 +87,21 @@
 .pf-move { display: inline-flex; gap: 4px; }
 .pf-allcuts { margin-top: 6px; }
 .sb [hidden] { display: none !important; }
+
+/* 18 Dec 2026, Desk #942 */
+.sb-rot { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.sb-rot img { width: 28px; height: 36px; object-fit: cover; border-radius: 5px; border: 1px solid var(--border-subtle); }
+.sb-rot em { font-style: normal; font-size: var(--text-xs); color: var(--text-secondary); margin-inline-start: 4px; }
+.sb-offers { display: flex; flex-direction: column; gap: 8px; margin: -4px 0 4px; margin-inline-start: 28px; }
+.sb-offer { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 8px 12px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); font: inherit; text-align: start; cursor: pointer; color: var(--text-primary); }
+.sb-offer b { flex: none; min-width: 52px; padding: 6px 8px; border-radius: 10px; background: #b42318; color: #fff; text-align: center; font-size: 13px; }
+.sb-offer.is-off b { background: var(--bg-sunken); color: var(--text-secondary); }
+.sb-offer span { display: flex; flex-direction: column; min-width: 0; font-weight: 650; }
+.sb-offer small { font-weight: 400; color: var(--text-secondary); font-size: var(--text-xs); }
+.ofr-sheet { position: fixed; inset: 0; z-index: 1200; background: rgba(10,20,16,.42); overflow-y: auto; padding: max(12px, env(safe-area-inset-top)) 12px 0; }
+.ofr-sheet-box { max-width: 720px; margin: 0 auto; background: var(--bg-page, #fff); border-radius: 20px 20px 0 0; padding: 16px 16px 0; position: relative; }
+.ofr-sheet-x { position: sticky; top: 4px; float: inline-end; z-index: 3; width: 44px; height: 44px; border: 1px solid var(--border-default); border-radius: 99px; background: var(--bg-surface); font-size: 18px; cursor: pointer; color: var(--text-primary); }
+.sf-btn-edit { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-subtle); }
+.sf-btn-edit [hidden] { display: none !important; }
+.ofr-sheet .sf-save-bar { bottom: 0; background: var(--bg-page, #fff); margin-inline: -16px; padding-inline: 16px; }
+.ofr-sheet .page-header { padding-inline-end: 56px; }

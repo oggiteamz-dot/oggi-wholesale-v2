@@ -154,7 +154,7 @@ if (mod?.renderOrderSetup) {
 
   // -- 10. the settings that were unreachable ------------------------------
   ok(!!el.querySelector("#os-unit"), "the 'each + adds this many pieces' setting is on this screen — live evidence 24 Aug: not one of four products had it set, because its only control was inside the drawer nobody could use");
-  ok(!!el.querySelector("#os-moq-colour"), "the per-colour minimum is on this screen");
+  ok(!el.querySelector("#os-moq-colour") && !/minimum|MOQ/i.test(el.textContent), "no minimum is asked for on this screen (Desk #942: MOQ removed)");
 } else {
   fail.push("the panel cannot be exercised at all — renderOrderSetup is not exported");
 }

@@ -1040,3 +1040,22 @@ reached from a card at the top of the wholesaler Dashboard, which also shows the
 | `check_catalog_builder.mjs`, `check_billboard_and_highlights.mjs` and their previews | `check_storefront_screens.mjs`, which drives what replaced them |
 
 Nothing was deleted from the database. Every old catalogue with goods in it is a storefront, switched off.
+
+---
+
+## 2026-12-18 · Desk #942 · minimum orders, and what the Dec 18 brief replaced
+
+**Approved by:** Hadi, 18 Dec 2026, in "Wholesale V2 — inventory and storefront fixes brief (Dec 18)" and his message starting the job: "remove MOQ".
+
+| Gone | Why, and what replaced it |
+|---|---|
+| Every minimum: per SKU, per product, per colour, per order, per reorder, and a supplier's own | "Remove the MOQ." Nothing asks for one, shows one or refuses an order for one (migration 176). The old numbers stay in their columns, unread |
+| The "low minimum" filter and the green "more to reach the minimum" chip | They had nothing left to say |
+| Required supplier fields (contact, phone, place) | A supplier can be created from the product form with a name alone; the rest can be written later |
+| The browser's own suggestion list under Category and Supplier | One searchable list that looks the same on every phone, with "Create new" last (`js/components/search-pick.js`) |
+| Quantity boxes that are always open | Locked until "Set quantity": he kept changing stock by scrolling past it |
+| The warning you got past by pressing Save twice | Two buttons that say what they do |
+| "See it as a buyer" opening the locked page | "View as buyer" opens the shop unlocked. The locked page is still one tap away ("Open") |
+| The bare product list behind "See their products first" | The storefront itself. The list stays for a store with no open storefront |
+
+Nothing was deleted from the database.
