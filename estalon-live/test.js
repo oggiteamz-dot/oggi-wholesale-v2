@@ -47,7 +47,7 @@ function lie() { const b = stage.getBoundingClientRect(), k = Math.min(b.width /
 /** In a real call the panels are real things on the page. Their places are drawn behind them, so the recording shows them too. */
 function shadows() {
   const { k, x, y } = lie();
-  for (const p of space.open) { const b = p.el.getBoundingClientRect(), X = (b.left - x) / k, Y = (b.top - y) / k; g.globalAlpha = p.faint ? .18 : 1; box(X + 4, Y + 4, b.width / k - 8, b.height / k - 8, p.faint ? 8 : 36, "#fff", "#d6d6dc"); if (!p.faint) { font(600, 24); g.fillStyle = "#6e6e77"; g.fillText(NAMES[p.id], X + 24, Y + 44); } g.globalAlpha = 1; }
+  for (const p of space.open) { const b = p.el.getBoundingClientRect(), X = (b.left - x) / k, Y = (b.top - y) / k; const seen = Number(getComputedStyle(p.el).opacity); if (!p.faint && seen < .97) continue; g.globalAlpha = p.faint ? .18 : 1; box(X + 4, Y + 4, b.width / k - 8, b.height / k - 8, p.faint ? 8 : 36, "#fff", "#d6d6dc"); if (!p.faint) { font(600, 24); g.fillStyle = "#6e6e77"; g.fillText(NAMES[p.id], X + 24, Y + 44); } g.globalAlpha = 1; }
 }
 const NAMES = { brief: "Live brief", uploader: "Your photos", style_guide: "Style guide" }, FACTS = [["client", "Client"], ["part", "For"], ["items", "Items"], ["make", "To make"], ["style", "Style"], ["note", "Note"]];
 function drawBrief(body) {
