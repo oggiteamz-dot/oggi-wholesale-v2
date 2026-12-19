@@ -4,8 +4,8 @@ import { server, sleep } from "./live.js";
 import { tiles } from "./space.js";
 
 export class Photos {
-  constructor({ code, note, back, change, look }) {
-    Object.assign(this, { code, note, change, look, list: [], busy: 0, told: 0 });
+  constructor({ code, see, back, change, look, paid }) {
+    Object.assign(this, { code, see, change, look, paid, list: [], busy: 0, told: 0 });
     const el = this.el = document.createElement("label"), input = document.createElement("input"); el.className = "add"; el.innerHTML = "<b>+</b><span>Add</span>";
     Object.assign(input, { type: "file", multiple: true, accept: "image/*" }); input.setAttribute("aria-label", "Add your photos");
     input.onchange = () => { back(); this.add([...input.files]); input.value = ""; }; input.oncancel = back; el.append(input);
@@ -32,18 +32,32 @@ export class Photos {
     this.change();
     while (this.busy < 3) { const p = this.list.find((x) => x.state === "waiting"); if (!p) break; p.state = "going"; this.busy++; this.send(p).finally(() => { this.busy--; this.next(); }); }
     if (!this.busy && this.list.length && (this.up !== this.told || this.failed)) {      // one note when a batch is finished, not one per photo
-      const added = this.up - this.told; this.told = this.up;
-      this.note(`the person added ${added} photo${added === 1 ? "" : "s"}; ${this.up} uploaded in total${this.failed ? `, ${this.failed} did not upload` : ""}. You know the count only, you cannot see the pictures yet`);
+      const added = this.list.map((p, i) => ({ p, id: `photo ${i + 1}` })).filter(({ p }) => p.state === "up" && !p.told); this.told = this.up; for (const { p } of added) p.told = true; this.tellSeen(added);
     }
   }
+  /** The voice gets to see the new ones, and a few exact words on each are written down for the rest of the call. */
+  async tellSeen(added) {
+    const ok = added.filter(({ p }) => p.small), blind = added.filter(({ p }) => !p.small).map((x) => x.id), n = added.length;
+    this.see(`the person added ${n} photo${n === 1 ? "" : "s"}${n ? ` (${added[0].id}${n > 1 ? ` to ${added.at(-1).id}` : ""})` : ""}; ${this.up} uploaded in total${this.failed ? `, ${this.failed} did not upload` : ""}.${blind.length ? ` This phone cannot show ${blind.join(", ")}, so nobody can see it here.` : ""}${ok.length > 8 ? " You see the first eight now; use look_at for the others." : ok.length ? " Here they are." : ""}`, ok.slice(0, 8).map(({ p, id }) => ({ id, data: p.small })), n > 0);
+    for (let i = 0; i < ok.length; i += 6) try { const part = ok.slice(i, i + 6), { looks, usd } = await server(this.code, { do: "look", photos: part.map(({ p, id }) => ({ id, data: p.small })) }); for (const { p, id } of part) p.look = looks[id] || ""; this.paid?.(usd); } catch (e) { console.warn("look", e); }
+  }
+  /** What is in every photo, in words, for the log. */
+  about() { return this.list.map((p, i) => p.state === "up" ? `photo ${i + 1}: ${p.look || "(uploaded; call look_at to see it)"}` : "").filter(Boolean).join("\n"); }
   async send(p) {
+    p.small ??= await small(p.img).catch(() => null);
     for (let go = 1; go <= 3; go++) try {
       const { url } = await server(this.code, { do: "keep", name: `photo-${p.file.name || "camera.jpg"}`.slice(-80) });
       const r = await fetch(url, { method: "PUT", headers: { "content-type": p.file.type || "image/jpeg" }, body: p.file });
-      if (!r.ok) throw new Error(`upload ${r.status}`); p.state = "up"; return;
+      if (!r.ok) throw new Error(`upload ${r.status}`); p.state = "up"; p.name = new URL(url).pathname.split("/").pop(); return;
     } catch (e) { console.warn("photo", go, e); if (go < 3) await sleep(800 * go); }
     p.state = "failed";
   }
   async settled(max) { const t = performance.now(); while (this.busy && performance.now() - t < max) await sleep(100); }
   remove() { for (const p of this.list) URL.revokeObjectURL(p.img.src); }
+}
+
+/** A copy small enough to look at quickly: 1024 px on the long side, as plain base64. */
+export async function small(img, most = 1024) {
+  await (img.decode?.() ?? Promise.resolve()); const k = Math.min(1, most / Math.max(img.naturalWidth, img.naturalHeight)); if (!(k > 0)) throw new Error("no picture");
+  const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); return c.toDataURL("image/jpeg", .85).split(",")[1];
 }

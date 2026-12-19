@@ -55,7 +55,7 @@ const FACTS = [["client", "Client"], ["part", "For"], ["items", "Items"], ["make
 const sign = (body, big, word) => body.replaceChildren(el("b", { className: "big", textContent: big }), el("span", { className: "word", textContent: word }));
 const centsOf = (u = {}) => ((u.text_in || 0) * .75 + (u.audio_in || 0) * 3 + (u.image_in || 0) + (u.text_out || 0) * 4.5 + (u.audio_out || 0) * 12) / 1e4;   // Google's list price, Dec 18 2026
 function drawCost(body, size) {
-  const c = centsOf(call.used), t = clock(call.now()), m = c < 100 ? `${c.toFixed(c < 10 ? 1 : 0)}¢` : `$${(c / 100).toFixed(2)}`; if (size.small || size.h < 70) return sign(body, m, t);
+  const c = centsOf(call.used) + (call.side || 0) * 100, t = clock(call.now()), m = c < 100 ? `${c.toFixed(c < 10 ? 1 : 0)}¢` : `$${(c / 100).toFixed(2)}`; if (size.small || size.h < 70) return sign(body, m, t);
   body.replaceChildren(el("b", { className: "big", textContent: m }), el("p", { className: "say", textContent: `${t} so far` }));
 }
 function drawTalk(body, size) {
@@ -150,11 +150,19 @@ async function talk() {                                   // the person's own vo
     else if (name === "open_panel") { const l = many ?? (x === "everything" ? [...Object.keys(NAMES), ...every()] : [x]); const ok = l.filter(there); if (ok.length) space.show(...ok); if (ok.length < l.length || !l.length) no = ` There is no ${x}; the person has given ${mine.list.length} photos.`; }
     else if (name === "close_panel") space.hide(...(many ?? (x === "everything" ? space.open.map((p) => p.id) : [x])));
     else if (x === "everything") space.arrange({ ...a, panel: x }); else if (there(x)) space.arrange({ ...a, panel: x, next_to: a.next_to ? id(a.next_to) : "" }); else no = ` There is no ${x}.`;
-    me.panels = space.open.map((p) => p.id); return space.tell() + no;
+    me.panels = space.open.map((p) => p.id); glance(); return space.tell() + no;
   };
-  await begin({ showBrief: true, screen, screenNow: () => (space ? [space.tell()] : undefined), onBrief: () => { space?.touch("brief"); space?.paint("brief"); }, onWords: (who, text) => { caption = { who, text }; space?.paint("talk"); } });
+  // what the voice sees: the thing in front of the person, once per session, sharp
+  const seen = (x) => { const p = x.startsWith("photo ") ? mine.list[x.slice(6) - 1] : null; return p?.small ? { id: x, data: p.small } : null; };
+  const eyes = () => (space?.full ?? []).map((p) => p.id).map(seen).filter(Boolean).slice(-3);
+  const glance = () => { const s = me.active, l = eyes().filter((p) => !s?.seen?.has(p.id)); if (s && l.length) s.show("[screen] Now open big in front of the person.", l); };
+  const about = () => (mine?.list.length ? `THE PHOTOS THEY GAVE:\n${mine.about()}` : "");
+  const acts = {
+    look_at: (a, s) => { const x = id(a.panel), p = seen(x); if (!p) return there(x) ? `${x} cannot be looked at.` : `There is no ${x}. ${mine.list.length} photos are here.`; s.show(`[screen] ${x}, sharp, before your eyes.`, [p]); return `You see ${x} now. Answer from it.${mine.list[x.slice(6) - 1]?.look ? ` Facts: ${mine.list[x.slice(6) - 1].look}` : ""}`; },
+  };
+  await begin({ showBrief: true, screen, screenNow: () => (space ? [space.tell()] : undefined), acts, about, eyes, onBrief: () => { space?.touch("brief"); space?.paint("brief"); }, onWords: (who, text) => { caption = { who, text }; space?.paint("talk"); } });
   const limit = Number(P.get("tokens") || 8000); me = call;
-  mine = new Photos({ code, note: (text) => me.note(text), back: () => me.wake(), look: (n) => { space?.show(`photo ${n}`); hand(); }, change: () => { space?.touch("uploader"); space?.paint("uploader"); } });
+  mine = new Photos({ code, see: (text, pics, say) => me.see(text, pics, say), paid: (usd) => { me.side = (me.side || 0) + usd; }, back: () => me.wake(), look: (n) => { space?.show(`photo ${n}`); glance(); hand(); }, change: () => { space?.touch("uploader"); space?.paint("uploader"); } });
   // after the person moved something by hand, Estalon learns it, once things are quiet
   const hand = () => { clearTimeout(told); told = setTimeout(() => { if (space) me.active?.note(`[screen] the person changed the screen by hand. ${space.tell()}`); me.panels = space?.open.map((p) => p.id) ?? []; }, 1500); };
   space = new Space({ name: nameOf, hand, busy: (x) => x === "uploader" && mine.busy > 0,

@@ -46,6 +46,8 @@ class Session {
   audio(pcm) { this.send({ realtimeInput: { audio: { mimeType: "audio/pcm;rate=16000", data: b64(pcm) } } }); }
   /** A silent note: the voice knows it, and does not answer it. */
   note(text) { this.send({ clientContent: { turns: [{ role: "user", parts: [{ text }] }], turnComplete: false } }); }
+  /** Pictures put before its eyes, each with its name. `answer`: it may say something about them now. */
+  show(text, pics, answer = false) { this.seen ??= new Set(); for (const p of pics) this.seen.add(p.id); this.send({ clientContent: { turns: [{ role: "user", parts: [{ text }, ...pics.flatMap((p) => [{ text: `${p.id}:` }, { inlineData: { mimeType: "image/jpeg", data: p.data } }])] }], turnComplete: answer } }); }
   close() { this.ready = false; try { this.ws.close(1000); } catch {} }
 }
 
@@ -56,7 +58,7 @@ export class Call {
   constructor(o) {
     this.o = { lang: "en", voice: "Kore", ...o };
     this.events = []; this.t0 = performance.now(); this.panels = []; this.brief = {};
-    this.record = []; this.log = ""; this.logged = 0; this.level = { me: 0, estalon: 0 };
+    this.record = []; this.log = ""; this.ledger = []; this.logged = 0; this.level = { me: 0, estalon: 0 };
     this.nextAt = 0; this.sources = new Set(); this.talking = false; this.lastVoice = 0; this.lastMe = 0; this.swaps = 0;
   }
   now() { return (performance.now() - this.t0) / 1000; }
@@ -155,14 +157,15 @@ export class Call {
     this.ev("panel", { what: name, panel: a.panel, how, while_talking: mid });
   }
   count(s, u) {
-    s.size = u.promptTokenCount || (u.promptTokensDetails ?? []).reduce((a, x) => a + (x.tokenCount || 0), 0) || s.size;   // how much this session is carrying now
-    const by = (list, k) => (list ?? []).filter((x) => x.modality === k).reduce((a, x) => a + (x.tokenCount || 0), 0), g = (this.used ??= { text_in: 0, audio_in: 0, image_in: 0, text_out: 0, audio_out: 0, turns: 0 });
+    const all = u.promptTokenCount || (u.promptTokensDetails ?? []).reduce((a, x) => a + (x.tokenCount || 0), 0), by = (list, k) => (list ?? []).filter((x) => x.modality === k).reduce((a, x) => a + (x.tokenCount || 0), 0), g = (this.used ??= { text_in: 0, audio_in: 0, image_in: 0, text_out: 0, audio_out: 0, turns: 0 });
+    if (all) { s.pics = by(u.promptTokensDetails, "IMAGE") + by(u.promptTokensDetails, "VIDEO"); s.size = all - s.pics; }   // how much talk this session is carrying now; pictures are counted apart, or a few photos would force a change of session
     g.text_in += by(u.promptTokensDetails, "TEXT"); g.audio_in += by(u.promptTokensDetails, "AUDIO"); g.image_in += by(u.promptTokensDetails, "IMAGE") + by(u.promptTokensDetails, "VIDEO");
     g.text_out += by(u.responseTokensDetails, "TEXT") + (u.thoughtsTokenCount || 0); g.audio_out += by(u.responseTokensDetails, "AUDIO"); g.turns++;
   }
   tool(s, f) {
     const a = f.args ?? {}, done = (result) => s.send({ toolResponse: { functionResponses: [{ id: f.id, name: f.name, response: { result: result || "ok", scheduling: "SILENT" } }] } });
     if (f.name === "update_brief") { Object.assign(this.brief, a); if (this.o.showBrief && !this.panels.includes("brief")) this.panel("open_panel", { panel: "brief" }, "by itself"); this.o.onBrief?.(); }
+    else if (this.o.acts?.[f.name]) { this.ev("tool", { name: f.name, args: a }); const reply = (r, when = "WHEN_IDLE") => s.send({ toolResponse: { functionResponses: [{ id: f.id, name: f.name, response: { result: r, scheduling: when } }] } }); Promise.resolve().then(() => this.o.acts[f.name](a, s)).then((r) => reply(r ?? "ok", r?.silent ? "SILENT" : "WHEN_IDLE"), (e) => { this.ev("act_failed", { name: f.name, why: String(e.message || e) }); reply(`That did not work: ${e.message || e}. Tell the person plainly.`); }); return; }   // things the app really does; the answer is what really happened
     else if (this.o.screen && !/^(open|close)_panel$/.test(f.name)) { done(this.panel(f.name, a)); return this.ev("tool", { name: f.name, args: a }); }                 // moving and resizing: at once
     else if (a.cue || this.moved) { (this.waiting ??= []).push({ name: f.name, args: a, done }); return this.ev("tool", { name: f.name, args: a }); }   // the second and third move of one answer wait for their words
     else { this.moved = true; done(this.panel(f.name, a)); return this.ev("tool", { name: f.name, args: a }); }
@@ -170,6 +173,15 @@ export class Call {
     done();
   }
   note(text) { this.ev("note", { text }); this.record.push({ who: "screen", text, t: +this.now().toFixed(2) }); this.active?.note(`[screen] ${text}`); }
+
+  /** Photos the voice should see. `say`: wait for a real pause, then it says one sentence about them. */
+  async see(text, pics, say = false) {
+    this.ev("see", { text, what: pics.map((p) => p.id) }); this.record.push({ who: "screen", text, t: +this.now().toFixed(2) });
+    if (say) await this.pause(4000); const s = this.active, free = !say || !(this.talking || this.speaking || this.waitingFirst); s?.show(`[screen${say && free ? ", say it" : ""}] ${text}`, pics, say && free);
+  }
+  /** Something happened that the person is waiting for: said in a pause, never over somebody. */
+  async tell(text) { this.ev("tell", { text }); this.record.push({ who: "screen", text, t: +this.now().toFixed(2) }); const free = await this.pause(12000); this.active?.show(`[screen${free ? ", say it" : ""}] ${text}`, [], free); }
+  async pause(max) { const t = performance.now(); while (performance.now() - t < max) { if (!this.talking && !this.speaking && !this.waitingFirst && !this.hidden && performance.now() - this.lastMe > 900 && performance.now() - this.lastVoice > 700) return true; await sleep(50); } return false; }
 
   // ---------- sessions ----------
   make(name) { return new Session(name, { message: (s, m) => this.message(s, m), closed: (s, code, why) => this.ev("closed", { from: s.name, code, why }) }); }
@@ -198,15 +210,16 @@ export class Call {
 
   /** Time for a fresh session? By how much it carries, not by the clock: silence weighs nothing. The clock is only the safety limit, because the
    *  voice service ends a session at 15 minutes. */
-  heavy(tokens = 8000, seconds = 720) { const now = performance.now(); return now > (this.notBefore || 0) && ((this.active?.size || 0) >= tokens || now - this.began > seconds * 1000); }
+  heavy(tokens = 8000, seconds = 720) { const now = performance.now(); return now > (this.notBefore || 0) && ((this.active?.size || 0) >= tokens || (this.active?.pics || 0) > 12000 || now - this.began > seconds * 1000); }
   /** Seamless change of session: write the log, open the new one behind the curtain, wait for a real pause, switch. */
   async swap(why = "time") {
     if (this.swapping) return; this.swapping = true;
     const from = this.logged, upto = this.record.length; this.ev("swap_begin", { why, tokens: this.active?.size, seconds: Math.round((performance.now() - this.began) / 1000) });
     try {
       const t = performance.now();
-      const { log } = await server(this.o.code, { do: "log", record: this.text(from), previous: this.log });
-      this.log = `${log}\nLIVE BRIEF: ${JSON.stringify(this.brief)}`; this.ev("swap_log", { ms: Math.round(performance.now() - t), log: this.log });
+      // the decisions are a list that only grows or is corrected; what the app itself knows (photos, pictures, links, brief) is added word for word
+      const { log, ledger, usd } = await server(this.o.code, { do: "log", record: this.text(from), ledger: this.ledger, about: `${this.o.about?.() ?? ""}\nLIVE BRIEF: ${JSON.stringify(this.brief)}`.trim() });
+      this.ledger = ledger; this.log = log; this.side = (this.side || 0) + (usd || 0); this.ev("swap_log", { ms: Math.round(performance.now() - t), log: this.log });
       const s = this.make(String.fromCharCode(66 + this.swaps));
       const r = await s.open(this.o.code, { lang: this.o.lang, voice: this.o.voice, model: this.o.model, blocking: this.o.blocking, swap: true, log: this.log, panels: this.o.screenNow?.() ?? this.panels });
       this.ev("swap_ready", r);
@@ -215,6 +228,7 @@ export class Call {
       while (!(!this.talking && !this.speaking && performance.now() - this.lastMe > 600 && performance.now() - this.lastVoice > 600 && !this.waitingFirst)) {
         if (performance.now() - since > 60000) break; await sleep(30);
       }
+      const eyes = this.o.eyes?.() ?? []; if (eyes.length) s.show("[screen] This is open in front of the person right now.", eyes);
       const more = this.text(upto); // what was said while the log was being written
       if (more) s.note(`Said since the log was written, word for word:\n${more}\n${this.turn()}`); else s.note(this.turn());
       const old = this.active; this.active = s; this.logged = this.record.length; this.swaps++; this.began = performance.now();
@@ -240,7 +254,7 @@ export class Call {
       const put = async (n, body, type) => { const { url } = await server(this.o.code, { do: "keep", name: n }); const r = await fetch(url, { method: "PUT", headers: { "content-type": type }, body }); if (!r.ok) throw new Error("upload " + r.status); return new URL(url).pathname.split("/").pop(); };
       name = await put(`${kind}.${blob.type.includes("mp4") ? "mp4" : "webm"}`, blob, blob.type);
       this.ev("end", { name });
-      await put(`${kind}.json`, new Blob([JSON.stringify({ kind, ua: navigator.userAgent, events: this.events, record: this.record, log: this.log, brief: this.brief, used: this.used })], { type: "application/json" }), "application/json");
+      await put(`${kind}.json`, new Blob([JSON.stringify({ kind, ua: navigator.userAgent, events: this.events, record: this.record, log: this.log, ledger: this.ledger, brief: this.brief, used: this.used, side: this.side || 0, made: this.o.made?.() })], { type: "application/json" }), "application/json");
     }
     clearInterval(this.saving); removeEventListener("pagehide", this.left); const bill = await this.bill(kind);
     this.active?.close(); this.stream?.getTracks().forEach((t) => t.stop()); this.ctx.close();
