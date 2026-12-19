@@ -206,9 +206,11 @@ export class Call {
   /** The line to the voice can hang without closing (weak internet). Seen here, told to the person, and replaced by a fresh one. */
   watch() {
     const s = this.active, dead = s && s.ws?.readyState > 1, full = (s?.stuck || 0) > 200000 || (this.talking && !this.speaking && performance.now() - this.heardAt > 4000);   // nothing leaves, or it stopped in the middle of a sentence
-    this.bad = dead || full ? (this.bad || 0) + 1 : 0;
-    if (this.bad === 3) { this.ev("line_bad", { waiting: s.stuck, dead }); this.o.onLine?.(false); }
-    if (this.bad >= (dead ? 3 : 6) && !this.swapping && performance.now() > (this.notBefore || 0)) { this.lost = true; this.hush(); this.inTurn = this.talking = this.waitingFirst = false; this.swap("the line hung"); }
+    const was = this.bad || 0; this.bad = dead || full ? was + 1 : 0; if (was >= 3 && !this.bad && !this.swapping) this.o.onLine?.(true);          // it recovered by itself
+    const t = performance.now(); this.hangs = (this.hangs ?? []).filter((x) => t - x < 180000);                                   // how often in the last three minutes
+    if (this.bad === 3) { this.ev("line_bad", { waiting: s.stuck, dead }); this.o.onLine?.(false, this.hangs.length > 1); }
+    // the third time, it waits half a minute between two tries: each new line costs money, and an internet this weak cannot carry a call
+    if (this.bad >= (dead ? 3 : 6) && !this.swapping && t > (this.notBefore || 0) && (this.hangs.length < 2 || t - this.hangs.at(-1) > 30000)) { this.hangs.push(t); this.lost = true; this.hush(); this.inTurn = this.talking = this.waitingFirst = false; this.swap("the line hung"); }
   }
   /** Writes only what is new since the last time, so nothing is counted twice. Returns what the whole call has cost so far. */
   async bill(kind, last = false) {
@@ -251,7 +253,7 @@ export class Call {
       const old = this.active; this.active = s; this.logged = this.record.length; this.swaps++; this.began = performance.now();
       this.ev("swapped", { to: s.name, waited_ms: Math.round(performance.now() - since) });
       setTimeout(() => old.close(), 1500);
-      if (this.lost) { this.lost = false; this.bad = 0; this.o.onLine?.(true); this.tell("the internet was weak and the line dropped for a moment. It is back. Something the person said may not have reached you: say that in a few words and ask them to say the last thing again"); }
+      if (this.lost) { this.lost = false; this.bad = 0; this.o.onLine?.(true, this.hangs.length > 1); if (this.hangs.length > 1) this.note("the line dropped again and is back. The person reads that on the screen, so do not mention it. Wait for them to speak, then go on from where you both were"); else this.tell("the internet was weak and the line dropped for a moment. It is back. Something the person said may not have reached you: say that in a few words and ask them to say the last thing again"); }
     } catch (e) { this.notBefore = performance.now() + 20000; this.ev("swap_failed", { why: String(e.message || e) }); }
     this.swapping = false;
   }

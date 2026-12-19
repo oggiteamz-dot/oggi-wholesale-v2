@@ -21,6 +21,8 @@ Phase 0 = five proof tests, on the Hadi Test Store only. This page is a throwawa
 - `links.js` Pinterest, Instagram and YouTube links. Nothing is read before the tap. What was learned can become the style guide.
 - `truth.js` after each answer, what Estalon said is checked against what is on the screen. A panel it named but forgot is opened, or it corrects itself.
 - `live.js` also watches the line: if sending hangs, or the voice stops in the middle of a sentence, it opens a new line and goes on.
+  The first drop is said out loud. From the second one in three minutes it is only written on the screen, and from the third it waits 30 seconds
+  between tries, so a weak internet cannot run up a bill.
 - In "Talk to Estalon" only the End call button ends the call. Until Dec 18 a tap anywhere on the picture did, so tapping the photo box hung up.
 - The cost of a call is written every 20 seconds (kind `part`), then the rest at the end. One call = the sum of its rows.
 - `live.js` the call: microphone, live session, change of session, recorder. `test.js` the tests and the picture.
@@ -54,8 +56,8 @@ What this changes for the next phases:
 
 Tried in real calls in Chrome on a laptop (silent microphone, typed sentences): seeing the photos, the log across a session change, a picture
 with price and tap, a change by circle, a Pinterest board as the style guide. Screen sizes rehearsed: iPhone 390x844, short phone 375x560,
-laptop 1440x800. **Not tried on a real iPhone.** Not tried in a real call: Instagram and YouTube panels, a picture in the style of a link, and
-the new line after a hang (rehearsed with a pretend line only).
+laptop 1440x800. **Not tried on a real iPhone.** Not tried in a real call: Instagram and YouTube panels, and a picture in the
+style of a link. The new line after a hang worked in a real call on a very weak internet (7 new lines in 3 minutes; it asked for what it had missed, and never pretended).
 
 ## Screens
 
