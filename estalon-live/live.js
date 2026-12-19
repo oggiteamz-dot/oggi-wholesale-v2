@@ -130,14 +130,16 @@ export class Call {
       this.play(unb64(p.inlineData.data));
     }
     if (c.interrupted || (c.turnComplete && this.talking)) { this.cues(true); this.said = ""; this.moved = false; }
-    if (c.turnComplete) { this.inTurn = false; this.talking = false; this.ev("estalon_done", { sound_left: +Math.max(0, this.nextAt - this.ctx.currentTime).toFixed(2) }); }
+    if (c.interrupted) this.did = [];
+    if (c.turnComplete) { if (this.talking && this.heardSaid) { const said = this.heardSaid, did = this.did ?? [], asked = this.record.filter((r) => r.who === "me").at(-1)?.text ?? ""; this.heardSaid = ""; this.did = []; sleep(700).then(() => { if (s === this.active) this.o.truth?.({ said, asked, did: [...did, ...(this.did ?? [])] }); }); }
+      this.inTurn = false; this.talking = false; this.ev("estalon_done", { sound_left: +Math.max(0, this.nextAt - this.ctx.currentTime).toFixed(2) }); }
   }
   words(who, text) {
     text = text.replace(/<\/?[a-z]{1,8}>/gi, "");                              // the written form of its speech sometimes carries a stray tag
     const last = this.record[this.record.length - 1];
     if (last?.who === who) last.text += text; else this.record.push({ who, text, t: +this.now().toFixed(2) });
     this.o.onWords?.(who, this.record[this.record.length - 1].text);
-    if (who === "estalon") { this.said = (this.said || "") + text; this.cues(); }
+    if (who === "estalon") { this.said = (this.said || "") + text; this.heardSaid = (this.heardSaid || "") + text; this.cues(); }
   }
   /** Panels that wait for a word: done at the moment that word is HEARD, not when it arrives (the sound arrives early and queues up). */
   cues(all = false) {
@@ -164,6 +166,7 @@ export class Call {
     g.text_out += by(u.responseTokensDetails, "TEXT") + (u.thoughtsTokenCount || 0); g.audio_out += by(u.responseTokensDetails, "AUDIO"); g.turns++;
   }
   tool(s, f) {
+    (this.did ??= []).push(f.name);
     const a = f.args ?? {}, done = (result) => s.send({ toolResponse: { functionResponses: [{ id: f.id, name: f.name, response: { result: result || "ok", scheduling: "SILENT" } }] } });
     if (f.name === "update_brief") { Object.assign(this.brief, a); if (this.o.showBrief && !this.panels.includes("brief")) this.panel("open_panel", { panel: "brief" }, "by itself"); this.o.onBrief?.(); }
     else if (this.o.acts?.[f.name]) { this.ev("tool", { name: f.name, args: a }); const reply = (r, when = "WHEN_IDLE") => s.send({ toolResponse: { functionResponses: [{ id: f.id, name: f.name, response: { result: r, scheduling: when } }] } }); Promise.resolve().then(() => this.o.acts[f.name](a, s)).then((r) => reply(r ?? "ok", r?.silent ? "SILENT" : "WHEN_IDLE"), (e) => { this.ev("act_failed", { name: f.name, why: String(e.message || e) }); reply(`That did not work: ${e.message || e}. Tell the person plainly.`); }); return; }   // things the app really does; the answer is what really happened

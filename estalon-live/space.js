@@ -4,7 +4,7 @@
 // The person moves and resizes them by hand (they snap to the squares) or by voice. Who moves has priority: the others make room, they do not vanish.
 // Only when one panel takes the whole screen, or when asked, others shrink to a tenth, barely visible, next to the voice.
 
-const GAP = 8, TOUCH = 44, QUIET = 40000, FAINT = 60000, KINDS = { brief: ["tall", 1.1], uploader: ["wide", 1.15], style_guide: ["any", .95], photo: ["photo", .8], talk: ["tall", .9], cost: ["small", .3], picture: ["photo", 1.7], approve: ["card", 1.6] };
+const GAP = 8, TOUCH = 44, QUIET = 40000, FAINT = 60000, KINDS = { brief: ["tall", 1.1], uploader: ["wide", 1.15], style_guide: ["any", .95], photo: ["photo", .8], talk: ["tall", .9], cost: ["small", .3], picture: ["photo", 1.7], approve: ["card", 1.6], links: ["any", 1.1] };
 const kind = (id) => KINDS[id.split(" ")[0]] ?? ["any", 1], clamp = (v, a, b) => Math.max(a, Math.min(Math.max(a, b), v));
 const hit = (a, b) => a.c < b.c + b.w && b.c < a.c + a.w && a.r < b.r + b.h && b.r < a.r + a.h, cells = (p) => p.w * p.h, spot = ({ c, r, w, h }) => ({ c, r, w, h });
 

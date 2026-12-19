@@ -64,7 +64,7 @@ export async function small(img, most = 1024) {
 }
 
 /** Several photos on one numbered sheet, six at most. One sheet weighs as much as one photo, and everything the voice has seen is paid again at every turn. */
-async function sheets(list) {
+export async function sheets(list) {
   const out = []; for (let i = 0; i < list.length; i += 6) {
     const part = list.slice(i, i + 6), cols = part.length < 4 ? part.length : part.length === 4 ? 2 : 3, rows = Math.ceil(part.length / cols), W = 1536 / cols, H = Math.round(W * 1.2), c = Object.assign(document.createElement("canvas"), { width: 1536, height: H * rows }), g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
     part.forEach(({ p, id }, n) => { const x = (n % cols) * W, y = Math.floor(n / cols) * H, w = p.img.naturalWidth, h = p.img.naturalHeight, k = Math.min((W - 12) / w, (H - 12) / h); g.drawImage(p.img, x + (W - w * k) / 2, y + (H - h * k) / 2, w * k, h * k); g.fillStyle = "#0b0b0c"; g.fillRect(x + 12, y + 12, 150, 50); g.fillStyle = "#fff"; g.font = "700 32px sans-serif"; g.fillText(id, x + 24, y + 48); });
