@@ -186,10 +186,12 @@ export class Call {
   /** Photos the voice should see. `say`: wait for a real pause, then it says one sentence about them. */
   async see(text, pics, say = false) {
     this.ev("see", { text, what: pics.map((p) => p.id) }); this.record.push({ who: "screen", text, t: +this.now().toFixed(2) });
-    if (say) await this.pause(4000); const s = this.active, free = !say || !(this.talking || this.speaking || this.waitingFirst); s?.show(`[screen${say && free ? ", say it" : ""}] ${text}`, pics, say && free);
+    if (say) await this.pause(4000); const s = this.active, free = !say || !(this.talking || this.speaking || this.waitingFirst); s?.show(`[screen${say && free ? `, say it in ${this.tongue()}` : ""}] ${text}`, pics, say && free);
   }
+  /** The language the person used last, so that a message from the app never makes the voice change language by itself. */
+  tongue() { const l = this.record.findLast((r) => r.who === "me" && r.text.trim()); return l && /[\u0600-\u06ff]/.test(l.text) ? "their Arabic" : "English"; }
   /** Something happened that the person is waiting for: said in a pause, never over somebody. */
-  async tell(text) { this.ev("tell", { text }); this.record.push({ who: "screen", text, t: +this.now().toFixed(2) }); const free = await this.pause(12000); this.active?.show(`[screen${free ? ", say it" : ""}] ${text}`, [], free); }
+  async tell(text) { this.ev("tell", { text }); this.record.push({ who: "screen", text, t: +this.now().toFixed(2) }); const free = await this.pause(12000); this.active?.show(`[screen${free ? `, say it in ${this.tongue()}` : ""}] ${text}`, [], free); }
   async pause(max) { const t = performance.now(); while (performance.now() - t < max) { if (!this.talking && !this.speaking && !this.waitingFirst && performance.now() - this.lastMe > 900 && performance.now() - this.lastVoice > 700) return true; await sleep(50); } return false; }
 
   // ---------- sessions ----------

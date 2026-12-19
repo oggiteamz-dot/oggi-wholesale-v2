@@ -56,8 +56,8 @@ What this changes for the next phases:
 
 Tried in real calls in Chrome on a laptop (silent microphone, typed sentences): seeing the photos, the log across a session change, a picture
 with price and tap, a change by circle, a Pinterest board as the style guide. Screen sizes rehearsed: iPhone 390x844, short phone 375x560,
-laptop 1440x800. **Not tried on a real iPhone.** Not tried in a real call: Instagram and YouTube panels, and a picture in the
-style of a link. The new line after a hang worked in a real call on a very weak internet (7 new lines in 3 minutes; it asked for what it had missed, and never pretended).
+laptop 1440x800. **Not tried on a real iPhone.** A picture in the style of that board too.
+Not tried in a real call: the Instagram and YouTube panels. The new line after a hang worked in a real call on a very weak internet (7 new lines in 3 minutes; it asked for what it had missed, and never pretended).
 
 ## Screens
 
