@@ -1092,3 +1092,19 @@ Nothing was deleted from the database.
 | "This is your own preview" instead of an order | The owner picks the customer and the order is placed |
 
 Nothing was deleted from the database.
+
+---
+
+## 2026-12-19 · Desk #997 · doors that were open to anybody
+
+**Approved by:** Hadi, 19 Dec 2026, in the Wholesale V3 plan, part C0 "Lock the doors": "Turn off public use of every database function by default, then give back only the ones the app calls"; "Refuse unsigned Shopify, WooCommerce and WhatsApp webhooks until a secret is saved"; "make voice notes private"; "Take the logins out of the repo's checks/tools files".
+
+| Gone | Why, and what replaced it |
+|---|---|
+| The demo password in `checks/tools` | The tools read it from the computer. It was changed, because it was public |
+| The right of a signed-out visitor to run 70 database functions | No screen used them. The list that is left is in migration 192 |
+| Holding stock and ordering without an account | No screen did it. The last order without a customer was on 15 August |
+| Shopify and WooCommerce messages taken without a signature | Refused until the store saves its key. No store had connected either |
+| The public address of a voice note | `voiceUrl()` asks the server, which answers only people who may hear it |
+
+Nothing was deleted from the database.

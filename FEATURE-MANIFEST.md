@@ -1,6 +1,6 @@
 # Feature Manifest — OGGI Wholesale v2
 
-**Last reconciled: 18 December 2026**
+**Last reconciled: 19 December 2026**
 days and seven batches out of date, which is the problem this rewrite exists to stop repeating.)
 
 One row per shipped feature, naming **the file it lives in** and **the assertion
@@ -1185,6 +1185,14 @@ broke · ❌ not built
 | 855 | **The cart opened by itself knows the quantity prices, so its total is the order's** | `js/views/buyer.js` `knowCatalog()` | `check_dec18c.mjs` (32) — drives the real screens on a folding phone, closed and open | ✅ |
 | 856 | **A link to one item opens that item in the store app** | `js/views/buyer.js` `dashboard()` | `check_dec18c.mjs` (32) — drives the real screens on a folding phone, closed and open | ✅ |
 | 857 | **A store that is switched off says so on Team & Buyers and Clients, and hands out no link or sign-in that cannot work** | `js/components/closed-store.js` | `check_closed_store.mjs` (26) — an off store, an open one and a connection with no answer, on a folding phone closed and open | ✅ |
+| 858 | **Nothing in the database is open unless it is on a list** — 108 functions for a signed-out visitor, 260 for a signed-in account, out of 382; a new function opens to nobody | `supabase/migrations/192_lock_the_doors.sql` | `check_function_allow_list.sql` — names every function that is open or closed by mistake; went red on the copy from before 192 | ✅ |
+| 859 | **Stock is held only for a person of that store, and only the cart that holds it can let it go** | `js/data/cart.js` `whoHolds()`, migration 192 | `check_doors.sql` — tried as a stranger, a shop, a salesperson, the warehouse, two wholesalers and the owner on the live database, always rolled back | ✅ |
+| 860 | **An order needs a signed-in shop, its own store's goods, and the hold that was made for that line** | migration 192, `v2_submit_order` | `check_doors.sql` — tried as a stranger, a shop, a salesperson, the warehouse, two wholesalers and the owner on the live database, always rolled back | ✅ |
+| 861 | **Picking and saved integration keys belong to the order's own store; a barcode is looked up among that store's goods only** | migration 192 | `check_doors.sql` — tried as a stranger, a shop, a salesperson, the warehouse, two wholesalers and the owner on the live database, always rolled back | ✅ |
+| 862 | **A Shopify or WooCommerce message is read only when it is signed with the key the store saved** | `supabase/functions/shopify-order-webhook`, `woocommerce-order-webhook` | `check_open_doors_live.mjs` — sends unsigned and wrongly signed messages to the live addresses | ✅ |
+| 863 | **Voice notes are private**: the store, its desks, its salespeople, the shop that spoke and the holder of the order's link get an address that lives an hour | `js/components/voice-note.js`, `supabase/functions/voice-note`, migration 193 | `check_open_doors_live.mjs` — asks for a note as a stranger, by its old public address, and as the shop | ✅ |
+| 864 | **The demo sign-ins are not in the code**: the test tools read them from the computer | `checks/tools/browser.mjs` | `check_open_doors_live.mjs` — no password in any file of the repo | ✅ |
+| 865 | **The database was copied, rebuilt from nothing and compared**, and how to do it is written down | `docs/RESTORE.md`, `supabase/live/` | by hand, 19 Dec 2026: 129 tables, 40,785 rows, no difference | ✅ |
 
 
 
@@ -1192,8 +1200,8 @@ broke · ❌ not built
 
 | | |
 |---|---|
-| Features listed | **857** |
-| Enforced and proven (✅) | **792** |
+| Features listed | **865** |
+| Enforced and proven (✅) | **800** |
 | Present but unproven (⚠️) | **65** |
 | Not built (❌) | **0** |
 | **Features lost since the last count** | **0** (what was retired on purpose is in REMOVALS-APPROVED.md) |
