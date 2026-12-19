@@ -9,11 +9,11 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const [OUT, ROLE, ...ROUTES] = process.argv.slice(2);
 const W = Number(process.env.W || 1280), H = Number(process.env.H || 900);
 mkdirSync(OUT, { recursive: true });
-const PW="OggiDemo-2026";
+const PW=process.env.OGGI_DEMO_PASSWORD||"", OWNER_PW=process.env.OGGI_DEMO_OWNER_PASSWORD||"";   // in the private keys folder, never here
 const MIME={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".woff2":"font/woff2",".png":"image/png",".svg":"image/svg+xml"};
 const srv=createServer((q,s)=>{let p=decodeURIComponent(q.url.split("?")[0]);if(p==="/")p="/index.html";const f=join(ROOT,p);if(!existsSync(f)||f.endsWith("/")){s.writeHead(404);return s.end("nf");}s.writeHead(200,{"Content-Type":MIME[extname(f)]||"text/plain"});s.end(readFileSync(f));});
 await new Promise(r=>srv.listen(0,r)); const BASE=`http://localhost:${srv.address().port}`;
-const CRED={ owner:["Owner / Wholesaler","demo-owner@oggiwholesale.app",PW],
+const CRED={ owner:["Owner / Wholesaler","demo-owner@oggiwholesale.app",OWNER_PW],
              wholesaler:["Owner / Wholesaler","demo-meridian@oggiwholesale.app",PW],
              sales:["Sales team","rep-meridian",PW], buyer:["Buyer","03 999 000",PW],
              warehouse:["Warehouse / Finance","wh-meridian",PW], finance:["Warehouse / Finance","fin-meridian",PW] };

@@ -57,6 +57,9 @@ function getCartId(scope) {
   return id;
 }
 
+/** Stock is held for a person of this store, never for a stranger (migration 192): the shop, or the salesperson. The owner's own sign-in speaks for itself. */
+const whoHolds = () => devAuth.getSession()?.accountId || null;
+
 export const cart = {
   get(wid, scopeSuffix) {
     return readCart(scopeOf(wid, scopeSuffix));
@@ -133,8 +136,8 @@ export const cart = {
     const scope = scopeOf(wid, scopeSuffix), soon = Date.now() + 60_000, gone = [];
     const old = (x) => !x.expiresAt || new Date(x.expiresAt).getTime() < soon;
     const hold = async (x, locationId, qty) => {
-      await sbCall(supabase.rpc("v2_release_reservation", { p_reservation_id: x.reservationId }));
-      const { data } = await sbCall(supabase.rpc("v2_reserve_stock", { p_variant_id: x.variantId, p_location_id: locationId, p_qty: qty, p_cart_id: getCartId(scope), p_buyer_id: null, p_ttl_minutes: 15 }));
+      await sbCall(supabase.rpc("v2_release_reservation", { p_reservation_id: x.reservationId, p_cart_id: getCartId(scope) }));
+      const { data } = await sbCall(supabase.rpc("v2_reserve_stock", { p_variant_id: x.variantId, p_location_id: locationId, p_qty: qty, p_cart_id: getCartId(scope), p_buyer_id: whoHolds(), p_ttl_minutes: 15 }));
       if (!data?.id) return false;
       x.reservationId = data.id; x.expiresAt = data.expires_at; return true;
     };
@@ -179,7 +182,7 @@ export const cart = {
     }
 
     if (existing) {
-      await sbCall(supabase.rpc("v2_release_reservation", { p_reservation_id: existing.reservationId }));
+      await sbCall(supabase.rpc("v2_release_reservation", { p_reservation_id: existing.reservationId, p_cart_id: getCartId(scope) }));
     }
 
     const { data: reservation, error } = await sbCall(
@@ -188,7 +191,7 @@ export const cart = {
         p_location_id: locationId,
         p_qty: qty,
         p_cart_id: getCartId(scope),
-        p_buyer_id: null,
+        p_buyer_id: whoHolds(),
         p_ttl_minutes: 15,
       })
     );
@@ -235,7 +238,7 @@ export const cart = {
     const lines = readCart(scope);
     const existing = lines.find((l) => l.variantId === variantId);
     if (existing) {
-      await sbCall(supabase.rpc("v2_release_reservation", { p_reservation_id: existing.reservationId }));
+      await sbCall(supabase.rpc("v2_release_reservation", { p_reservation_id: existing.reservationId, p_cart_id: getCartId(scope) }));
     }
     writeCart(scope, lines.filter((l) => l.variantId !== variantId));
   },
@@ -265,12 +268,12 @@ export const cart = {
           p_location_id: locationId,
           p_qty: c.qtyPerPack * packQty,
           p_cart_id: getCartId(scope),
-          p_buyer_id: null,
+          p_buyer_id: whoHolds(),
           p_ttl_minutes: 15,
         })
       );
       if (error || !reservation) {
-        for (const r of reserved) await sbCall(supabase.rpc("v2_release_reservation", { p_reservation_id: r.reservationId }));
+        for (const r of reserved) await sbCall(supabase.rpc("v2_release_reservation", { p_reservation_id: r.reservationId, p_cart_id: getCartId(scope) }));
         return { ok: false, reason: "insufficient_stock", sku: c.sku };
       }
       reserved.push({ variantId: c.variantId, qtyPerPack: c.qtyPerPack, sku: c.sku, color: c.color, size: c.size, reservationId: reservation.id, expiresAt: reservation.expires_at });
@@ -310,7 +313,7 @@ export const cart = {
     if (!existing) return { ok: false, reason: "not_found" };
 
     for (const c of existing.components) {
-      await sbCall(supabase.rpc("v2_release_reservation", { p_reservation_id: c.reservationId }));
+      await sbCall(supabase.rpc("v2_release_reservation", { p_reservation_id: c.reservationId, p_cart_id: getCartId(scope) }));
     }
     if (newPackQty <= 0) {
       writeCart(scope, lines.filter((l) => !(l.isPack && l.packLineId === packLineId)));
@@ -325,12 +328,12 @@ export const cart = {
           p_location_id: existing.locationId,
           p_qty: c.qtyPerPack * newPackQty,
           p_cart_id: getCartId(scope),
-          p_buyer_id: null,
+          p_buyer_id: whoHolds(),
           p_ttl_minutes: 15,
         })
       );
       if (error || !reservation) {
-        for (const r of reserved) await sbCall(supabase.rpc("v2_release_reservation", { p_reservation_id: r.reservationId }));
+        for (const r of reserved) await sbCall(supabase.rpc("v2_release_reservation", { p_reservation_id: r.reservationId, p_cart_id: getCartId(scope) }));
         writeCart(scope, lines.filter((l) => !(l.isPack && l.packLineId === packLineId)));
         return { ok: false, reason: "insufficient_stock" };
       }
@@ -346,7 +349,7 @@ export const cart = {
     const existing = lines.find((l) => l.isPack && l.packLineId === packLineId);
     if (existing) {
       for (const c of existing.components) {
-        await sbCall(supabase.rpc("v2_release_reservation", { p_reservation_id: c.reservationId }));
+        await sbCall(supabase.rpc("v2_release_reservation", { p_reservation_id: c.reservationId, p_cart_id: getCartId(scope) }));
       }
     }
     writeCart(scope, lines.filter((l) => !(l.isPack && l.packLineId === packLineId)));
@@ -357,9 +360,9 @@ export const cart = {
     const lines = readCart(scope);
     for (const l of lines) {
       if (l.isPack) {
-        for (const c of l.components) await sbCall(supabase.rpc("v2_release_reservation", { p_reservation_id: c.reservationId }));
+        for (const c of l.components) await sbCall(supabase.rpc("v2_release_reservation", { p_reservation_id: c.reservationId, p_cart_id: getCartId(scope) }));
       } else {
-        await sbCall(supabase.rpc("v2_release_reservation", { p_reservation_id: l.reservationId }));
+        await sbCall(supabase.rpc("v2_release_reservation", { p_reservation_id: l.reservationId, p_cart_id: getCartId(scope) }));
       }
     }
     writeCart(scope, []);

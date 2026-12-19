@@ -4,27 +4,46 @@ import { esc } from "../lib/utils.js";
 import { t, AR } from "../lib/i18n.js";
 import { toast } from "./toast.js";
 import { supabase, sbCall } from "../lib/supabase-client.js";
+import { devAuth } from "../lib/dev-auth.js";
 
 Object.assign(AR, {
   "Speak": "احكي", "Stop": "وقّف", "Saving…": "عم يحفظ…", "Remove this voice note": "شيل التسجيل", "Voice note": "تسجيل صوتي",
   "Allow the microphone for this page, then try again.": "اسمح للمايكروفون لهالصفحة، وجرّب مرة تانية.", "This phone cannot record here. Type the note instead.": "هالتلفون ما فيه يسجّل هون. اكتب الملاحظة.",
+  "This voice note could not be opened. Sign in again.": "ما انفتح التسجيل. فوت على حسابك مرة تانية.",
   "The voice note did not save. Try again.": "ما انحفظ التسجيل. جرّب مرة تانية.",
 });
 
 const BUCKET = "v2-order-voice", MAX_SECONDS = 120;
 const busy = new Set();        // every recording not saved yet
 
-export const voiceUrl = (path) => supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+/** The folder is private (migration 193). The server gives an address that lives an hour, to the store's people, to the shop that
+ *  spoke, and to whoever holds the order's own link (`token`). Answers "" when this person may not hear it. */
+const heard = new Map();
+export async function voiceUrl(path, token = "") {
+  const kept = heard.get(path);
+  if (kept && kept.until > Date.now()) return kept.url;
+  const s = devAuth.getSession() || {};
+  try {
+    const { data } = await supabase.functions.invoke("voice-note", { body: { path, account_id: s.accountId || null, staff_id: s.staffId || null, token: token || null } });
+    if (!data?.url) return "";
+    heard.set(path, { url: data.url, until: Date.now() + 50 * 60_000 });
+    return data.url;
+  } catch { return ""; }
+}
 /** Stop whatever is recording and wait until it is saved. Submit calls this, so nobody loses a note by being quick. */
 export async function finishVoice() { await Promise.all([...busy].map((b) => b.finish())); }
 
 const TYPES = [["audio/mp4;codecs=mp4a.40.2", "audio/mp4", "mp4"], ["audio/mp4", "audio/mp4", "mp4"], ["audio/webm;codecs=opus", "audio/webm", "webm"], ["audio/webm", "audio/webm", "webm"], ["audio/ogg", "audio/ogg", "ogg"]];
 const pickType = () => TYPES.find(([m]) => { try { return MediaRecorder.isTypeSupported(m); } catch { return false; } });
 
-export function voicePlayer(path, label = "") {
+export function voicePlayer(path, label = "", { token = "" } = {}) {
   const w = document.createElement("div");
   w.className = "vn-play"; w.setAttribute("data-testid", "voice-player");
-  w.innerHTML = `<small>${esc(label || t("Voice note"))}</small><audio controls preload="metadata" src="${esc(voiceUrl(path))}"></audio>`;
+  w.innerHTML = `<small>${esc(label || t("Voice note"))}</small><audio controls preload="metadata"></audio>`;
+  voiceUrl(path, token).then((url) => {
+    if (url) w.querySelector("audio").src = url;
+    else w.querySelector("small").textContent = t("This voice note could not be opened. Sign in again.");
+  });
   return w;
 }
 

@@ -175,7 +175,7 @@ export async function orderSheetView(outlet, params) {
   sheet.then((s) => {
     if (!s) return;
     const said = [[s.notesVoice, "Voice note on the order"], ...(s.items || []).map((i) => [i.buyerVoice, `Voice note: ${i.productName}`])].filter(([p]) => p);
-    if (said.length) { const box = document.createElement("section"); box.className = "po-note no-print"; said.forEach(([p, l]) => box.appendChild(voicePlayer(p, l))); outlet.querySelector(".po-head")?.after(box); }
+    if (said.length) { const box = document.createElement("section"); box.className = "po-note no-print"; said.forEach(([p, l]) => box.appendChild(voicePlayer(p, l, { token }))); outlet.querySelector(".po-head")?.after(box); }
   });
 
   outlet.querySelector('[data-a="copy"]').addEventListener("click", async () => {
