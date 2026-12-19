@@ -13,8 +13,14 @@ Phase 0 = five proof tests, on the Hadi Test Store only. This page is a throwawa
   is not there. Only a full-screen panel, or being asked, makes others barely visible. A crowded screen lets go of what nobody used for 80 s.
   Panels: brief, uploader, style_guide, talk, cost, and every photo by itself ("photo 2"). A new one needs a name in NAMES, a line in KINDS, a
   branch in `draw`, and its name in the server's PANEL text.
-- `photos.js` the real photo box: one tap on "Add" opens the phone's picker, and the photos go to the private storage.
-  Estalon is told how many photos arrived. It does not look at the pictures yet (Phase 1).
+- `photos.js` the real photo box: one tap on "Add" opens the phone's picker, and the photos go to the private storage. Estalon looks at them:
+  small copies go into the call (three or more as one numbered sheet, to save cost), with a short list of facts for each photo.
+- `pictures.js` pictures made inside the call. Estalon reads the order back, a card shows the price, and only the person's tap starts it.
+  A spoken "yes" never does. A finished picture is its own panel. A change makes a new picture next to the old one.
+- `pen.js` drawing on a picture. Estalon gets the drawing as a place in words and as a marked copy.
+- `links.js` Pinterest, Instagram and YouTube links. Nothing is read before the tap. What was learned can become the style guide.
+- `truth.js` after each answer, what Estalon said is checked against what is on the screen. A panel it named but forgot is opened, or it corrects itself.
+- `live.js` also watches the line: if sending hangs, or the voice stops in the middle of a sentence, it opens a new line and goes on.
 - In "Talk to Estalon" only the End call button ends the call. Until Dec 18 a tap anywhere on the picture did, so tapping the photo box hung up.
 - The cost of a call is written every 20 seconds (kind `part`), then the rest at the end. One call = the sum of its rows.
 - `live.js` the call: microphone, live session, change of session, recorder. `test.js` the tests and the picture.
@@ -41,8 +47,15 @@ What this changes for the next phases:
 - The number of items comes from the uploaded photos, never from what it heard. Any other number is shown on the brief.
 - Sessions are changed on purpose when they carry about 8,000 tokens (`&tokens=` changes it), and at 12 minutes at the latest, because the
   voice service ends a session at 15. Hadi's choice, Dec 18: by size, not by time. Higher = more of the exact words kept, and a higher cost per minute.
-- To fix in the running log: each new log must keep the earlier decisions, not only list the new ones.
+- Fixed on Dec 19: each new running log keeps every earlier decision, and a changed one replaces the old one.
 - The web viewer needs a paid hosted browser near Lebanon that shops accept, or a screenshot or link instead. It stays in Phase 3.
+
+## Phase 1, first part, Dec 19 2026
+
+Tried in real calls in Chrome on a laptop (silent microphone, typed sentences): seeing the photos, the log across a session change, a picture
+with price and tap, a change by circle, a Pinterest board as the style guide. Screen sizes rehearsed: iPhone 390x844, short phone 375x560,
+laptop 1440x800. **Not tried on a real iPhone.** Not tried in a real call: Instagram and YouTube panels, a picture in the style of a link, and
+the new line after a hang (rehearsed with a pretend line only).
 
 ## Screens
 

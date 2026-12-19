@@ -118,6 +118,7 @@ export class Call {
 
   // ---------- what the voice sends ----------
   message(s, m) {
+    if (s === this.active) this.heardAt = performance.now();
     const c = m.serverContent;
     if (m.usageMetadata) s.usage = m.usageMetadata, this.count(s, m.usageMetadata);
     if (m.goAway) { this.ev("go_away", { left: m.goAway.timeLeft }); this.swap("google is closing the line"); }
@@ -204,9 +205,10 @@ export class Call {
   }
   /** The line to the voice can hang without closing (weak internet). Seen here, told to the person, and replaced by a fresh one. */
   watch() {
-    const s = this.active, dead = s && s.ws?.readyState > 1, full = (s?.stuck || 0) > 200000; this.bad = dead || full ? (this.bad || 0) + 1 : 0;
+    const s = this.active, dead = s && s.ws?.readyState > 1, full = (s?.stuck || 0) > 200000 || (this.talking && !this.speaking && performance.now() - this.heardAt > 4000);   // nothing leaves, or it stopped in the middle of a sentence
+    this.bad = dead || full ? (this.bad || 0) + 1 : 0;
     if (this.bad === 3) { this.ev("line_bad", { waiting: s.stuck, dead }); this.o.onLine?.(false); }
-    if (this.bad >= 5 && !this.swapping && performance.now() > (this.notBefore || 0)) { this.lost = true; this.hush(); this.inTurn = this.talking = this.waitingFirst = false; this.swap("the line hung"); }
+    if (this.bad >= (dead ? 3 : 6) && !this.swapping && performance.now() > (this.notBefore || 0)) { this.lost = true; this.hush(); this.inTurn = this.talking = this.waitingFirst = false; this.swap("the line hung"); }
   }
   /** Writes only what is new since the last time, so nothing is counted twice. Returns what the whole call has cost so far. */
   async bill(kind, last = false) {
