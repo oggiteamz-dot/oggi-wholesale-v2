@@ -149,9 +149,10 @@ export class Call {
     }
   }
   panel(name, a, how = "now") {
+    if (name === "arrange_panel") { if (a.panel !== "everything" && !this.panels.includes(a.panel)) this.panels.push(a.panel); this.ev("arrange", { ...a, how }); this.o.onPanel?.(name, a); return; }
     const open = this.panels.includes(a.panel), mid = this.speaking;
     if (name === "open_panel" && !open) this.panels.push(a.panel); if (name === "close_panel") this.panels = this.panels.filter((p) => p !== a.panel);
-    this.ev("panel", { what: name, panel: a.panel, how, while_talking: mid });
+    this.ev("panel", { what: name, panel: a.panel, how, while_talking: mid }); this.o.onPanel?.(name, a);
   }
   count(s, u) {
     s.size = u.promptTokenCount || (u.promptTokensDetails ?? []).reduce((a, x) => a + (x.tokenCount || 0), 0) || s.size;   // how much this session is carrying now
@@ -161,7 +162,7 @@ export class Call {
   }
   tool(s, f) {
     const a = f.args ?? {}; let result = "ok";
-    if (f.name === "update_brief") Object.assign(this.brief, a);
+    if (f.name === "update_brief") { Object.assign(this.brief, a); if (this.o.showBrief && !this.panels.includes("brief")) this.panel("open_panel", { panel: "brief" }, "by itself"); this.o.onBrief?.(); }
     else if (a.cue || this.moved) (this.waiting ??= []).push({ name: f.name, args: a });   // the second and third move of one answer wait for their words
     else { this.moved = true; this.panel(f.name, a); }
     this.ev("tool", { name: f.name, args: a });

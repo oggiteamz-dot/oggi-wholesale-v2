@@ -2,11 +2,12 @@
 // #code=…&auto=1|2|3 runs a scripted call with a recorded test person; without auto, you talk with your own microphone.
 import { Call, onTick, sleep as wait } from "./live.js";
 import { Photos } from "./photos.js";
+import { Space, tiles } from "./space.js";
 
 const $ = (s) => document.querySelector(s), P = new URLSearchParams(location.hash.slice(1));
 const code = P.get("code") || "", quiet = P.has("quiet"), stage = $("#stage"), g = stage.getContext("2d"), W = stage.width, H = stage.height;
 const img = [1, 2, 3, 4, 5, 6].map((i) => Object.assign(new Image(), { src: `./img/${i}.jpg` }));
-let call = null, caption = { who: "", text: "" }, slide = { brief: 0, uploader: 0, style_guide: 0 }, photos = 0, title = "", glow = 0, mine = null;
+let call = null, caption = { who: "", text: "" }, slide = { brief: 0, uploader: 0, style_guide: 0 }, photos = 0, title = "", glow = 0, low = 0, space = null;
 
 // ---------- the picture (drawn on a canvas so the page can record itself with the sound) ----------
 const font = (w, s) => { g.font = `${w} ${s}px Inter, system-ui, sans-serif`; };
@@ -17,37 +18,48 @@ function wrap(text, x, y, w, lh, max = 4, align = "left") {
   out.push(line); g.textAlign = align; const shown = out.slice(-max); shown.forEach((l, i) => g.fillText(l, x, y + i * lh)); g.textAlign = "left"; return shown.length * lh;
 }
 function card(y, h, name, draw) { g.save(); g.shadowColor = "rgba(0,0,0,.10)"; g.shadowBlur = 40; g.shadowOffsetY = 10; box(40, y, W - 80, h, 36, "#fff"); g.restore(); box(40, y, W - 80, h, 36, null, "#ececef"); g.fillStyle = "#0b0b0c"; font(700, 34); g.fillText(name, 76, y + 60); draw(y + 60); }
-const pic = (i, x, y, w, h) => { const m = typeof i === "number" ? img[i % 6] : i; if (!m.complete || !m.naturalWidth) return; g.save(); g.beginPath(); g.roundRect(x, y, w, h, 18); g.clip(); const s = Math.max(w / m.width, h / m.height); g.drawImage(m, x + (w - m.width * s) / 2, y + (h - m.height * s) / 2, m.width * s, m.height * s); g.restore(); };
+const pic = (i, x, y, w, h) => { const m = img[i % 6]; if (!m.complete || !m.naturalWidth) return; g.save(); g.beginPath(); g.roundRect(x, y, w, h, 18); g.clip(); const s = Math.max(w / m.width, h / m.height); g.drawImage(m, x + (w - m.width * s) / 2, y + (h - m.height * s) / 2, m.width * s, m.height * s); g.restore(); };
 function draw() {
   g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
   box(40, 46, 44, 44, 14, "#0b0b0c"); g.fillStyle = "#00a576"; g.beginPath(); g.arc(62, 68, 8, 0, 7); g.fill();
   g.fillStyle = "#0b0b0c"; font(700, 36); g.fillText("Estalon", 98, 81);
   g.fillStyle = "#8a8a93"; font(400, 26); g.textAlign = "right"; g.fillText(call ? clock(call.now()) : "", W - 40, 80); g.textAlign = "left";
-  if (title) { font(600, 24); g.fillStyle = "#8a8a93"; g.fillText(title, 40, 136); }
+  if (title && !space) { font(600, 24); g.fillStyle = "#8a8a93"; g.fillText(title, 40, 136); }
   // the voice: one calm dot that breathes with the sound
   let lv = 0; if (call?.meter) { const d = new Uint8Array(256); call.meter.getByteTimeDomainData(d); for (const v of d) lv = Math.max(lv, Math.abs(v - 128) / 128); }
   glow += ((call?.speaking ? Math.max(.12, lv) : 0) - glow) * .25; const me = Math.min(1, (call?.level.me || 0) * 8);
-  const cy = 1240, r = 62 + glow * 60; g.globalAlpha = .14; g.fillStyle = "#00a576"; g.beginPath(); g.arc(W / 2, cy, r + 30 + glow * 40, 0, 7); g.fill(); g.globalAlpha = 1; g.fillStyle = "#0b0b0c"; g.beginPath(); g.arc(W / 2, cy, r, 0, 7); g.fill();
+  // with panels open the voice sits lower and smaller
+  low += ((space?.full.length ? 1 : 0) - low) * .12; const cy = ORB(), r = 62 - low * 16 + glow * (60 - low * 22), cap = 1010 + low * 152; g.globalAlpha = .14; g.fillStyle = "#00a576"; g.beginPath(); g.arc(W / 2, cy, r + 30 + glow * 40, 0, 7); g.fill(); g.globalAlpha = 1; g.fillStyle = "#0b0b0c"; g.beginPath(); g.arc(W / 2, cy, r, 0, 7); g.fill();
   if (me > .08) { g.strokeStyle = "#00a576"; g.lineWidth = 6; g.globalAlpha = Math.min(1, me + .3); g.beginPath(); g.arc(W / 2, cy, r + 18 + me * 18, 0, 7); g.stroke(); g.globalAlpha = 1; }
-  if (caption.text) { font(600, 24); g.fillStyle = caption.who === "me" ? "#8a8a93" : "#00a576"; g.textAlign = "center"; g.fillText(caption.who === "me" ? "You" : "Estalon", W / 2, 1010); g.textAlign = "left"; font(400, 30); g.fillStyle = "#0b0b0c"; wrap(caption.text, W / 2, 1052, W - 120, 40, 3, "center"); }
+  if (caption.text) { font(600, 24); g.fillStyle = caption.who === "me" ? "#8a8a93" : "#00a576"; g.textAlign = "center"; g.fillText(caption.who === "me" ? "You" : "Estalon", W / 2, cap); g.textAlign = "left"; font(400, 30); g.fillStyle = "#0b0b0c"; wrap(caption.text, W / 2, cap + 42, W - 120, 40, space ? 2 : 3, "center"); }
+  if (space) return shadows();
   // panels slide in and out
   for (const k in slide) slide[k] += ((call?.panels.includes(k) ? 1 : 0) - slide[k]) * .2;
-  let y = 170, spot = null;
-  const put = (k, h, name, body) => { const s = slide[k]; if (s < .01) return; g.save(); g.globalAlpha = s; g.translate(0, (1 - s) * 70); card(y, h, name, body); g.restore(); if (k === "uploader" && s > .6) spot = { x: 40, y: y + (1 - s) * 70, w: W - 80, h }; y += (h + 22) * s; };
+  let y = 170;
+  const put = (k, h, name, body) => { const s = slide[k]; if (s < .01) return; g.save(); g.globalAlpha = s; g.translate(0, (1 - s) * 70); card(y, h, name, body); g.restore(); y += (h + 22) * s; };
   put("brief", 300, "Live brief", (t) => { const b = call.brief, rows = [["Client", b.client], ["Part", b.part], ["Items", b.items], ["Make", b.make || b.note], ["Style", b.style]]; rows.forEach(([a, v], i) => { font(400, 25); g.fillStyle = "#8a8a93"; g.fillText(a, 76, t + 50 + i * 40); font(600, 25); g.fillStyle = v ? "#0b0b0c" : "#cfcfd6"; let s = v || "…"; while (g.measureText(s).width > W - 290 && s.length > 4) s = s.slice(0, -2); g.fillText(s === (v || "…") ? s : s + "…", 210, t + 50 + i * 40); }); });
   put("style_guide", 250, "Style guide", (t) => { [0, 1, 2].forEach((i) => pic(i, 76 + i * 125, t + 24, 112, 140)); ["#e9e9ea", "#f4efe6", "#9db7cf", "#2c2f36"].forEach((c, i) => box(462 + (i % 2) * 78, t + 24 + Math.floor(i / 2) * 74, 66, 66, 18, c, "#ececef")); });
-  put("uploader", 250, "Your photos", (t) => {
-    const n = mine ? mine.list.length : photos;
-    if (mine) { font(600, 25); g.textAlign = "right"; g.fillStyle = mine.failed ? "#d92d20" : "#00805c"; g.fillText(mine.words(), W - 76, t); g.textAlign = "left"; }
-    for (let i = 0; i < 4; i++) {
-      const x = 76 + i * 143, more = mine && n > 3 && i === 3, p = mine?.list[i];
-      if (mine && p && !more) { pic(p.img, x, t + 24, 130, 140); if (p.state !== "up") { box(x, t + 24, 130, 140, 18, "rgba(255,255,255,.62)"); } }
-      else if (!mine && i < photos) pic(i + 2, x, t + 24, 130, 140);
-      else { g.setLineDash([8, 8]); box(x, t + 24, 130, 140, 18, "#f5f5f7", "#b9b9c1"); g.setLineDash([]);
-        if (mine && (more || i === Math.min(n, 3))) { g.textAlign = "center"; g.fillStyle = "#0b0b0c"; font(600, more ? 34 : 60); g.fillText(more && n > 3 ? `+${n - 3}` : "+", x + 65, t + (more ? 92 : 102)); font(600, 22); g.fillStyle = "#3c3c43"; g.fillText("Add", x + 65, t + 140); g.textAlign = "left"; } }
-    }
-  });
-  mine?.place(spot, stage);
+  put("uploader", 250, "Your photos", (t) => { for (let i = 0; i < 4; i++) { const x = 76 + i * 143; if (i < photos) pic(i + 2, x, t + 24, 130, 140); else { g.setLineDash([8, 8]); box(x, t + 24, 130, 140, 18, "#f5f5f7", "#d6d6dc"); g.setLineDash([]); } } });
+}
+const ORB = () => 1240 + low * 118;
+/** How the drawing lies on the page: its scale and corner. */
+function lie() { const b = stage.getBoundingClientRect(), k = Math.min(b.width / W, b.height / H); return { k, x: b.left + (b.width - W * k) / 2, y: b.top + (b.height - H * k) / 2 }; }
+/** In a real call the panels are real things on the page. Their places are drawn behind them, so the recording shows them too. */
+function shadows() {
+  const { k, x, y } = lie();
+  for (const p of space.open) { const b = p.el.getBoundingClientRect(), X = (b.left - x) / k, Y = (b.top - y) / k; g.globalAlpha = p.faint ? .18 : 1; box(X + 4, Y + 4, b.width / k - 8, b.height / k - 8, p.faint ? 8 : 36, "#fff", "#d6d6dc"); if (!p.faint) { font(600, 24); g.fillStyle = "#6e6e77"; g.fillText(NAMES[p.id], X + 24, Y + 44); } g.globalAlpha = 1; }
+}
+const NAMES = { brief: "Live brief", uploader: "Your photos", style_guide: "Style guide" }, FACTS = [["client", "Client"], ["part", "For"], ["items", "Items"], ["make", "To make"], ["style", "Style"], ["note", "Note"]];
+function drawBrief(body) {
+  const b = call.brief, got = FACTS.filter(([k]) => b[k]); body.innerHTML = "";
+  if (!got.length) return body.append(Object.assign(document.createElement("p"), { className: "say", textContent: "It fills in while you talk" }));
+  const dl = document.createElement("dl"); for (const [k, n] of got) { const d = document.createElement("div"); d.append(Object.assign(document.createElement("dt"), { textContent: n }), Object.assign(document.createElement("dd"), { textContent: b[k], dir: "auto" })); dl.append(d); } body.append(dl);
+  // never cut a line in half: first tighter, then the last facts wait until the panel is bigger
+  const over = () => dl.scrollHeight > body.clientHeight + 1; if (over()) dl.className = "tight"; for (let i = dl.children.length - 1; i > 0 && over(); i--) dl.children[i].hidden = true;
+}
+function drawStyle(body, size) {
+  if (!body.firstChild) { body.innerHTML = '<div class="tiles"></div><div class="sw"></div>'; for (const i of [1, 2, 3]) body.firstChild.append(Object.assign(new Image(), { src: `./img/${i}.jpg`, alt: "The look", draggable: false })); for (const c of ["#e9e9ea", "#f4efe6", "#9db7cf", "#2c2f36"]) { const i = document.createElement("i"); i.style.background = c; body.lastChild.append(i); } }
+  const room = tiles(body.firstChild, 3, { w: size.w, h: size.h - 36 }); [...body.firstChild.children].forEach((x, i) => (x.hidden = i >= room));
 }
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 onTick(draw);
@@ -112,15 +124,25 @@ T["2s"] = async () => {
   await at(51); call.meEnd = performance.now(); call.waitingFirst = !call.talking; await quietNow(2500, 25000); return done(raw ? "test2-raw" : "test2");
 };
 async function talk() {                                   // the person's own voice, as long as they want
-  title = "Talk to Estalon"; await begin(); await call.openMic(); const limit = Number(P.get("tokens") || 8000), me = call;
-  mine = new Photos({ code, note: (text) => me.note(text), back: () => me.wake() });
+  title = "Talk to Estalon"; let mine;
+  await begin({ showBrief: true, onBrief: () => { space?.touch("brief"); space?.paint("brief"); }, onPanel: (name, a) => { if (!space) return; if (name === "arrange_panel") space.arrange(a); else if (name === "open_panel") space.show(a.panel); else space.hide(a.panel); } });
+  const limit = Number(P.get("tokens") || 8000), me = call, last = {};
+  mine = new Photos({ code, note: (text) => me.note(text), back: () => me.wake(), change: () => { space?.touch("uploader"); space?.paint("uploader"); } });
+  space = new Space({ names: NAMES, busy: (id) => id === "uploader" && mine.busy > 0,
+    area: () => { const { k, y } = lie(), w = innerWidth, top = Math.max(66, y + 100 * k), side = w < 700 ? 12 : 28; return { x: side, y: top, w: w - side * 2, h: Math.max(250, y + 1120 * k - top) }; },
+    orb: () => { const { k, x, y } = lie(); return { x: x + W / 2 * k, y: y + 1358 * k }; },
+    draw: { brief: drawBrief, uploader: (b, s) => mine.draw(b, s), style_guide: drawStyle },
+    left: (id) => { me.panels = me.panels.filter((x) => x !== id); me.note(`"${NAMES[id]}" was not used for a while and left the screen. Nothing in it is lost; open it again when it is needed`); },
+    log: (what) => { const r = (space?.open ?? []).map((p) => [p.id, p.faint ? "tiny" : [p.x, p.y, p.w, p.h].map(Math.round).join(",")].join(" ")).join(" / "); if (what === "layout" && r === last.r) return; last.r = r; if (!space?.grab) me.ev("screen", { what, now: r }); } });
+  for (const id of me.panels) space.show(id); window.space = space;
+  await call.openMic();
   const t = setInterval(() => { if (me.heavy(limit)) me.swap("size"); }, 2000), end = $("#end"); end.hidden = false;
   // only this button ends the call; a tap on the picture does nothing
   end.onclick = async () => {
-    end.hidden = true; clearInterval(t); const up = mine; show("Saving…", "");
-    try { await up.settled(20000); const r = await done("talk"); show("Call saved", `It cost about $${r.usd.toFixed(3)}. Photos uploaded: ${up.up}.`); menu(true); }
+    end.hidden = true; clearInterval(t); space.remove(); space = null; show("Saving…", "");
+    try { await mine.settled(20000); const r = await done("talk"); show("Call saved", `It cost about $${r.usd.toFixed(3)}. Photos uploaded: ${mine.up}.`); menu(true); }
     catch (e) { console.error(e); show("The call was not saved", String(e.message || e)); menu(true); }
-    finally { up.remove(); mine = null; }
+    finally { mine.remove(); }
   };
 }
 
