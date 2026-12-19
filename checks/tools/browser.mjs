@@ -20,7 +20,11 @@ import { join, extname, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-export const PW = "OggiDemo-2026";
+// The demo sign-ins are read from the computer that runs this, never written here. They are in Hadi's private keys folder
+// ("WHOLESALE DEMO LOGINS - private.md"). Set OGGI_DEMO_PASSWORD, and OGGI_DEMO_OWNER_PASSWORD for the owner.
+export const PW = process.env.OGGI_DEMO_PASSWORD || "";
+export const OWNER_PW = process.env.OGGI_DEMO_OWNER_PASSWORD || "";
+export const needPassword = (role) => { if (!(role === "owner" ? OWNER_PW : PW)) { console.error("Set OGGI_DEMO_PASSWORD and OGGI_DEMO_OWNER_PASSWORD first (they are in the private keys folder)."); process.exit(2); } };
 export const WID = "demo-meridian";
 
 const MIME = { ".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",
@@ -61,7 +65,7 @@ export const FORMS = {
   // length, not an empty screen. A harness that fails silently is worse than no
   // harness, because it produces a report.
   // Desk #963 (18 Dec 2026): one box for everybody; only the two desks have a second door.
-  owner:      { tab: null, fields: [['[name="id"]', "demo-owner@oggiwholesale.app"], ['[name="password"]', PW]] },
+  owner:      { tab: null, fields: [['[name="id"]', "demo-owner@oggiwholesale.app"], ['[name="password"]', OWNER_PW]] },
   wholesaler: { tab: null, fields: [['[name="id"]', "demo-meridian@oggiwholesale.app"], ['[name="password"]', PW]] },
   sales:      { tab: null, fields: [['[name="id"]', "rep-meridian"], ['[name="password"]', PW]] },
   buyer:      { tab: null, fields: [['[name="id"]', "03 999 000"], ['[name="password"]', PW]] },
@@ -71,6 +75,7 @@ export const FORMS = {
 
 export async function signIn(page, kind, BASE) {
   const form = FORMS[kind];
+  needPassword(kind);
   await page.goto(BASE + "/#/login", { waitUntil: "networkidle" });
   await page.waitForTimeout(1000);
   await page.evaluate((tab) => {
