@@ -20,15 +20,16 @@ const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 async function rest(path: string, init: RequestInit = {}) {
   return fetch(`${SUPABASE_URL}${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, ...(init.headers || {}) },
+    // Every table and function this reads lives in wholesale_v2. Without these two headers it looked in `public` and found nothing.
+    headers: { "Content-Type": "application/json", apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, "Accept-Profile": "wholesale_v2", "Content-Profile": "wholesale_v2", ...(init.headers || {}) },
   });
 }
 
 async function hmacVerify(secret: string, rawBody: string, signatureB64: string) {
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(rawBody));
-  const computed = btoa(String.fromCharCode(...new Uint8Array(sig)));
-  return computed === signatureB64;
+  let given: Uint8Array;
+  try { given = Uint8Array.from(atob(signatureB64), (c) => c.charCodeAt(0)); } catch { return false; }
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  return crypto.subtle.verify("HMAC", key, given, new TextEncoder().encode(rawBody));      // compares in constant time
 }
 
 async function logEvent(wid: string, eventType: string, status: string, detail: string) {
@@ -48,23 +49,19 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ ok: false, reason: "missing_wid" }), { status: 200, headers: { "Content-Type": "application/json" } });
   }
 
-  const hasSecretRes = await rest("/rest/v1/rpc/v2_has_integration_secret", {
+  // Only a message signed with the secret this store saved is read. No secret saved yet = nothing is accepted (C0, Desk #997).
+  const refuse = (reason: string) => new Response(JSON.stringify({ ok: false, reason }), { status: 401, headers: { "Content-Type": "application/json" } });
+  const secretRes = await rest("/rest/v1/rpc/v2_get_integration_secret", {
     method: "POST",
     body: JSON.stringify({ p_wid: wid, p_integration_type: "woocommerce", p_secret_name: "webhook_secret" }),
   });
-  const hasSecret = hasSecretRes.ok ? await hasSecretRes.json() : false;
-  if (hasSecret) {
-    const secretRes = await rest("/rest/v1/rpc/v2_get_integration_secret", {
-      method: "POST",
-      body: JSON.stringify({ p_wid: wid, p_integration_type: "woocommerce", p_secret_name: "webhook_secret" }),
-    });
-    const secret = secretRes.ok ? await secretRes.json() : null;
-    const sigHeader = req.headers.get("x-wc-webhook-signature") || "";
-    const verified = secret ? await hmacVerify(secret, rawBody, sigHeader) : false;
-    if (!verified) {
-      await logEvent(wid, "order_webhook", "failed", "signature verification failed — request rejected");
-      return new Response(JSON.stringify({ ok: false, reason: "invalid_signature" }), { status: 200, headers: { "Content-Type": "application/json" } });
-    }
+  const secret = secretRes.ok ? await secretRes.json() : null;
+  if (typeof secret !== "string" || !secret) return refuse("no_secret_saved");
+  if (!(await hmacVerify(secret, rawBody, req.headers.get("x-wc-webhook-signature") || ""))) {
+    // the store sees it in its activity list, at most 20 lines an hour
+    const room = await rest("/rest/v1/rpc/v2_rate_limit_check", { method: "POST", body: JSON.stringify({ p_key: `webhook|${wid}`, p_max: 20, p_window_seconds: 3600 }) });
+    if (room.ok && (await room.json()) === true) await logEvent(wid, "order_webhook", "failed", "signature verification failed — request rejected");
+    return refuse("invalid_signature");
   }
 
   let order: any;
@@ -88,7 +85,7 @@ Deno.serve(async (req) => {
   for (const item of lineItems) {
     const sku = item.sku;
     if (!sku) { results.push({ sku: null, ok: false, error: "line item has no SKU" }); continue; }
-    const variantRes = await rest(`/rest/v1/v2_product_variants?sku=eq.${encodeURIComponent(sku)}&select=id,product_id`);
+    const variantRes = await rest(`/rest/v1/v2_product_variants?sku=eq.${encodeURIComponent(sku)}&select=id,product_id,v2_products!inner(wid)&v2_products.wid=eq.${encodeURIComponent(wid)}`);
     const variants = await variantRes.json();
     const variant = variants?.[0];
     if (!variant) { results.push({ sku, ok: false, error: "no matching SKU in this wholesaler's catalog" }); continue; }
