@@ -6,6 +6,9 @@ import { small } from "./photos.js";
 const el = (tag, o = {}, ...kids) => { const e = Object.assign(document.createElement(tag), o); e.append(...kids); return e; };
 export const money = (usd) => (usd < 1 ? `${Math.max(1, Math.round(usd * 100))}¢` : `$${usd.toFixed(2)}`);
 
+/** The engine's frame nearest to a photo's own shape. */
+const near = (img) => ["1:1", "3:4", "4:5", "9:16", "16:9", "4:3"].map((s) => { const [w, h] = s.split(":"); return [Math.abs(Math.log(w / h / (img.naturalWidth / img.naturalHeight))), s]; }).sort((a, b) => a[0] - b[0])[0][1];
+
 export class Pictures {
   /** @param o {code, photo: (id) => {img, name} | null, open, close, paint, tell, see, paid, context: () => {decisions, style}} */
   constructor(o) { Object.assign(this, o); this.list = []; this.card = null; this.prices = { picture: .08, change: .07 }; this.call = crypto.randomUUID(); }
@@ -21,6 +24,16 @@ export class Pictures {
     this.card = { ...a, photos, price: this.prices.picture, at: performance.now(), tap: crypto.randomUUID() }; this.open("approve"); this.paint("approve");
     return `The card is on the screen: what you understood, ${photos.length} photo${photos.length === 1 ? "" : "s"}, the price (about ${Math.round(this.card.price * 100)} cents) and the button. NOTHING has started. Only their tap on the button starts it.`;
   }
+  /** A change to one picture (or one of their photos): the same card, with that picture on it, marks included. The result is a new picture, the old one stays. */
+  change(a) {
+    const b = this.photo(a.picture); if (!b) return `The card was not shown: there is no finished ${a.picture}. ${this.list.length ? `There are: ${this.list.map((p) => `${p.id} (${p.state})`).join(", ")}.` : "No picture was made yet."}`;
+    if (!a.change?.trim()) return "The card was not shown: say what should change.";
+    const marked = a.use_marks !== false && this.pen.has(b.id), from = this.get(b.id), refs = (from?.c.photos ?? []).filter((p) => p.id !== b.id), more = (a.photos ?? []).map((x) => ({ ...this.photo(x.photo), use: x.use ?? "" })).filter((p) => p.name);
+    const photos = [...more.map(({ id, name, use, img }) => ({ id, name, use, img })), ...refs.filter((p) => !more.some((m) => m.id === p.id))].slice(0, 6);
+    const face = Object.assign(new Image(), { src: marked ? `data:image/jpeg;base64,${this.pen.copy(b.id, b.img, 500)}` : b.img.src });
+    this.card = { kind: "change", label: "Change the picture", read_back: a.read_back, idea: a.change, shape: from?.c.shape ?? near(b.img), base: b, marked, where: marked ? this.pen.where(b.id) : "", photos, show: [{ id: b.id, img: face }], price: this.prices.change, at: performance.now(), tap: crypto.randomUUID() }; this.open("approve"); this.paint("approve");
+    return `The card is on the screen: the change to ${b.id}${marked ? " at the place they marked" : ""}, the price (about ${Math.round(this.card.price * 100)} cents) and the button. NOTHING has started. Only their tap on the button starts it.`;
+  }
   drop() { this.card = null; }
   drawCard(body, size) {
     const c = this.card; if (!c) return body.replaceChildren(); const price = money(c.price);
@@ -29,18 +42,19 @@ export class Pictures {
     body.card = c; const go = el("button", { className: "go", type: "button" }, el("b", { textContent: c.label ?? "Make the picture" }), el("span", { textContent: `about ${price}` })), not = el("button", { className: "not", type: "button", textContent: "Not now" });
     go.onclick = () => { if (performance.now() - c.at < 500 || this.card !== c) return; this.go(c); };                       // a card that jumped under a moving finger is not an approval
     not.onclick = () => { if (this.card !== c) return; this.drop(); this.close("approve"); this.tell("the person tapped Not now; the card is gone and nothing was started"); };
-    body.replaceChildren(el("div", { className: "ask" }, el("p", { className: "read", textContent: c.read_back || c.idea, dir: "auto" }), el("div", { className: "with" }, ...c.photos.map((p) => el("img", { src: p.img.src, alt: p.id, draggable: false })), el("i", { textContent: c.shape ?? "3:4" }))), el("div", { className: "yes" }, go, not)); this.fitCard(body);
+    body.replaceChildren(el("div", { className: "ask" }, el("p", { className: "read", textContent: c.read_back || c.idea, dir: "auto" }), el("div", { className: c.show ? "with one" : "with" }, ...(c.show ?? c.photos).map((p) => el("img", { src: p.img.src, alt: p.id, draggable: false })), ...(c.show ? [] : [el("i", { textContent: c.shape ?? "3:4" })]))), el("div", { className: "yes" }, go, not)); this.fitCard(body);
   }
   /** The button is always whole. The words get smaller first, then the photos step aside. */
   fitCard(body) { const a = body.querySelector(".ask"), read = a?.firstChild; if (!a) return; a.lastChild.hidden = false; read.style.fontSize = ""; const over = () => a.scrollHeight > a.clientHeight + 1; if (over()) read.style.fontSize = "15px"; if (over()) a.lastChild.hidden = true; if (over()) read.style.fontSize = "13px"; }
 
   // ---------- making ----------
   async go(c) {
-    this.drop(); this.close("approve"); const n = this.list.length + 1, id = `picture ${n}`, p = { n, id, c, state: "making", step: "planning", since: performance.now() }; this.list.push(p); this.open(id); this.paint(id);
+    this.drop(); this.close("approve"); this.pen.stop(); const n = this.list.length + 1, id = `picture ${n}`, p = { n, id, c, state: "making", step: "planning", since: performance.now() }; this.list.push(p); this.open(id, c.base?.id); this.paint(id);
     const { decisions, style } = this.context();
     try {
-      const r = await server(this.code, { do: "picture", tap: c.tap, call: this.call, n, quoted: c.price, ask: { idea: c.idea, read_back: c.read_back, shape: c.shape, photos: c.photos.map(({ id, name, use }) => ({ id, name, use })), decisions, style } });
-      p.key = r.id; this.tell(`the person tapped the button: ${id} is being made now, it takes about half a minute. It is not ready yet; you will be told`); await this.follow(p);
+      let mark; if (c.marked) { const { url } = await server(this.code, { do: "keep", name: "marked.jpg" }), body = await (await fetch(`data:image/jpeg;base64,${this.pen.copy(c.base.id, c.base.img, 1536)}`)).blob(), up = await fetch(url, { method: "PUT", headers: { "content-type": "image/jpeg" }, body }); if (!up.ok) throw new Error("the drawing did not go up"); mark = new URL(url).pathname.split("/").pop(); this.pen.clear(c.base.id); }
+      const r = await server(this.code, { do: "picture", kind: c.kind ?? "new", base: c.base?.name, mark, where: c.where, tap: c.tap, call: this.call, n, quoted: c.price, ask: { idea: c.idea, read_back: c.read_back, shape: c.shape, photos: c.photos.map(({ id, name, use }) => ({ id, name, use })), decisions, style } });
+      p.key = r.id; this.tell(`the person tapped the button: ${id} is being made now, ${c.base ? `it is ${c.base.id} with the change, ` : ""}it takes about half a minute. It is not ready yet; you will be told`); await this.follow(p);
     } catch (e) { this.lost(p, e.message === "too_many_today" ? "today's limit for test pictures is reached" : String(e.message || e)); }
   }
   async follow(p) {
@@ -59,11 +73,11 @@ export class Pictures {
   lost(p, why) { console.error("picture", why); p.state = "failed"; p.why = why; this.paint(p.id); this.tell(`${p.id} did not work, there is no picture (${String(why).slice(0, 120)}). Say so plainly and offer to try again`); }
 
   draw(body, p, size) {
-    if (!p) return; if (p.state === "ready") { if (body.firstChild?.src !== p.img.src) body.replaceChildren(el("img", { src: p.img.src, alt: p.c.read_back || "", draggable: false })); body.classList.remove("wait"); return; }
+    if (!p) return; if (p.state === "ready") { if (body.firstChild?.src !== p.img.src) body.replaceChildren(el("img", { src: p.img.src, alt: p.c.read_back || "", draggable: false })); body.classList.remove("wait"); this.pen.dress(p.id, body, p.img, size); return; }
     const t = Math.round((performance.now() - p.since) / 1000), words = p.state === "failed" ? "This one did not work" : p.step === "drawing" ? "Taking the picture" : "Planning the shot"; body.classList.toggle("wait", p.state !== "failed");
     body.replaceChildren(el("div", { className: "making" }, el("b", { textContent: p.state === "failed" ? "!" : `${t}s` }), ...(size.small ? [] : [el("span", { textContent: words })])));
   }
   /** Every picture in words, for the log. */
-  about() { return this.list.map((p) => `${p.id}: ${{ ready: "made and shown", making: "is being made right now, not ready", failed: "did not work, there is no picture" }[p.state]}. It was asked as: ${p.c.idea}`).join("\n"); }
+  about() { return this.list.map((p) => `${p.id}: ${{ ready: "made and shown", making: "is being made right now, not ready", failed: "did not work, there is no picture" }[p.state]}. ${p.c.base ? `It is ${p.c.base.id} with this change: ` : "It was asked as: "}${p.c.idea}`).join("\n"); }
   async settled(max) { const t = performance.now(); while (this.busy && performance.now() - t < max) await sleep(200); }
 }

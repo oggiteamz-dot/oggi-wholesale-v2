@@ -55,6 +55,11 @@ export class Space {
     if (id === "approve") { this.arrange({ panel: id, columns: phone ? C : Math.min(C, Math.ceil(430 / this.cw)), rows: clamp(Math.ceil((phone ? 350 : 390) / this.ch), 3, R), place: phone ? "" : "center" }); this.pushed = were.filter((p) => p.faint); return; }                     // they come back when the card is gone
     const rows = Math.max(3, Math.round(R * (phone && R > 7 ? .74 : 1))); this.arrange({ panel: id, rows, columns: clamp(Math.round(rows * this.ch * ratio / this.cw), 2, phone ? C : Math.ceil(C * .62)) });
   }
+  /** Before and after, side by side: half of the screen each, the rest steps back. */
+  pair(id, old) {
+    const C = this.cols, R = this.rows, w = Math.min(Math.floor(C / 2), Math.ceil(R * this.ch * .8 / this.cw)), h = C < 8 ? Math.min(R, Math.max(3, Math.round(w * this.cw / .68 / this.ch))) : R, r = Math.floor((R - h) / 2) + 1; this.show(id);
+    this.set([{ panel: old, column: 1, row: r, columns: w, rows: h }, { panel: id, column: w + 1, row: r, columns: w, rows: h }]);
+  }
   hide(...ids) {
     this.keep(); for (const id of ids) { const p = this.all.get(id); if (!p) continue; this.all.delete(id); this.eye.unobserve(p.el); p.el.classList.add("gone"); p.el.inert = true; setTimeout(() => p.el.remove(), 420); if (this.grab?.p === p) this.grab = null; }
     if (ids.includes("approve")) { for (const p of this.pushed ?? []) if (this.all.get(p.id) === p) p.faint = false; if (this.pushed?.length) for (const p of this.full) p.mine = false; this.pushed = null; }

@@ -133,6 +133,7 @@ export class Call {
     if (c.turnComplete) { this.inTurn = false; this.talking = false; this.ev("estalon_done", { sound_left: +Math.max(0, this.nextAt - this.ctx.currentTime).toFixed(2) }); }
   }
   words(who, text) {
+    text = text.replace(/<\/?[a-z]{1,8}>/gi, "");                              // the written form of its speech sometimes carries a stray tag
     const last = this.record[this.record.length - 1];
     if (last?.who === who) last.text += text; else this.record.push({ who, text, t: +this.now().toFixed(2) });
     this.o.onWords?.(who, this.record[this.record.length - 1].text);

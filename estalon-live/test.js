@@ -3,6 +3,7 @@
 import { Call, onTick, sleep as wait } from "./live.js";
 import { Photos } from "./photos.js";
 import { Pictures } from "./pictures.js";
+import { Pen } from "./pen.js";
 import { Space, tiles } from "./space.js";
 
 const $ = (s) => document.querySelector(s), P = new URLSearchParams(location.hash.slice(1));
@@ -65,7 +66,7 @@ function drawTalk(body, size) {
   while (box.scrollHeight > body.clientHeight + 1 && box.children.length > 1) box.firstChild.remove();                       // whole sentences only, the newest at the bottom
 }
 /** A photo fills its panel, unless that would cut away more than a quarter of it: then it is shown whole. */
-function drawPhoto(body, p, size) { if (!p) return; if (body.firstChild?.src !== p.img.src) body.replaceChildren(el("img", { src: p.img.src, alt: "", draggable: false })); const a = p.img.naturalWidth / p.img.naturalHeight, b = size.w / size.h; body.firstChild.classList.toggle("whole", !size.small && Math.min(a / b, b / a) < .75); }
+function drawPhoto(body, p, size, pen, id) { if (!p) return; if (body.firstChild?.src !== p.img.src) body.replaceChildren(el("img", { src: p.img.src, alt: "", draggable: false })); const a = p.img.naturalWidth / p.img.naturalHeight, b = size.w / size.h; body.firstChild.classList.toggle("whole", pen.on === id || pen.has(id) || (!size.small && Math.min(a / b, b / a) < .75)); pen.dress(id, body, p.img, size); }
 function drawBrief(body, size) {
   const b = call.brief, got = FACTS.filter(([k]) => b[k]); if (size.small) return sign(body, got.length, got.length === 1 ? "fact" : "facts"); body.innerHTML = "";
   if (!got.length) return body.append(Object.assign(document.createElement("p"), { className: "say", textContent: "It fills in while you talk" }));
@@ -141,7 +142,7 @@ T["2s"] = async () => {
   await at(51); call.meEnd = performance.now(); call.waitingFirst = !call.talking; await quietNow(2500, 25000); return done(raw ? "test2-raw" : "test2");
 };
 async function talk() {                                   // the person's own voice, as long as they want
-  title = "Talk to Estalon"; let mine, me, told, art; const last = {};
+  title = "Talk to Estalon"; let mine, me, told, art, pen; const last = {};
   const id = (x) => { const t = String(x ?? "").toLowerCase().replace(/[_-]+/g, " ").trim(), n = /(photo|picture|image)\D*(\d+)/.exec(t); if (n) return `${n[1] === "photo" ? "photo" : "picture"} ${+n[2]}`; return { photos: "uploader", "your photos": "uploader", uploader: "uploader", brief: "brief", "live brief": "brief", "style guide": "style_guide", style: "style_guide", talk: "talk", transcript: "talk", "what we said": "talk", cost: "cost", "this call": "cost", "approval card": "approve", card: "approve", approval: "approve", everything: "everything", all: "everything", "every photo": "every photo", "each photo": "every photo" }[t] ?? t; };
   const there = (x) => (x === "approve" ? art.card : NAMES[x]) || (x.startsWith("photo ") && mine.list[x.slice(6) - 1]) || (x.startsWith("picture ") && art.get(x)), every = () => mine.list.map((_, i) => `photo ${i + 1}`);
   /** One order from the voice. The answer is always what is really on the screen afterwards. */
@@ -161,21 +162,26 @@ async function talk() {                                   // the person's own vo
   const about = () => [mine?.list.length ? `THE PHOTOS THEY GAVE:\n${mine.about()}` : "", art?.list.length ? `PICTURES MADE IN THIS CALL:\n${art.about()}` : "", art?.card ? `WAITING FOR THEIR TAP (not started): ${art.card.idea}` : ""].filter(Boolean).join("\n");
   const acts = {
     propose_picture: (a) => art.propose(a),
+    propose_change: (a) => art.change({ ...a, picture: id(a.picture) }),
+    pen: (a) => { if (a.on === false) { pen.stop(); return "The pen is away."; } const x = id(a.panel); if (!seen(x)) return `There is no ${x} to draw on.`; if (a.clear) pen.clear(x); pen.start(x); return `The pen is on ${x}; they can draw with a finger now. You will see the marks.`; },
     look_at: (a, s) => { const x = id(a.panel), p = seen(x); if (!p) return there(x) ? `${x} cannot be looked at.` : `There is no ${x}. ${mine.list.length} photos and ${art.list.length} pictures are here.`; s.show(`[screen] ${x}, sharp, before your eyes.`, [p]); return `You see ${x} now. Answer from it.${x.startsWith("photo ") && mine.list[x.slice(6) - 1]?.look ? ` Facts: ${mine.list[x.slice(6) - 1].look}` : ""}`; },
   };
   await begin({ showBrief: true, screen, screenNow: () => (space ? [space.tell()] : undefined), acts, about, eyes, made: () => art?.list.map((p) => ({ n: p.n, id: p.key, state: p.state, usd: p.usd, seconds: p.seconds, idea: p.c.idea })), onBrief: () => { space?.touch("brief"); space?.paint("brief"); }, onWords: (who, text) => { caption = { who, text }; space?.paint("talk"); } });
   const paid = (usd) => { me.side = (me.side || 0) + usd; };
   const limit = Number(P.get("tokens") || 8000); me = call;
   mine = new Photos({ code, see: (text, pics, say) => me.see(text, pics, say), paid, facts: (t) => me.active?.note(`[screen] What is in the photos, exactly:\n${t}`), back: () => me.wake(), look: (n) => { space?.show(`photo ${n}`); glance(); hand(); }, change: () => { space?.touch("uploader"); space?.paint("uploader"); } });
-  art = window.art = new Pictures({ code, photo: (x) => { const i = id(x), p = i.startsWith("photo ") ? mine.list[i.slice(6) - 1] : i.startsWith("picture ") ? art.get(i) : null; return p?.name ? { id: i, name: p.name, img: p.img } : null; },
-    open: (x) => { if (!space) return; if (x === "approve" || !space.all.has(x)) { const [w, h] = String(x === "approve" ? "" : art.get(x)?.c.shape ?? "3:4").split(":"); space.feature(x, w / h || .75); } me.panels = space.open.map((p) => p.id); }, close: (x) => space?.hide(x), paint: (x) => space?.paint(x), paid,
+  pen = window.pen = new Pen({ name: nameOf, repaint: (x) => space?.paint(x), front: (x) => { if (!space) return; const p = space.all.get(x); if (!p || p.faint || p.w * p.h < space.cols * space.rows * .3) front(x); },
+    seen: (x, where, data) => me.see(`the person drew on ${x} (${where}). The bright green line is their mark; it is not part of the picture. Wait for what they say about it`, [{ id: `${x} with their mark`, data }]) });
+  const front = (x) => { const p = x.startsWith("photo ") ? mine.list[x.slice(6) - 1] : art.get(x), [w, h] = p?.img ? [p.img.naturalWidth, p.img.naturalHeight] : String(x === "approve" ? "" : p?.c?.shape ?? "3:4").split(":"); space.feature(x, w / h || .75); };
+  art = window.art = new Pictures({ pen, code, photo: (x) => { const i = id(x), p = i.startsWith("photo ") ? mine.list[i.slice(6) - 1] : i.startsWith("picture ") ? art.get(i) : null; return p?.name ? { id: i, name: p.name, img: p.img } : null; },
+    open: (x, beside) => { if (!space) return; if (x === "approve" || !space.all.has(x)) { if (beside && space.all.has(beside) && !space.all.get(beside).faint) space.pair(x, beside); else front(x); } me.panels = space.open.map((p) => p.id); }, close: (x) => space?.hide(x), paint: (x) => space?.paint(x), paid,
     tell: (t) => me.tell(t), see: (t, pics, say) => me.see(t, pics, say), context: () => ({ decisions: [...me.ledger.map((x) => x.text), ...me.record.slice(me.logged).filter((x) => x.who === "me").map((x) => `(their words) ${x.text.trim()}`)].join("\n"), style: "" }) }); if (me.prices) art.prices = me.prices;
   // after the person moved something by hand, Estalon learns it, once things are quiet
   const hand = () => { clearTimeout(told); told = setTimeout(() => { if (space) me.active?.note(`[screen] the person changed the screen by hand. ${space.tell()}`); me.panels = space?.open.map((p) => p.id) ?? []; }, 1500); };
   space = new Space({ name: nameOf, hand, busy: (x) => (x === "uploader" && mine.busy > 0) || x === "approve" || (x.startsWith("picture ") && art.get(x)?.state === "making"),
     area: () => { const { k, y } = lie(), w = innerWidth, top = Math.max(62, y + 96 * k), side = w < 700 ? 8 : 24; return { x: side, y: top, w: w - side * 2, h: Math.max(250, y + 1120 * k - top) }; },
     orb: () => { const { k, x, y } = lie(); return { x: x + W / 2 * k, y: y + 1358 * k }; },
-    draw: (x, b, s) => x === "brief" ? drawBrief(b, s) : x === "uploader" ? mine.draw(b, s) : x === "style_guide" ? drawStyle(b, s) : x === "talk" ? drawTalk(b, s) : x === "cost" ? drawCost(b, s) : x === "approve" ? art.drawCard(b, s) : x.startsWith("picture ") ? art.draw(b, art.get(x), s) : drawPhoto(b, mine.list[x.slice(6) - 1], s),
+    draw: (x, b, s) => x === "brief" ? drawBrief(b, s) : x === "uploader" ? mine.draw(b, s) : x === "style_guide" ? drawStyle(b, s) : x === "talk" ? drawTalk(b, s) : x === "cost" ? drawCost(b, s) : x === "approve" ? art.drawCard(b, s) : x.startsWith("picture ") ? art.draw(b, art.get(x), s) : drawPhoto(b, mine.list[x.slice(6) - 1], s, pen, x),
     left: (x) => { me.panels = me.panels.filter((y) => y !== x); me.note(`"${x}" was not used for a while and left the screen. Nothing in it is lost; open it again when it is needed`); },
     log: (what) => { const r = space?.tell(); if (!space || space.grab || (what === "layout" && r === last.r)) return; last.r = r; me.ev("screen", { what, now: r }); } });
   window.space = space; const clockOf = setInterval(() => { space?.paint("cost"); for (const p of art.list) if (p.state === "making") space?.paint(p.id); }, 1000);
