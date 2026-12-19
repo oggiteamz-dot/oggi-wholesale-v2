@@ -6,10 +6,13 @@ function (`estalon-live`), its own database schema (`estalon_live`) and its own 
 
 Phase 0 = five proof tests, on the Hadi Test Store only. This page is a throwaway test page, not the design.
 
-- `space.js` the adaptive screen (Hadi's design, Dec 19): panels are put together like a collage, tall and wide mixed, not the same twice in a row.
-  Hold one and the others get out of its way; resize by the corner or by pinching; or ask Estalon (`arrange_panel`). A phone keeps two readable
-  panels, a wide screen four; what matters less shrinks to about a tenth, barely visible. Not used for 40 s: it shrinks. 40 s more: it leaves.
-  Never one that is uploading, held, placed by hand, or the only one. Nothing in a panel is lost.
+- `space.js` the screen as a grid of squares (Hadi's design, Dec 19): 6 across on a phone, more on a wide screen. A panel is one square, the whole
+  screen, or any block in between; as many as there are squares fit together, all visible, never overlapping. Estalon lays them out by itself,
+  uneven and different each time. The person moves and resizes by hand (it snaps) or by voice: `arrange_panel`, `set_screen`, `undo_screen`. Who
+  moves has priority, the others make room. Every order is answered with what is really on the screen, so the voice never claims something that
+  is not there. Only a full-screen panel, or being asked, makes others barely visible. A crowded screen lets go of what nobody used for 80 s.
+  Panels: brief, uploader, style_guide, talk, cost, and every photo by itself ("photo 2"). A new one needs a name in NAMES, a line in KINDS, a
+  branch in `draw`, and its name in the server's PANEL text.
 - `photos.js` the real photo box: one tap on "Add" opens the phone's picker, and the photos go to the private storage.
   Estalon is told how many photos arrived. It does not look at the pictures yet (Phase 1).
 - In "Talk to Estalon" only the End call button ends the call. Until Dec 18 a tap anywhere on the picture did, so tapping the photo box hung up.

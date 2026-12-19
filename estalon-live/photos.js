@@ -4,8 +4,8 @@ import { server, sleep } from "./live.js";
 import { tiles } from "./space.js";
 
 export class Photos {
-  constructor({ code, note, back, change }) {
-    Object.assign(this, { code, note, change, list: [], busy: 0, told: 0 });
+  constructor({ code, note, back, change, look }) {
+    Object.assign(this, { code, note, change, look, list: [], busy: 0, told: 0 });
     const el = this.el = document.createElement("label"), input = document.createElement("input"); el.className = "add"; el.innerHTML = "<b>+</b><span>Add</span>";
     Object.assign(input, { type: "file", multiple: true, accept: "image/*" }); input.setAttribute("aria-label", "Add your photos");
     input.onchange = () => { back(); this.add([...input.files]); input.value = ""; }; input.oncancel = back; el.append(input);
@@ -16,11 +16,12 @@ export class Photos {
   /** Shows as many photos as fit, and always the Add tile. */
   draw(body, size) {
     let box = body.querySelector(".tiles"); if (!box) { body.innerHTML = '<p class="say"></p><div class="tiles"></div>'; box = body.lastChild; box.append(this.el); }
+    body.classList.toggle("only", !!(size.small || size.low)); if (size.small || size.low) size = { ...size, h: size.h + 8 };                           // very small: no words, just the tiles
     const say = body.firstChild; say.textContent = this.words(); say.classList.toggle("bad", !!this.failed);
-    const n = this.list.length, room = tiles(box, n + 1, { w: size.w, h: size.h - say.offsetHeight - 8 }), shown = room >= n + 1 ? n : Math.max(0, room - 1);
+    const n = this.list.length, room = tiles(box, n + 1, { w: size.w, h: size.h - say.offsetHeight - 8 }, size.small ? 5 : 8), shown = room >= n + 1 ? n : Math.max(0, room - 1);
     const want = this.list.slice(0, shown); for (const i of [...box.querySelectorAll("img")]) if (!want.some((p) => p.img === i)) i.remove();
-    want.forEach((p) => { p.img.className = p.state === "up" ? "" : "wait"; p.img.alt = "Your photo"; p.img.draggable = false; if (p.img.parentNode !== box) box.insertBefore(p.img, this.el); });
-    this.el.firstChild.textContent = n > shown ? `+${n - shown}` : "+";
+    want.forEach((p) => { p.img.className = p.state === "up" ? "" : "wait"; p.img.alt = `Photo ${this.list.indexOf(p) + 1}. Tap to open it`; p.img.draggable = false; p.img.onclick = () => this.look(this.list.indexOf(p) + 1); if (p.img.parentNode !== box) box.insertBefore(p.img, this.el); });
+    this.el.firstChild.textContent = n > shown ? (shown ? `+${n - shown}` : n) : "+";
   }
   add(files) {
     for (const p of this.list) if (p.state === "failed") p.state = "waiting";          // adding again also retries what did not go up

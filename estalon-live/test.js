@@ -47,19 +47,34 @@ function lie() { const b = stage.getBoundingClientRect(), k = Math.min(b.width /
 /** In a real call the panels are real things on the page. Their places are drawn behind them, so the recording shows them too. */
 function shadows() {
   const { k, x, y } = lie();
-  for (const p of space.open) { const b = p.el.getBoundingClientRect(), X = (b.left - x) / k, Y = (b.top - y) / k; const seen = Number(getComputedStyle(p.el).opacity); if (!p.faint && seen < .97) continue; g.globalAlpha = p.faint ? .18 : 1; box(X + 4, Y + 4, b.width / k - 8, b.height / k - 8, p.faint ? 8 : 36, "#fff", "#d6d6dc"); if (!p.faint) { font(600, 24); g.fillStyle = "#6e6e77"; g.fillText(NAMES[p.id], X + 24, Y + 44); } g.globalAlpha = 1; }
+  for (const p of space.open) { const b = p.el.getBoundingClientRect(), X = (b.left - x) / k, Y = (b.top - y) / k; const seen = Number(getComputedStyle(p.el).opacity); if (!p.faint && seen < .97) continue; g.globalAlpha = p.faint ? .18 : 1; box(X + 4, Y + 4, b.width / k - 8, b.height / k - 8, p.faint ? 8 : 36, "#fff", "#d6d6dc"); if (!p.faint && b.width > 92 && b.height > 60) { font(600, 22); g.fillStyle = "#6e6e77"; g.save(); g.beginPath(); g.rect(X + 8, Y + 8, b.width / k - 16, b.height / k - 16); g.clip(); g.fillText(nameOf(p.id), X + 24, Y + 44); g.restore(); } g.globalAlpha = 1; }
 }
-const NAMES = { brief: "Live brief", uploader: "Your photos", style_guide: "Style guide" }, FACTS = [["client", "Client"], ["part", "For"], ["items", "Items"], ["make", "To make"], ["style", "Style"], ["note", "Note"]];
-function drawBrief(body) {
-  const b = call.brief, got = FACTS.filter(([k]) => b[k]); body.innerHTML = "";
+const NAMES = { brief: "Live brief", uploader: "Your photos", style_guide: "Style guide", talk: "Our talk", cost: "This call" }, nameOf = (id) => NAMES[id] ?? id[0].toUpperCase() + id.slice(1);
+const FACTS = [["client", "Client"], ["part", "For"], ["items", "Items"], ["make", "To make"], ["style", "Style"], ["note", "Note"]], el = (tag, o = {}) => Object.assign(document.createElement(tag), o);
+/** The smallest form of a panel: one big sign and one word. */
+const sign = (body, big, word) => body.replaceChildren(el("b", { className: "big", textContent: big }), el("span", { className: "word", textContent: word }));
+const centsOf = (u = {}) => ((u.text_in || 0) * .75 + (u.audio_in || 0) * 3 + (u.image_in || 0) + (u.text_out || 0) * 4.5 + (u.audio_out || 0) * 12) / 1e4;   // Google's list price, Dec 18 2026
+function drawCost(body, size) {
+  const c = centsOf(call.used), t = clock(call.now()), m = c < 100 ? `${c.toFixed(c < 10 ? 1 : 0)}¢` : `$${(c / 100).toFixed(2)}`; if (size.small || size.h < 70) return sign(body, m, t);
+  body.replaceChildren(el("b", { className: "big", textContent: m }), el("p", { className: "say", textContent: `${t} so far` }));
+}
+function drawTalk(body, size) {
+  const said = call.record.filter((r) => r.who !== "screen" && r.text.trim()); if (size.small) return sign(body, "”", "Talk");
+  const box = el("div", { className: "lines" }); for (const r of said.slice(-12)) box.append(el("p", { className: r.who, textContent: r.text.trim(), dir: "auto" })); if (!said.length) box.append(el("p", { className: "say", textContent: "Nothing yet" })); body.replaceChildren(box);
+  while (box.scrollHeight > body.clientHeight + 1 && box.children.length > 1) box.firstChild.remove();                       // whole sentences only, the newest at the bottom
+}
+function drawPhoto(body, p) { if (!p) return; if (body.firstChild?.src !== p.img.src) body.replaceChildren(el("img", { src: p.img.src, alt: "", draggable: false })); }
+function drawBrief(body, size) {
+  const b = call.brief, got = FACTS.filter(([k]) => b[k]); if (size.small) return sign(body, got.length, got.length === 1 ? "fact" : "facts"); body.innerHTML = "";
   if (!got.length) return body.append(Object.assign(document.createElement("p"), { className: "say", textContent: "It fills in while you talk" }));
   const dl = document.createElement("dl"); for (const [k, n] of got) { const d = document.createElement("div"); d.append(Object.assign(document.createElement("dt"), { textContent: n }), Object.assign(document.createElement("dd"), { textContent: b[k], dir: "auto" })); dl.append(d); } body.append(dl);
   // never cut a line in half: first tighter, then the last facts wait until the panel is bigger
   const over = () => dl.scrollHeight > body.clientHeight + 1; if (over()) dl.className = "tight"; for (let i = dl.children.length - 1; i > 0 && over(); i--) dl.children[i].hidden = true;
 }
 function drawStyle(body, size) {
+  body.classList.toggle("only", !!size.small); body.classList.toggle("flat", !!size.low);
   if (!body.firstChild) { body.innerHTML = '<div class="tiles"></div><div class="sw"></div>'; for (const i of [1, 2, 3]) body.firstChild.append(Object.assign(new Image(), { src: `./img/${i}.jpg`, alt: "The look", draggable: false })); for (const c of ["#e9e9ea", "#f4efe6", "#9db7cf", "#2c2f36"]) { const i = document.createElement("i"); i.style.background = c; body.lastChild.append(i); } }
-  const room = tiles(body.firstChild, 3, { w: size.w, h: size.h - 36 }); [...body.firstChild.children].forEach((x, i) => (x.hidden = i >= room));
+  const room = tiles(body.firstChild, 3, { w: size.w, h: size.h - (size.low ? 0 : 36) }, 8, 34); [...body.firstChild.children].forEach((x, i) => (x.hidden = i >= room));
 }
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 onTick(draw);
@@ -124,22 +139,36 @@ T["2s"] = async () => {
   await at(51); call.meEnd = performance.now(); call.waitingFirst = !call.talking; await quietNow(2500, 25000); return done(raw ? "test2-raw" : "test2");
 };
 async function talk() {                                   // the person's own voice, as long as they want
-  title = "Talk to Estalon"; let mine;
-  await begin({ showBrief: true, onBrief: () => { space?.touch("brief"); space?.paint("brief"); }, onPanel: (name, a) => { if (!space) return; if (name === "arrange_panel") space.arrange(a); else if (name === "open_panel") space.show(a.panel); else space.hide(a.panel); } });
-  const limit = Number(P.get("tokens") || 8000), me = call, last = {};
-  mine = new Photos({ code, note: (text) => me.note(text), back: () => me.wake(), change: () => { space?.touch("uploader"); space?.paint("uploader"); } });
-  space = new Space({ names: NAMES, busy: (id) => id === "uploader" && mine.busy > 0,
-    area: () => { const { k, y } = lie(), w = innerWidth, top = Math.max(66, y + 100 * k), side = w < 700 ? 12 : 28; return { x: side, y: top, w: w - side * 2, h: Math.max(250, y + 1120 * k - top) }; },
+  title = "Talk to Estalon"; let mine, me, told; const last = {};
+  const id = (x) => { const t = String(x ?? "").toLowerCase().replace(/[_-]+/g, " ").trim(), n = /photo\D*(\d+)/.exec(t); if (n) return `photo ${+n[1]}`; return { photos: "uploader", "your photos": "uploader", uploader: "uploader", brief: "brief", "live brief": "brief", "style guide": "style_guide", style: "style_guide", talk: "talk", transcript: "talk", "what we said": "talk", cost: "cost", "this call": "cost", everything: "everything", all: "everything", "every photo": "every photo", "each photo": "every photo" }[t] ?? t; };
+  const there = (x) => NAMES[x] || (x.startsWith("photo ") && mine.list[x.slice(6) - 1]), every = () => mine.list.map((_, i) => `photo ${i + 1}`);
+  /** One order from the voice. The answer is always what is really on the screen afterwards. */
+  const screen = (name, a) => {
+    if (!space) return "not ready yet"; const x = id(a.panel), many = x === "every photo" ? every() : null; let no = "";
+    if (name === "undo_screen") space.undo();
+    else if (name === "set_screen") { const l = (a.panels ?? []).map((p) => ({ ...p, panel: id(p.panel) })).filter((p) => there(p.panel) || (no += ` There is no ${p.panel}.`, false)); if (l.length) space.set(l); }
+    else if (name === "open_panel") { const l = many ?? (x === "everything" ? [...Object.keys(NAMES), ...every()] : [x]); const ok = l.filter(there); if (ok.length) space.show(...ok); if (ok.length < l.length || !l.length) no = ` There is no ${x}; the person has given ${mine.list.length} photos.`; }
+    else if (name === "close_panel") space.hide(...(many ?? (x === "everything" ? space.open.map((p) => p.id) : [x])));
+    else if (x === "everything") space.arrange({ ...a, panel: x }); else if (there(x)) space.arrange({ ...a, panel: x, next_to: a.next_to ? id(a.next_to) : "" }); else no = ` There is no ${x}.`;
+    me.panels = space.open.map((p) => p.id); return space.tell() + no;
+  };
+  await begin({ showBrief: true, screen, screenNow: () => (space ? [space.tell()] : undefined), onBrief: () => { space?.touch("brief"); space?.paint("brief"); }, onWords: (who, text) => { caption = { who, text }; space?.paint("talk"); } });
+  const limit = Number(P.get("tokens") || 8000); me = call;
+  mine = new Photos({ code, note: (text) => me.note(text), back: () => me.wake(), look: (n) => { space?.show(`photo ${n}`); hand(); }, change: () => { space?.touch("uploader"); space?.paint("uploader"); } });
+  // after the person moved something by hand, Estalon learns it, once things are quiet
+  const hand = () => { clearTimeout(told); told = setTimeout(() => { if (space) me.active?.note(`[screen] the person changed the screen by hand. ${space.tell()}`); me.panels = space?.open.map((p) => p.id) ?? []; }, 1500); };
+  space = new Space({ name: nameOf, hand, busy: (x) => x === "uploader" && mine.busy > 0,
+    area: () => { const { k, y } = lie(), w = innerWidth, top = Math.max(62, y + 96 * k), side = w < 700 ? 8 : 24; return { x: side, y: top, w: w - side * 2, h: Math.max(250, y + 1120 * k - top) }; },
     orb: () => { const { k, x, y } = lie(); return { x: x + W / 2 * k, y: y + 1358 * k }; },
-    draw: { brief: drawBrief, uploader: (b, s) => mine.draw(b, s), style_guide: drawStyle },
-    left: (id) => { me.panels = me.panels.filter((x) => x !== id); me.note(`"${NAMES[id]}" was not used for a while and left the screen. Nothing in it is lost; open it again when it is needed`); },
-    log: (what) => { const r = (space?.open ?? []).map((p) => [p.id, p.faint ? "tiny" : [p.x, p.y, p.w, p.h].map(Math.round).join(",")].join(" ")).join(" / "); if (what === "layout" && r === last.r) return; last.r = r; if (!space?.grab) me.ev("screen", { what, now: r }); } });
-  for (const id of me.panels) space.show(id); window.space = space;
+    draw: (x, b, s) => x === "brief" ? drawBrief(b, s) : x === "uploader" ? mine.draw(b, s) : x === "style_guide" ? drawStyle(b, s) : x === "talk" ? drawTalk(b, s) : x === "cost" ? drawCost(b, s) : drawPhoto(b, mine.list[x.slice(6) - 1]),
+    left: (x) => { me.panels = me.panels.filter((y) => y !== x); me.note(`"${x}" was not used for a while and left the screen. Nothing in it is lost; open it again when it is needed`); },
+    log: (what) => { const r = space?.tell(); if (!space || space.grab || (what === "layout" && r === last.r)) return; last.r = r; me.ev("screen", { what, now: r }); } });
+  window.space = space; const clockOf = setInterval(() => space?.paint("cost"), 1000);
   await call.openMic();
   const t = setInterval(() => { if (me.heavy(limit)) me.swap("size"); }, 2000), end = $("#end"); end.hidden = false;
   // only this button ends the call; a tap on the picture does nothing
   end.onclick = async () => {
-    end.hidden = true; clearInterval(t); space.remove(); space = null; show("Saving…", "");
+    end.hidden = true; clearInterval(t); clearInterval(clockOf); clearTimeout(told); space.remove(); space = null; show("Saving…", "");
     try { await mine.settled(20000); const r = await done("talk"); show("Call saved", `It cost about $${r.usd.toFixed(3)}. Photos uploaded: ${mine.up}.`); menu(true); }
     catch (e) { console.error(e); show("The call was not saved", String(e.message || e)); menu(true); }
     finally { mine.remove(); }

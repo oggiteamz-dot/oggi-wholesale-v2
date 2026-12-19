@@ -145,14 +145,14 @@ export class Call {
       if (!cue) { const stop = /[.!?]\s/.exec((this.said || "").slice(c.mark ?? 0)); if (!stop && !all) return; const end = (c.mark ?? 0) + (stop ? stop.index + 2 : 0); if (this.waiting[1]) this.waiting[1].mark = end; }
       let at = cue ? heard.indexOf(cue, from) : from; if (at < 0 && word.length > 3) at = heard.indexOf(word, from); if (at < 0 && !all) return;
       this.waiting.shift(); if (this.waiting[0]) this.waiting[0].after = at < 0 ? from : at + 1;
-      sleep(Math.max(0, (this.nextAt - this.ctx.currentTime) * 1000)).then(() => this.panel(c.name, c.args, at < 0 ? "end" : "word"));
+      sleep(Math.max(0, (this.nextAt - this.ctx.currentTime) * 1000)).then(() => c.done(this.panel(c.name, c.args, at < 0 ? "end" : "word")));
     }
   }
   panel(name, a, how = "now") {
-    if (name === "arrange_panel") { if (a.panel !== "everything" && !this.panels.includes(a.panel)) this.panels.push(a.panel); this.ev("arrange", { ...a, how }); this.o.onPanel?.(name, a); return; }
+    if (this.o.screen) { const mid = this.speaking, now = this.o.screen(name, a); this.ev("panel", { what: name, panel: a.panel, how, while_talking: mid }); return now; }   // a real call: the screen answers with what is really on it
     const open = this.panels.includes(a.panel), mid = this.speaking;
     if (name === "open_panel" && !open) this.panels.push(a.panel); if (name === "close_panel") this.panels = this.panels.filter((p) => p !== a.panel);
-    this.ev("panel", { what: name, panel: a.panel, how, while_talking: mid }); this.o.onPanel?.(name, a);
+    this.ev("panel", { what: name, panel: a.panel, how, while_talking: mid });
   }
   count(s, u) {
     s.size = u.promptTokenCount || (u.promptTokensDetails ?? []).reduce((a, x) => a + (x.tokenCount || 0), 0) || s.size;   // how much this session is carrying now
@@ -161,12 +161,13 @@ export class Call {
     g.text_out += by(u.responseTokensDetails, "TEXT") + (u.thoughtsTokenCount || 0); g.audio_out += by(u.responseTokensDetails, "AUDIO"); g.turns++;
   }
   tool(s, f) {
-    const a = f.args ?? {}; let result = "ok";
+    const a = f.args ?? {}, done = (result) => s.send({ toolResponse: { functionResponses: [{ id: f.id, name: f.name, response: { result: result || "ok", scheduling: "SILENT" } }] } });
     if (f.name === "update_brief") { Object.assign(this.brief, a); if (this.o.showBrief && !this.panels.includes("brief")) this.panel("open_panel", { panel: "brief" }, "by itself"); this.o.onBrief?.(); }
-    else if (a.cue || this.moved) (this.waiting ??= []).push({ name: f.name, args: a });   // the second and third move of one answer wait for their words
-    else { this.moved = true; this.panel(f.name, a); }
+    else if (this.o.screen && !/^(open|close)_panel$/.test(f.name)) { done(this.panel(f.name, a)); return this.ev("tool", { name: f.name, args: a }); }                 // moving and resizing: at once
+    else if (a.cue || this.moved) { (this.waiting ??= []).push({ name: f.name, args: a, done }); return this.ev("tool", { name: f.name, args: a }); }   // the second and third move of one answer wait for their words
+    else { this.moved = true; done(this.panel(f.name, a)); return this.ev("tool", { name: f.name, args: a }); }
     this.ev("tool", { name: f.name, args: a });
-    s.send({ toolResponse: { functionResponses: [{ id: f.id, name: f.name, response: { result, scheduling: "SILENT" } }] } });
+    done();
   }
   note(text) { this.ev("note", { text }); this.record.push({ who: "screen", text, t: +this.now().toFixed(2) }); this.active?.note(`[screen] ${text}`); }
 
@@ -207,7 +208,7 @@ export class Call {
       const { log } = await server(this.o.code, { do: "log", record: this.text(from), previous: this.log });
       this.log = `${log}\nLIVE BRIEF: ${JSON.stringify(this.brief)}`; this.ev("swap_log", { ms: Math.round(performance.now() - t), log: this.log });
       const s = this.make(String.fromCharCode(66 + this.swaps));
-      const r = await s.open(this.o.code, { lang: this.o.lang, voice: this.o.voice, model: this.o.model, blocking: this.o.blocking, swap: true, log: this.log, panels: this.panels });
+      const r = await s.open(this.o.code, { lang: this.o.lang, voice: this.o.voice, model: this.o.model, blocking: this.o.blocking, swap: true, log: this.log, panels: this.o.screenNow?.() ?? this.panels });
       this.ev("swap_ready", r);
       // a real pause: Estalon has finished, its sound has played out, and the person has been quiet for a moment
       const since = performance.now();
