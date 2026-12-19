@@ -159,7 +159,7 @@ export class Call {
   }
   count(s, u) {
     const all = u.promptTokenCount || (u.promptTokensDetails ?? []).reduce((a, x) => a + (x.tokenCount || 0), 0), by = (list, k) => (list ?? []).filter((x) => x.modality === k).reduce((a, x) => a + (x.tokenCount || 0), 0), g = (this.used ??= { text_in: 0, audio_in: 0, image_in: 0, text_out: 0, audio_out: 0, turns: 0 });
-    if (all) { s.pics = by(u.promptTokensDetails, "IMAGE") + by(u.promptTokensDetails, "VIDEO"); s.size = all - s.pics; }   // how much talk this session is carrying now; pictures are counted apart, or a few photos would force a change of session
+    if (all) { s.pics = by(u.promptTokensDetails, "IMAGE") + by(u.promptTokensDetails, "VIDEO"); s.size = all - s.pics; s.base ??= s.size; }   // how much talk this session is carrying now; pictures are counted apart, or a few photos would force a change of session
     g.text_in += by(u.promptTokensDetails, "TEXT"); g.audio_in += by(u.promptTokensDetails, "AUDIO"); g.image_in += by(u.promptTokensDetails, "IMAGE") + by(u.promptTokensDetails, "VIDEO");
     g.text_out += by(u.responseTokensDetails, "TEXT") + (u.thoughtsTokenCount || 0); g.audio_out += by(u.responseTokensDetails, "AUDIO"); g.turns++;
   }
@@ -211,7 +211,7 @@ export class Call {
 
   /** Time for a fresh session? By how much it carries, not by the clock: silence weighs nothing. The clock is only the safety limit, because the
    *  voice service ends a session at 15 minutes. */
-  heavy(tokens = 8000, seconds = 720) { const now = performance.now(); return now > (this.notBefore || 0) && ((this.active?.size || 0) >= tokens || (this.active?.pics || 0) > 12000 || now - this.began > seconds * 1000); }
+  heavy(tokens = 8000, seconds = 720) { const now = performance.now(), s = this.active, fixed = Math.max(0, (s?.base || 0) - 2600); return now > (this.notBefore || 0) && ((s?.size || 0) >= tokens + fixed || (this.active?.pics || 0) > 12000 || now - this.began > seconds * 1000); }
   /** Seamless change of session: write the log, open the new one behind the curtain, wait for a real pause, switch. */
   async swap(why = "time") {
     if (this.swapping) return; this.swapping = true;
