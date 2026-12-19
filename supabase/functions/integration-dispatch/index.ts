@@ -17,13 +17,9 @@
 // Supabase injects into every edge function's environment automatically
 // (SUPABASE_SERVICE_ROLE_KEY), which is never shipped to the browser.
 //
-// verify_jwt is OFF (dev-mode-until-Batch-14 posture, same as every other
-// edge function in this build) -- this endpoint is reachable by anyone who
-// knows the URL, but that only lets someone cause a spurious dispatch
-// attempt to get logged; it can never leak a decrypted secret, because
-// decryption only ever happens server-side inside this function using its
-// own service-role credentials, never in response to a caller-supplied
-// value.
+// verify_jwt is OFF because the database calls it, not a person. The database proves itself with a key from the vault
+// (`x-dispatch-key`, migration 192). Without it nothing is read and nothing is sent: before 19 Dec 2026 anybody who knew the
+// address could have made a connected store send a WhatsApp message.
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
@@ -249,6 +245,8 @@ async function handleStockPush(wid: string, eventId: number, provider: "shopify"
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type" } });
   try {
+    const known = await restCall("/rest/v1/rpc/_dispatch_key_ok", { method: "POST", body: JSON.stringify({ p_key: req.headers.get("x-dispatch-key") || "" }) });
+    if (!known.ok || (await known.json()) !== true) return new Response(JSON.stringify({ ok: false, reason: "forbidden" }), { status: 403, headers: { "Content-Type": "application/json" } });
     const { event_id, wid, integration_type, event_type, payload } = await req.json();
     if (!event_id || !wid || !integration_type) {
       return new Response(JSON.stringify({ ok: false, reason: "bad_request" }), { status: 200, headers: { "Content-Type": "application/json" } });
