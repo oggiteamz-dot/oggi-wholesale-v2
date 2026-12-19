@@ -56,7 +56,7 @@ export async function getIntegrationEvents(wid, limit = 25) {
 export async function getConnectAuthorizeUrl(wid, provider) {
   const base = "https://olaipgdckbgjediddloj.supabase.co/functions/v1/oauth-connect";
   const res = await fetch(`${base}?provider=${provider}&action=authorize-url&wid=${encodeURIComponent(wid)}`, {
-    headers: { apikey: "sb_publishable_GnN_sh_xneseBc9dya4Vpg_eziJoPI5" },
+    headers: { apikey: "sb_publishable_GnN_sh_xneseBc9dya4Vpg_eziJoPI5", Authorization: `Bearer ${(await supabase.auth.getSession()).data.session?.access_token || ""}` },
   });
   return res.json();
 }
