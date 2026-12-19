@@ -43,7 +43,12 @@ export class Space {
     const mine = this.full.filter((p) => p.mine && !fresh.includes(p)); if (!mine.length) return this.layout();
     for (const p of fresh) { const [like] = kind(p.id); p.w = like === "small" ? 2 : like === "wide" ? 4 : 3; p.h = like === "small" ? 1 : like === "tall" ? 4 : 3; p.c = this.cols - p.w; p.r = this.rows - p.h; p.mine = false; p.newest = true; this.fit(p); }
     this.settle(mine); for (const p of fresh) p.newest = false;
+    if (this.full.some((p) => this.thin(p))) this.layout();                                                            // squeezed into a strip: better a new layout for all
   }
+  /** A long thin strip that nobody can read. */
+  thin(p) { return !p.mine && kind(p.id)[0] !== "small" && Math.abs(Math.log(p.w * this.cw / (p.h * this.ch))) > 1.12 && Math.min(p.w, p.h) < 2; }
+  /** The nearest place that does not leave a useless gap of one square at an edge. */
+  snug(at, size, most) { let best = clamp(Math.round(at), 0, most - size), d = 99; for (let i = 0; i <= most - size; i++) { const gap = most - size - i; if (i === 1 || gap === 1) continue; if (Math.abs(i - at) < d) { d = Math.abs(i - at); best = i; } } return best; }
   hide(...ids) {
     this.keep(); for (const id of ids) { const p = this.all.get(id); if (!p) continue; this.all.delete(id); this.eye.unobserve(p.el); p.el.classList.add("gone"); p.el.inert = true; setTimeout(() => p.el.remove(), 420); if (this.grab?.p === p) this.grab = null; }
     this.o.log("close " + ids.join(", ")); if (this.full.some((p) => p.mine)) this.grow(); else this.layout(); this.put();
@@ -108,7 +113,7 @@ export class Space {
   }
   near(p, down) {
     let best = null; const n = cells(p);
-    for (let w = 1; w <= this.cols; w++) for (let h = 1; h <= this.rows; h++) { if (w * h > n * 1.15) continue; const size = Math.log(n / (w * h)) * 2.6 + Math.abs(Math.log((w / h) / (p.w / p.h))) * 1.1 + (n > 3 && (w < 2 || h < 2) ? 1.5 : 0); if (best && size >= best.cost) continue;
+    for (let w = 1; w <= this.cols; w++) for (let h = 1; h <= this.rows; h++) { if (w * h > n * 1.15) continue; const size = Math.log(n / (w * h)) * 2.6 + Math.abs(Math.log((w / h) / (p.w / p.h))) * 1.1 + (n > 3 && (w < 2 || h < 2) ? 2.4 : 0) + Math.max(0, Math.abs(Math.log(w * this.cw / (h * this.ch))) - 1.1) * 2.5; if (best && size >= best.cost) continue;
       for (let c = 0; c <= this.cols - w; c++) for (let r = 0; r <= this.rows - h; r++) { const b = { c, r, w, h }, cost = size + Math.hypot(c + w / 2 - p.c - p.w / 2, r + h / 2 - p.r - p.h / 2) * .35; if ((!best || cost < best.cost) && !down.some((d) => hit(b, d))) best = { cost, b }; } }
     return best?.b;
   }
@@ -146,9 +151,16 @@ export class Space {
     if (columns) p.w = columns; if (rows) p.h = rows; p.w = clamp(Math.round(p.w), 1, C); p.h = clamp(Math.round(p.h), 1, R);
     const q = next_to && next_to !== panel ? this.all.get(next_to) : null;
     if (q) { if (q.faint) this.show(next_to); this.beside(p, q, side || "right"); q.mine = p.mine = true; this.settle([q, p]); return this.put(); }
-    p.c = column ? column - 1 : /left/.test(place) ? 0 : /right/.test(place) ? C - p.w : /center|middle/.test(place) ? (C - p.w) / 2 : cx - p.w / 2;
-    p.r = row ? row - 1 : /top/.test(place) ? 0 : /bottom/.test(place) ? R - p.h : /^(center|middle)$/.test(place) ? (R - p.h) / 2 : cy - p.h / 2;
-    p.mine = true; this.settle([p]); this.put();
+    p.c = column ? column - 1 : /left/.test(place) ? 0 : /right/.test(place) ? C - p.w : /center|middle/.test(place) ? (C - p.w) / 2 : this.snug(cx - p.w / 2, p.w, C);
+    p.r = row ? row - 1 : /top/.test(place) ? 0 : /bottom/.test(place) ? R - p.h : /^(center|middle)$/.test(place) ? (R - p.h) / 2 : this.snug(cy - p.h / 2, p.h, R);
+    p.mine = true; this.settle([p]); if (this.full.some((q) => this.thin(q))) this.around(p); this.put();
+  }
+  /** One panel keeps its block; all that Estalon placed itself are tried again in other orders until none is a strip. */
+  around(p) {
+    const rest = this.full.filter((q) => q !== p), was = rest.map(spot); let best = null;
+    for (let i = 0; i < 24; i++) { rest.forEach((q, n) => { Object.assign(q, was[n]); if (!q.mine) { q.c = Math.floor(this.o.random() * this.cols); q.r = Math.floor(this.o.random() * this.rows); q.w = 2 + Math.floor(this.o.random() * 2); q.h = 2 + Math.floor(this.o.random() * 2); } }); this.settle([p]);
+      if (rest.some((q) => q.faint)) { rest.forEach((q) => (q.faint = false)); continue; } const used = this.full.reduce((a, q) => a + cells(q), 0), cost = rest.filter((q) => this.thin(q)).length * 20 - used; if (!best || cost < best.cost) best = { cost, at: rest.map(spot) }; }
+    rest.forEach((q, n) => Object.assign(q, best?.at[n] ?? was[n]));
   }
   /** Touching each other. If the two are too long together, both give a little. */
   beside(p, q, side) {
