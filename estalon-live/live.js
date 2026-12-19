@@ -26,7 +26,7 @@ class Session {
   constructor(name, on) { this.name = name; this.on = on; this.ready = false; this.usage = null; }
   async open(code, opts) {
     const t0 = performance.now();
-    const { token, model } = await server(code, { do: "token", ...opts });
+    const { token, model, prices } = await server(code, { do: "token", ...opts });
     const t1 = performance.now();
     await new Promise((ok, no) => {
       const ws = this.ws = new WebSocket(`${WS}?access_token=${encodeURIComponent(token)}`);
@@ -40,7 +40,7 @@ class Session {
         this.on.message(this, m);
       };
     });
-    return { model, key_ms: Math.round(t1 - t0), connect_ms: Math.round(performance.now() - t1) };
+    return { model, prices, key_ms: Math.round(t1 - t0), connect_ms: Math.round(performance.now() - t1) };
   }
   send(o) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(o)); }
   audio(pcm) { this.send({ realtimeInput: { audio: { mimeType: "audio/pcm;rate=16000", data: b64(pcm) } } }); }
@@ -181,14 +181,14 @@ export class Call {
   }
   /** Something happened that the person is waiting for: said in a pause, never over somebody. */
   async tell(text) { this.ev("tell", { text }); this.record.push({ who: "screen", text, t: +this.now().toFixed(2) }); const free = await this.pause(12000); this.active?.show(`[screen${free ? ", say it" : ""}] ${text}`, [], free); }
-  async pause(max) { const t = performance.now(); while (performance.now() - t < max) { if (!this.talking && !this.speaking && !this.waitingFirst && !this.hidden && performance.now() - this.lastMe > 900 && performance.now() - this.lastVoice > 700) return true; await sleep(50); } return false; }
+  async pause(max) { const t = performance.now(); while (performance.now() - t < max) { if (!this.talking && !this.speaking && !this.waitingFirst && performance.now() - this.lastMe > 900 && performance.now() - this.lastVoice > 700) return true; await sleep(50); } return false; }
 
   // ---------- sessions ----------
   make(name) { return new Session(name, { message: (s, m) => this.message(s, m), closed: (s, code, why) => this.ev("closed", { from: s.name, code, why }) }); }
   async start() {
     await this.sound();
     const s = this.make("A"); const r = await s.open(this.o.code, { lang: this.o.lang, voice: this.o.voice, model: this.o.model, blocking: this.o.blocking });
-    this.active = s; this.began = performance.now(); this.ev("connected", r);
+    this.active = s; this.began = performance.now(); this.prices = r.prices; this.ev("connected", r);
     // the cost is written down while the call runs, so a page that is closed or killed in the middle never hides what it cost
     this.saving = setInterval(() => this.bill("part").catch(() => {}), 20000);
     addEventListener("pagehide", this.left = () => this.bill("part", true).catch(() => {}));
