@@ -11,7 +11,7 @@ import { Space, tiles } from "./space.js";
 const $ = (s) => document.querySelector(s), P = new URLSearchParams(location.hash.slice(1));
 const code = P.get("code") || "", quiet = P.has("quiet"), stage = $("#stage"), g = stage.getContext("2d"), W = stage.width, H = stage.height;
 const img = [1, 2, 3, 4, 5, 6].map((i) => Object.assign(new Image(), { src: `./img/${i}.jpg` }));
-let call = null, caption = { who: "", text: "" }, slide = { brief: 0, uploader: 0, style_guide: 0 }, photos = 0, title = "", glow = 0, low = 0, space = null;
+let weak = false, call = null, caption = { who: "", text: "" }, slide = { brief: 0, uploader: 0, style_guide: 0 }, photos = 0, title = "", glow = 0, low = 0, space = null;
 
 // ---------- the picture (drawn on a canvas so the page can record itself with the sound) ----------
 const font = (w, s) => { g.font = `${w} ${s}px Inter, system-ui, sans-serif`; };
@@ -35,7 +35,8 @@ function draw() {
   // with panels open the voice sits lower and smaller
   low += ((space?.full.length ? 1 : 0) - low) * .12; const cy = ORB(), r = 62 - low * 16 + glow * (60 - low * 22), cap = 1010 + low * 152; g.globalAlpha = .14; g.fillStyle = "#00a576"; g.beginPath(); g.arc(W / 2, cy, r + 30 + glow * 40, 0, 7); g.fill(); g.globalAlpha = 1; g.fillStyle = "#0b0b0c"; g.beginPath(); g.arc(W / 2, cy, r, 0, 7); g.fill();
   if (me > .08) { g.strokeStyle = "#00a576"; g.lineWidth = 6; g.globalAlpha = Math.min(1, me + .3); g.beginPath(); g.arc(W / 2, cy, r + 18 + me * 18, 0, 7); g.stroke(); g.globalAlpha = 1; }
-  if (caption.text) { font(600, 24); g.fillStyle = caption.who === "me" ? "#8a8a93" : "#00a576"; g.textAlign = "center"; g.fillText(caption.who === "me" ? "You" : "Estalon", W / 2, cap); g.textAlign = "left"; font(400, 30); g.fillStyle = "#0b0b0c"; wrap(caption.text, W / 2, cap + 42, W - 120, 40, space ? 2 : 3, "center"); }
+  if (weak) { font(600, 26); g.fillStyle = "#b3261e"; g.textAlign = "center"; g.fillText("Weak internet, reconnecting…", W / 2, cap); g.textAlign = "left"; }
+  else if (caption.text) { font(600, 24); g.fillStyle = caption.who === "me" ? "#8a8a93" : "#00a576"; g.textAlign = "center"; g.fillText(caption.who === "me" ? "You" : "Estalon", W / 2, cap); g.textAlign = "left"; font(400, 30); g.fillStyle = "#0b0b0c"; wrap(caption.text, W / 2, cap + 42, W - 120, 40, space ? 2 : 3, "center"); }
   if (space) return shadows();
   // panels slide in and out
   for (const k in slide) slide[k] += ((call?.panels.includes(k) ? 1 : 0) - slide[k]) * .2;
@@ -95,7 +96,7 @@ const line = async (n) => call.ctx.decodeAudioData(await (await fetch(`./audio/$
 /** Estalon has really finished: the model is done and the last sound has been heard. */
 async function quietNow(ms = 900, max = 45000) { const t = performance.now(); let busy = t; while (performance.now() - t < max) { if (call.talking || call.speaking || call.waitingFirst) busy = performance.now(); else if (performance.now() - busy >= ms) return true; await wait(30); } return false; }
 async function say(n, text) { const b = await line(n); caption = { who: "me", text }; await call.say(b, text); await wait(300); return quietNow(); }
-function begin(extra = {}) { call = new Call({ code, quiet, lang: P.get("lang") || "en", voice: P.get("voice") || "Kore", model: P.get("model") || undefined, blocking: P.has("blocking"), onWords: (who, text) => { if (who === "estalon") caption = { who, text }; else if (call.stream) caption = { who, text }; }, ...extra }); window.call = call; photos = 0; return call.start().then(() => call.tapeStart(stage)); }
+function begin(extra = {}) { call = new Call({ code, quiet, lang: P.get("lang") || "en", voice: P.get("voice") || "Kore", model: P.get("model") || undefined, blocking: P.has("blocking"), onWords: (who, text) => { if (who === "estalon") caption = { who, text }; else if (call.stream) caption = { who, text }; }, ...extra }); window.call = call; photos = 0; weak = false; return call.start().then(() => call.tapeStart(stage)); }
 const done = async (kind) => { const r = await call.end(kind); window.result = { ...r, events: call.events, record: call.record, log: call.log }; return r; };
 
 const T = {
@@ -181,7 +182,7 @@ async function talk() {                                   // the person's own vo
     me.ev("truth", { said: t.said.trim().slice(0, 160), ...r }); if (r.open) { space.show(...r.open); glance(); me.panels = space.open.map((p) => p.id); me.active?.note(`[screen] You said it but did not call the tool, so the app opened ${r.open.join(" and ")} for you. ${space.tell()}`); }
     else if (performance.now() - (truth.last || -1e9) > 8000) { truth.last = performance.now(); me.active?.show(`[screen, act] ${r.act}. Say at most a few words. ${space.tell()}`, [], true); }
   };
-  await begin({ showBrief: true, screen, screenNow: () => (space ? [space.tell()] : undefined), acts, about, eyes, truth, made: () => art?.list.map((p) => ({ n: p.n, id: p.key, state: p.state, usd: p.usd, seconds: p.seconds, idea: p.c.idea })), onBrief: () => { space?.touch("brief"); space?.paint("brief"); }, onWords: (who, text) => { caption = { who, text }; space?.paint("talk"); } });
+  await begin({ showBrief: true, screen, screenNow: () => (space ? [space.tell()] : undefined), acts, about, eyes, truth, onLine: (ok) => { weak = !ok; }, made: () => art?.list.map((p) => ({ n: p.n, id: p.key, state: p.state, usd: p.usd, seconds: p.seconds, idea: p.c.idea })), onBrief: () => { space?.touch("brief"); space?.paint("brief"); }, onWords: (who, text) => { caption = { who, text }; space?.paint("talk"); } });
   const paid = (usd) => { me.side = (me.side || 0) + usd; };
   const limit = Number(P.get("tokens") || 8000); me = call;
   mine = new Photos({ code, see: (text, pics, say) => me.see(text, pics, say), paid, facts: (t) => me.active?.note(`[screen] What is in the photos, exactly:\n${t}`), back: () => me.wake(), look: (n) => { space?.show(`photo ${n}`); glance(); hand(); }, change: () => { space?.touch("uploader"); space?.paint("uploader"); } });

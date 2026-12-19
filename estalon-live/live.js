@@ -43,6 +43,8 @@ class Session {
     return { model, prices, key_ms: Math.round(t1 - t0), connect_ms: Math.round(performance.now() - t1) };
   }
   send(o) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(o)); }
+  /** What is still waiting to leave the phone, in bytes. */
+  get stuck() { return this.ws?.bufferedAmount || 0; }
   audio(pcm) { this.send({ realtimeInput: { audio: { mimeType: "audio/pcm;rate=16000", data: b64(pcm) } } }); }
   /** A silent note: the voice knows it, and does not answer it. */
   note(text) { this.send({ clientContent: { turns: [{ role: "user", parts: [{ text }] }], turnComplete: false } }); }
@@ -94,6 +96,7 @@ export class Call {
   heard({ pcm, level }) {
     this.level.me = level; if (level > 0.012) this.lastMe = performance.now();
     if (!this.active?.ready || this.muted) return;
+    if (this.active.stuck > 120000 && level < 0.012) return;                  // a slow line: silence is not worth sending, words are
     if (!this.stream) return this.active.audio(pcm);                         // a scripted line has no loudspeaker in it
     const g = (this.guard ??= new Guard()).pass(pcm, level, this.speaking || !!this.mediaPlaying);
     if (g.began) { this.ev("talks_over", {}); this.out.gain.setTargetAtTime(0.25, this.ctx.currentTime, 0.03); }   // get quieter at once: the person is heard better
@@ -131,6 +134,7 @@ export class Call {
     }
     if (c.interrupted || (c.turnComplete && this.talking)) { this.cues(true); this.said = ""; this.moved = false; }
     if (c.interrupted) this.did = [];
+    if (c.turnComplete && !this.talking && this.waiting?.length) { const w = this.waiting.length; sleep(1200).then(() => { if (!this.talking && this.waiting?.length >= w) this.cues(true); }); }
     if (c.turnComplete) { if (this.talking && this.heardSaid) { const said = this.heardSaid, did = this.did ?? [], asked = this.record.filter((r) => r.who === "me").at(-1)?.text ?? ""; this.heardSaid = ""; this.did = []; sleep(700).then(() => { if (s === this.active) this.o.truth?.({ said, asked, did: [...did, ...(this.did ?? [])] }); }); }
       this.inTurn = false; this.talking = false; this.ev("estalon_done", { sound_left: +Math.max(0, this.nextAt - this.ctx.currentTime).toFixed(2) }); }
   }
@@ -195,7 +199,14 @@ export class Call {
     this.active = s; this.began = performance.now(); this.prices = r.prices; this.ev("connected", r);
     // the cost is written down while the call runs, so a page that is closed or killed in the middle never hides what it cost
     this.saving = setInterval(() => this.bill("part").catch(() => {}), 20000);
+    this.watching = setInterval(() => this.watch(), 1000);
     addEventListener("pagehide", this.left = () => this.bill("part", true).catch(() => {}));
+  }
+  /** The line to the voice can hang without closing (weak internet). Seen here, told to the person, and replaced by a fresh one. */
+  watch() {
+    const s = this.active, dead = s && s.ws?.readyState > 1, full = (s?.stuck || 0) > 200000; this.bad = dead || full ? (this.bad || 0) + 1 : 0;
+    if (this.bad === 3) { this.ev("line_bad", { waiting: s.stuck, dead }); this.o.onLine?.(false); }
+    if (this.bad >= 5 && !this.swapping && performance.now() > (this.notBefore || 0)) { this.lost = true; this.hush(); this.inTurn = this.talking = this.waitingFirst = false; this.swap("the line hung"); }
   }
   /** Writes only what is new since the last time, so nothing is counted twice. Returns what the whole call has cost so far. */
   async bill(kind, last = false) {
@@ -229,7 +240,7 @@ export class Call {
       this.ev("swap_ready", r);
       // a real pause: Estalon has finished, its sound has played out, and the person has been quiet for a moment
       const since = performance.now();
-      while (!(!this.talking && !this.speaking && performance.now() - this.lastMe > 600 && performance.now() - this.lastVoice > 600 && !this.waitingFirst)) {
+      while (!this.lost && !(!this.talking && !this.speaking && performance.now() - this.lastMe > 600 && performance.now() - this.lastVoice > 600 && !this.waitingFirst)) {
         if (performance.now() - since > 60000) break; await sleep(30);
       }
       const eyes = this.o.eyes?.() ?? []; if (eyes.length) s.show("[screen] This is open in front of the person right now.", eyes);
@@ -238,6 +249,7 @@ export class Call {
       const old = this.active; this.active = s; this.logged = this.record.length; this.swaps++; this.began = performance.now();
       this.ev("swapped", { to: s.name, waited_ms: Math.round(performance.now() - since) });
       setTimeout(() => old.close(), 1500);
+      if (this.lost) { this.lost = false; this.bad = 0; this.o.onLine?.(true); this.tell("the internet was weak and the line dropped for a moment. It is back. Something the person said may not have reached you: say that in a few words and ask them to say the last thing again"); }
     } catch (e) { this.notBefore = performance.now() + 20000; this.ev("swap_failed", { why: String(e.message || e) }); }
     this.swapping = false;
   }
@@ -260,7 +272,7 @@ export class Call {
       this.ev("end", { name });
       await put(`${kind}.json`, new Blob([JSON.stringify({ kind, ua: navigator.userAgent, events: this.events, record: this.record, log: this.log, ledger: this.ledger, brief: this.brief, used: this.used, side: this.side || 0, made: this.o.made?.() })], { type: "application/json" }), "application/json");
     }
-    clearInterval(this.saving); removeEventListener("pagehide", this.left); const bill = await this.bill(kind);
+    clearInterval(this.saving); clearInterval(this.watching); removeEventListener("pagehide", this.left); const bill = await this.bill(kind);
     this.active?.close(); this.stream?.getTracks().forEach((t) => t.stop()); this.ctx.close();
     return { name, usd: bill.usd, used: this.used };
   }
