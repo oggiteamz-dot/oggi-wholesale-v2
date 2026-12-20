@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Estalon Live">
+  <link rel="apple-touch-icon" href="./icon-192.png">
   <meta name="robots" content="noindex">
   <title>Estalon Live · tests</title>
   <link rel="icon" href="./icon-192.png">
@@ -11,6 +15,7 @@
 </head>
 <body>
   <canvas id="stage" width="720" height="1480" aria-label="The call"></canvas>
+  <i id="live"></i>
   <button id="end" type="button" hidden>End call</button>
   <main id="menu"></main>
   <video id="clip" playsinline preload="auto" src="./audio/talk.mp4"></video>

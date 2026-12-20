@@ -4,7 +4,7 @@
 // The person moves and resizes them by hand (they snap to the squares) or by voice. Who moves has priority: the others make room, they do not vanish.
 // Only when one panel takes the whole screen, or when asked, others shrink to a tenth, barely visible, next to the voice.
 
-const GAP = 8, TOUCH = 44, QUIET = 40000, FAINT = 60000, KINDS = { brief: ["tall", 1.1], uploader: ["wide", 1.15], style_guide: ["any", .95], photo: ["photo", .8], talk: ["tall", .9], cost: ["small", .3], picture: ["photo", 1.7], approve: ["card", 1.6], links: ["any", 1.1] };
+const GAP = 8, TOUCH = 44, QUIET = 40000, FAINT = 60000, KINDS = { brief: ["tall", 1.1], uploader: ["wide", 1.15], style_guide: ["any", .95], photo: ["photo", .8], talk: ["tall", .9], cost: ["small", .3], search: ["any", 1.35], subjects: ["tall", 1], picture: ["photo", 1.7], approve: ["card", 1.6], links: ["any", 1.1] };
 const kind = (id) => KINDS[id.split(" ")[0]] ?? ["any", 1], clamp = (v, a, b) => Math.max(a, Math.min(Math.max(a, b), v));
 const hit = (a, b) => a.c < b.c + b.w && b.c < a.c + a.w && a.r < b.r + b.h && b.r < a.r + a.h, cells = (p) => p.w * p.h, spot = ({ c, r, w, h }) => ({ c, r, w, h });
 
@@ -23,18 +23,26 @@ export class Space {
   fit(p) { p.w = clamp(Math.round(p.w), 1, this.cols); p.h = clamp(Math.round(p.h), 1, this.rows); p.c = clamp(Math.round(p.c), 0, this.cols - p.w); p.r = clamp(Math.round(p.r), 0, this.rows - p.h); return p; }
   /** What is really on the screen, in words, for the voice. */
   tell() {
+    const w = this.whole; if (w) return `${w.id} covers the whole page now. Nothing bigger is possible in a browser${this.o.bare?.() ? "" : "; only the browser's own bars stay"}.${this.full.length > 1 ? ` Behind it, out of sight: ${this.full.filter((p) => p !== w).map((p) => p.id).join(", ")}.` : ""}`;
     const s = (a, n) => (n > 1 ? `${a + 1}-${a + n}` : `${a + 1}`), f = this.full, q = this.open.filter((p) => p.faint);
     return `The screen is ${this.cols} squares across and ${this.rows} down. ` + (f.length ? `Visible now (${f.length}): ` + f.map((p) => `${p.id} at columns ${s(p.c, p.w)}, rows ${s(p.r, p.h)} (${p.w} x ${p.h})`).join("; ") : "Nothing is visible") + "." + (q.length ? ` Barely visible: ${q.map((p) => p.id).join(", ")}.` : "");
   }
 
+  // ---------- the whole page (Dec 20: "is this the biggest it can go?") ----------
+  get whole() { return this.open.find((p) => p.whole) ?? null; }
+  /** One panel over everything, the voice too. What is behind it keeps its place. */
+  cover(id) { if (!this.all.has(id)) this.show(id); else this.keep(); const p = this.all.get(id); for (const q of this.open) q.whole = false; p.whole = true; p.faint = false; this.touch(id); this.o.log("whole " + id); this.put(); }
+  uncover(quiet) { const p = this.whole; if (!p) return; p.whole = false; if (!quiet) { this.o.log("not whole " + p.id); this.put(); } }
+
   // ---------- open, close, shrink, grow ----------
   add(id) {
     const el = document.createElement("section"); el.className = `pan p-${id.split(" ")[0]} new`; el.dataset.id = id; el.tabIndex = 0; const name = this.o.name(id);
-    el.innerHTML = '<h2></h2><div class="in"></div><button class="grip"></button>'; el.firstChild.textContent = name; el.lastChild.setAttribute("aria-label", `Resize ${name}. Arrow keys.`);
+    el.innerHTML = '<h2></h2><div class="in"></div><button class="grip"></button><div class="corner"><button type="button" class="more">⤢</button><button type="button" class="back">✕</button></div>'; el.firstChild.textContent = name; const grip = el.querySelector(".grip"), more = el.querySelector(".more"), back = el.querySelector(".back"); grip.setAttribute("aria-label", `Resize ${name}. Arrow keys.`); back.setAttribute("aria-label", `Make ${name} smaller again`); more.setAttribute("aria-label", "Hide the bars of the browser");
+    back.onclick = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); this.uncover(); this.o.hand(); }; more.hidden = !document.fullscreenEnabled; more.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
     const p = { id, el, body: el.children[1], c: 0, r: 0, w: 1, h: 1, faint: false, at: performance.now() }; this.all.set(id, p); this.hold(p); return p;
   }
   show(...ids) {
-    this.keep(); const fresh = []; for (const id of ids) { const p = this.all.get(id); if (!p) fresh.push(this.add(id)); else if (p.faint) { p.faint = false; fresh.push(p); } this.touch(id); }
+    this.keep(); if (this.whole && !ids.includes(this.whole.id)) this.uncover(true); const fresh = []; for (const id of ids) { const p = this.all.get(id); if (!p) fresh.push(this.add(id)); else if (p.faint) { p.faint = false; fresh.push(p); } this.touch(id); }
     if (fresh.length) this.welcome(fresh); this.o.log("open " + ids.join(", ")); this.put();
     for (const p of fresh) if (!p.el.isConnected) { this.el.append(p.el); p.el.offsetWidth; p.el.classList.remove("new"); this.eye.observe(p.el); }
   }
@@ -69,16 +77,16 @@ export class Space {
   dim(p) { p.faint = true; p.mine = false; p.at = performance.now(); }
   /** A crowded screen: the one nobody used for the longest time may leave. Faint ones leave after a minute. Nothing inside is lost. */
   forget(now = performance.now()) {
-    if (this.grab) return; for (const p of this.open) if (this.o.busy(p.id)) p.at = now; let gone = this.open.filter((p) => p.faint && now - p.at > FAINT);
+    if (this.grab || this.whole) { if (this.whole) for (const p of this.open) p.at = Math.max(p.at, now - QUIET); return; } for (const p of this.open) if (this.o.busy(p.id)) p.at = now; let gone = this.open.filter((p) => p.faint && now - p.at > FAINT);
     if (!gone.length && this.full.length > this.cols * this.rows / 5) gone = this.full.filter((p) => !p.mine && now - p.at > QUIET * 2).sort((a, b) => a.at - b.at).slice(0, 1);
     for (const p of gone) { this.hide(p.id); this.o.left(p.id); }
   }
-  keep() { const now = JSON.stringify(this.open.map((p) => [p.id, spot(p), p.faint, !!p.mine])); if (now !== this.past.at(-1)) this.past.push(now); if (this.past.length > 20) this.past.shift(); }
+  keep() { const now = JSON.stringify(this.open.map((p) => [p.id, spot(p), p.faint, !!p.mine, !!p.whole])); if (now !== this.past.at(-1)) this.past.push(now); if (this.past.length > 20) this.past.shift(); }
   /** Everything back to how it was before the last change. */
   undo() {
-    const now = JSON.stringify(this.open.map((p) => [p.id, spot(p), p.faint, !!p.mine])); let was; do was = this.past.pop(); while (was === now); if (!was) return; was = JSON.parse(was);
+    const now = JSON.stringify(this.open.map((p) => [p.id, spot(p), p.faint, !!p.mine, !!p.whole])); let was; do was = this.past.pop(); while (was === now); if (!was) return; was = JSON.parse(was);
     for (const p of this.open) if (!was.some(([id]) => id === p.id)) { this.all.delete(p.id); this.eye.unobserve(p.el); p.el.classList.add("gone"); setTimeout(() => p.el.remove(), 420); }
-    for (const [id, s, faint, mine] of was) { const p = this.all.get(id) ?? this.add(id); Object.assign(p, s, { faint, mine, at: performance.now() }); this.fit(p); if (!p.el.isConnected) { this.el.append(p.el); this.eye.observe(p.el); requestAnimationFrame(() => p.el.classList.remove("new")); } }
+    for (const [id, s, faint, mine, whole] of was) { const p = this.all.get(id) ?? this.add(id); Object.assign(p, s, { faint, mine, whole, at: performance.now() }); this.fit(p); if (!p.el.isConnected) { this.el.append(p.el); this.eye.observe(p.el); requestAnimationFrame(() => p.el.classList.remove("new")); } }
     this.o.log("undo"); this.put();
   }
 
@@ -141,9 +149,9 @@ export class Space {
   put() {
     const orb = this.o.orb(); let n = 0;
     for (const p of this.open) {
-      const b = p.free ?? this.px(p); let t = `translate(${b.x.toFixed(1)}px,${b.y.toFixed(1)}px)`, small = Math.min(b.w, b.h) < 84 || b.w < 100;
+      const b = p.whole ? { x: 0, y: 0, w: innerWidth, h: innerHeight } : p.free ?? this.px(p); let t = `translate(${b.x.toFixed(1)}px,${b.y.toFixed(1)}px)`, small = Math.min(b.w, b.h) < 84 || b.w < 100;
       if (p.faint) { const s = Math.max(.1, TOUCH / b.w, TOUCH / b.h), side = n % 2 ? 1 : -1, far = 88 + Math.floor(n / 2) * 56; t = `translate(${(orb.x + side * far - b.w * s / 2).toFixed(1)}px,${(orb.y - 8 - (n % 2) * 14 - b.h * s / 2).toFixed(1)}px) rotate(${side * -4}deg) scale(${s.toFixed(3)})`; n++; }
-      Object.assign(p.el.style, { transform: t, width: `${b.w}px`, height: `${b.h}px` }); p.el.classList.toggle("faint", p.faint); p.el.classList.toggle("xs", small && !p.faint); p.el.classList.toggle("low", !small && b.h < 128); p.el.lastChild.tabIndex = p.faint ? -1 : 0;
+      Object.assign(p.el.style, { transform: t, width: `${b.w}px`, height: `${b.h}px` }); p.el.classList.toggle("faint", p.faint); p.el.classList.toggle("xs", small && !p.faint); p.el.classList.toggle("low", !small && b.h < 128); p.el.classList.toggle("whole", !!p.whole); p.el.querySelector(".grip").tabIndex = p.faint || p.whole ? -1 : 0; p.el.inert = !!this.whole && !p.whole;
       p.el.setAttribute("aria-label", p.faint ? `${this.o.name(p.id)}, small. Press Enter to open it.` : `${this.o.name(p.id)}, ${p.w} by ${p.h} squares. Arrow keys move it.`);
     }
     const g = this.grab; this.mark.className = g?.moved && !g.p.faint ? "mark on" : "mark"; if (g?.moved) { const b = this.px(g.p); Object.assign(this.mark.style, { transform: `translate(${b.x}px,${b.y}px)`, width: `${b.w}px`, height: `${b.h}px` }); }
@@ -154,6 +162,8 @@ export class Space {
 
   // ---------- by voice ----------
   arrange({ panel, columns, rows, column, row, size = "", shape = "", place = "", next_to = "", side = "" }) {
+    if (size === "full" && panel !== "everything" && !(columns < this.cols) && !(rows < this.rows - 1) && !next_to && !/tall|wide/.test(shape)) return this.cover(panel);      // "full" together with a narrow shape means: as long as it goes
+    if (this.whole) { const was = this.whole; this.uncover(true); if (was.id === panel && size === "smaller" && !columns && !rows) { this.keep(); return this.put(); } }       // "smaller" after the whole page: back to where it was
     if (panel === "everything") { this.keep(); if (size === "tiny") this.full.forEach((p) => this.dim(p)); else { for (const p of this.open) p.faint = false, p.mine = false; this.layout(); } return this.put(); }
     if (!this.all.has(panel) || this.all.get(panel).faint) this.show(panel); this.keep(); const p = this.all.get(panel), C = this.cols, R = this.rows; this.touch(panel);
     if (size === "tiny") { this.dim(p); if (!this.full.some((q) => q.mine)) this.layout(); else this.grow(); return this.put(); }
@@ -183,6 +193,7 @@ export class Space {
   }
   /** A whole screen in one order: [{panel, column, row, columns, rows}]. Whatever is not named keeps out of the way. */
   set(list) {
+    this.uncover(true);
     const ids = list.map((x) => x.panel); this.keep(); for (const id of ids) { const p = this.all.get(id) ?? this.add(id); p.faint = false; }
     const firm = list.map((x) => { const p = this.all.get(x.panel); Object.assign(p, { c: (x.column || 1) - 1, r: (x.row || 1) - 1, w: x.columns || 2, h: x.rows || 2, mine: true }); this.touch(x.panel); return this.fit(p); });
     this.settle(firm); this.o.log("set " + ids.join(", ")); this.put(); for (const p of firm) if (!p.el.isConnected) { this.el.append(p.el); p.el.offsetWidth; p.el.classList.remove("new"); this.eye.observe(p.el); }
@@ -192,7 +203,7 @@ export class Space {
   hold(p) {
     const el = p.el, pts = new Map();
     el.addEventListener("pointerdown", (e) => {
-      if (e.button) return; if (e.isPrimary) { pts.clear(); if (this.grab) this.drop(this.grab.p); }   // a new first finger: nothing old can be left over
+      if (e.button || p.whole) return; if (e.isPrimary) { pts.clear(); if (this.grab) this.drop(this.grab.p); }   // a new first finger: nothing old can be left over
       pts.set(e.pointerId, e); this.touch(p.id);
       if (pts.size === 1 && !this.grab) this.grab = { p, grip: !!e.target.closest(".grip"), x: e.clientX, y: e.clientY, from: this.px(p), base: this.open.map((q) => [q, { ...spot(q), faint: q.faint, mine: q.mine }]), moved: false };
       else if (pts.size === 2 && this.grab?.p === p && !p.faint) { const [a, b] = [...pts.values()]; Object.assign(this.grab, { pinch: [Math.abs(a.clientX - b.clientX), Math.abs(a.clientY - b.clientY)], from: p.free ?? this.px(p) }); this.lift(p, pts); }
@@ -215,6 +226,7 @@ export class Space {
     el.addEventListener("click", (e) => { if (performance.now() < (this.block || 0) || p.faint) { e.preventDefault(); e.stopPropagation(); } }, true);   // letting go after a drag is not a tap
     el.addEventListener("dragstart", (e) => e.preventDefault());
     el.addEventListener("keydown", (e) => {
+      if (p.whole) { if (e.key === "Escape") { this.uncover(); this.o.hand(); } return; }
       if (p.faint) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); this.show(p.id); } return; }
       const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], grip = e.target.closest(".grip"); if (!d || (!grip && e.target !== el)) return; e.preventDefault(); this.keep(); this.touch(p.id);
       if (grip) p.w += d[0], p.h += d[1]; else p.c += d[0], p.r += d[1]; p.mine = true; this.settle([p]); this.put(); this.o.hand();

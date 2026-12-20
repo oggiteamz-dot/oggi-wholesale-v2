@@ -43,7 +43,7 @@ export class Photos {
     for (let i = 0; i < ok.length; i += 6) try { const part = ok.slice(i, i + 6), { looks, usd } = await server(this.code, { do: "look", photos: part.map(({ p, id }) => ({ id, data: p.small })) }); for (const { p, id } of part) p.look = looks[id] || ""; if (ok.length > 2) this.facts?.(part.map(({ p, id }) => `${id}: ${p.look}`).join("\n")); this.paid?.(usd); } catch (e) { console.warn("look", e); }
   }
   /** What is in every photo, in words, for the log. */
-  about() { return this.list.map((p, i) => p.state === "up" ? `photo ${i + 1}: ${p.look || "(uploaded; call look_at to see it)"}` : "").filter(Boolean).join("\n"); }
+  about(most = 400) { return this.list.map((p, i) => p.state === "up" ? `photo ${i + 1}: ${p.look?.slice(0, most) || "(uploaded; call look_at to see it)"}` : "").filter(Boolean).join("\n"); }
   async send(p) {
     p.small ??= await small(p.img).catch(() => null);
     for (let go = 1; go <= 3; go++) try {

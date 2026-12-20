@@ -6,6 +6,8 @@ import { Pictures } from "./pictures.js";
 import { Pen } from "./pen.js";
 import { check } from "./truth.js";
 import { Links } from "./links.js";
+import { Search } from "./search.js";
+import { drawSubjects } from "./subjects.js";
 import { Space, tiles } from "./space.js";
 
 const $ = (s) => document.querySelector(s), P = new URLSearchParams(location.hash.slice(1));
@@ -54,14 +56,14 @@ function shadows() {
   const { k, x, y } = lie();
   for (const p of space.open) { const b = p.el.getBoundingClientRect(), X = (b.left - x) / k, Y = (b.top - y) / k; const seen = Number(getComputedStyle(p.el).opacity); if (!p.faint && seen < .97) continue; g.globalAlpha = p.faint ? .18 : 1; box(X + 4, Y + 4, b.width / k - 8, b.height / k - 8, p.faint ? 8 : 36, "#fff", "#d6d6dc"); if (!p.faint && b.width > 92 && b.height > 60) { font(600, 22); g.fillStyle = "#6e6e77"; g.save(); g.beginPath(); g.rect(X + 8, Y + 8, b.width / k - 16, b.height / k - 16); g.clip(); g.fillText(nameOf(p.id), X + 24, Y + 44); g.restore(); } g.globalAlpha = 1; }
 }
-const NAMES = { brief: "Live brief", uploader: "Your photos", style_guide: "Style guide", links: "Links", talk: "Our talk", cost: "This call", approve: "Shall I make it?" }, nameOf = (id) => NAMES[id] ?? id[0].toUpperCase() + id.slice(1);
+const NAMES = { brief: "Live brief", uploader: "Your photos", style_guide: "Style guide", links: "Links", search: "Search", subjects: "Subjects", talk: "Our talk", cost: "This call", approve: "Shall I make it?" }, nameOf = (id) => NAMES[id] ?? id[0].toUpperCase() + id.slice(1);
 const FACTS = [["client", "Client"], ["part", "For"], ["items", "Items"], ["make", "To make"], ["style", "Style"], ["note", "Note"]], el = (tag, o = {}, ...kids) => { const e = Object.assign(document.createElement(tag), o); e.append(...kids); return e; };
 /** The smallest form of a panel: one big sign and one word. */
 const sign = (body, big, word) => body.replaceChildren(el("b", { className: "big", textContent: big }), el("span", { className: "word", textContent: word }));
 const centsOf = (u = {}) => ((u.text_in || 0) * .75 + (u.audio_in || 0) * 3 + (u.image_in || 0) + (u.text_out || 0) * 4.5 + (u.audio_out || 0) * 12) / 1e4;   // Google's list price, Dec 18 2026
 function drawCost(body, size) {
-  const c = centsOf(call.used) + (call.side || 0) * 100, t = clock(call.now()), m = c < 100 ? `${c.toFixed(c < 10 ? 1 : 0)}¢` : `$${(c / 100).toFixed(2)}`; if (size.small || size.h < 70) return sign(body, m, t);
-  body.replaceChildren(el("b", { className: "big", textContent: m }), el("p", { className: "say", textContent: `${t} so far` }));
+  const c = centsOf(call.used) + (call.extra || 0) * 100, t = clock(call.now()), m = c < 100 ? `${c.toFixed(c < 10 ? 1 : 0)}¢` : `$${(c / 100).toFixed(2)}`; if (size.small || size.h < 70) return sign(body, m, t);
+  body.replaceChildren(el("b", { className: "big", textContent: m }), el("p", { className: "say", textContent: `${t} so far` }), ...(call.last && size.h > 120 ? [el("p", { className: "say", textContent: `${call.last.toLocaleString("en")} tokens in the last answer` })] : []));
 }
 function drawTalk(body, size) {
   const said = call.record.filter((r) => r.who !== "screen" && r.text.trim()); if (size.small) return sign(body, "”", "Talk");
@@ -151,12 +153,18 @@ T["2s"] = async () => {
   await at(51); call.meEnd = performance.now(); call.waitingFirst = !call.talking; await quietNow(2500, 25000); return done(raw ? "test2-raw" : "test2");
 };
 async function talk() {                                   // the person's own voice, as long as they want
-  title = "Talk to Estalon"; let mine, me, told, art, pen, links; const last = {};
-  const id = (x) => { const t = String(x ?? "").toLowerCase().replace(/[_-]+/g, " ").trim(), n = /(photo|picture|image)\D*(\d+)/.exec(t); if (n) return `${n[1] === "photo" ? "photo" : "picture"} ${+n[2]}`; return { photos: "uploader", "your photos": "uploader", uploader: "uploader", brief: "brief", "live brief": "brief", "style guide": "style_guide", link: "links", links: "links", "link uploader": "links", pinterest: "links", instagram: "links", youtube: "links", style: "style_guide", talk: "talk", transcript: "talk", "what we said": "talk", cost: "cost", "this call": "cost", "approval card": "approve", card: "approve", approval: "approve", everything: "everything", all: "everything", "every photo": "every photo", "each photo": "every photo" }[t] ?? t; };
+  title = "Talk to Estalon"; let mine, me, told, art, pen, links, find; const last = {};
+  const id = (x) => { const t = String(x ?? "").toLowerCase().replace(/[_-]+/g, " ").trim(), n = /(photo|picture|image)\D*(\d+)/.exec(t); if (n) return `${n[1] === "photo" ? "photo" : "picture"} ${+n[2]}`; return { photos: "uploader", "your photos": "uploader", uploader: "uploader", brief: "brief", "live brief": "brief", "style guide": "style_guide", link: "links", links: "links", "link uploader": "links", pinterest: "search", browser: "search", "search panel": "search", web: "search", google: "search", log: "subjects", "the log": "subjects", subject: "subjects", instagram: "links", youtube: "links", style: "style_guide", talk: "talk", transcript: "talk", "what we said": "talk", cost: "cost", "this call": "cost", "approval card": "approve", card: "approve", approval: "approve", everything: "everything", all: "everything", "every photo": "every photo", "each photo": "every photo" }[t] ?? t; };
   const there = (x) => (x === "approve" ? art.card : NAMES[x]) || (x.startsWith("photo ") && mine.list[x.slice(6) - 1]) || (x.startsWith("picture ") && art.get(x)), every = () => mine.list.map((_, i) => `photo ${i + 1}`);
   /** One order from the voice. The answer is always what is really on the screen afterwards. */
   const screen = (name, a) => {
     if (!space) return "not ready yet"; const x = id(a.panel), many = x === "every photo" ? every() : null; let no = "";
+    if (name === "screen") {                                                                    // one tool for everything: opens, closes, moves, several at once
+      const l = (a.things ?? []).filter((t) => t?.panel); if (a.do === "undo") return screen("undo_screen", {}); if (a.do === "close") return l.map((t) => screen("close_panel", t)).at(-1) ?? space.tell();
+      const placed = l.length > 1 && l.every((t) => t.column && t.row && t.columns && t.rows); if (placed) return screen("set_screen", { panels: l });
+      const plain = l.filter((t) => Object.keys(t).length === 1), rest = l.filter((t) => Object.keys(t).length > 1); let out = ""; if (plain.length > 1 && plain.every((t) => there(id(t.panel)))) { space.show(...plain.map((t) => id(t.panel))); out = space.tell(); } else for (const t of plain) out = screen("open_panel", t);
+      const lost = [...l.map((t) => id(t.panel))].filter((i) => i !== "everything" && i !== "every photo" && !there(i)); for (const t of rest) out = screen("arrange_panel", t); me.panels = space.open.map((p) => p.id); glance(); return out ? space.tell() + lost.map((i) => ` There is no ${i}.`).join("") : "Nothing was named, so nothing moved.";
+    }
     if (name === "undo_screen") space.undo();
     else if (name === "set_screen") { const l = (a.panels ?? []).map((p) => ({ ...p, panel: id(p.panel) })).filter((p) => there(p.panel) || (no += ` There is no ${p.panel}.`, false)); if (l.length) space.set(l); }
     else if (name === "open_panel") { const l = many ?? (x === "everything" ? [...Object.keys(NAMES).filter((k) => k !== "approve"), ...every(), ...art.list.map((p) => p.id)] : [x]); const ok = l.filter(there); if (ok.length) space.show(...ok); if (ok.length < l.length || !l.length) no = ` There is no ${x}; the person has given ${mine.list.length} photos, and ${art.list.length} pictures were made.`; }
@@ -168,37 +176,41 @@ async function talk() {                                   // the person's own vo
   const seen = (x) => { const p = x.startsWith("photo ") ? mine.list[x.slice(6) - 1] : x.startsWith("picture ") ? art.get(x) : null; return p?.small ? { id: x, data: p.small } : null; };
   const eyes = () => (space?.full ?? []).map((p) => p.id).map(seen).filter(Boolean).slice(-3);
   const glance = () => { const s = me.active, l = eyes().filter((p) => !s?.seen?.has(p.id)); if (s && l.length) s.show("[screen] Now open big in front of the person.", l); };
-  const about = () => [mine?.list.length ? `THE PHOTOS THEY GAVE:\n${mine.about()}` : "", art?.list.length ? `PICTURES MADE IN THIS CALL:\n${art.about()}` : "", links?.list.length ? `LINKS THEY GAVE:\n${links.about()}` : "", art?.card ? `WAITING FOR THEIR TAP (not started): ${art.card.idea}` : ""].filter(Boolean).join("\n");
+  const about = () => [mine?.list.length ? `THE PHOTOS THEY GAVE:\n${mine.about(mine.list.length > 4 ? 110 : 400)}` : "", art?.list.length ? `PICTURES MADE IN THIS CALL:\n${art.list.map((p) => `${p.id}: ${{ ready: "made and shown", making: "is being made now, not ready", failed: "did not work" }[p.state]}. ${p.c.idea.slice(0, 160)}`).join("\n")}` : "", links?.list.length ? `LINKS THEY GAVE:\n${links.about(180)}` : "", find?.about(), Object.keys(me.brief).length ? `LIVE BRIEF: ${JSON.stringify(me.brief)}` : ""].filter(Boolean).join("\n");
+  // work that keeps its subject open in the log: something waits for a tap, is being made, or was made
+  const things = () => [...(art?.card ? [{ key: "approval", state: "waiting", text: `card: ${art.card.read_back || art.card.idea}`.slice(0, 200) }] : []), ...(art?.list ?? []).filter((p) => p.state !== "failed").map((p) => ({ key: p.id, state: p.state === "making" ? "running" : "made", text: (p.c.read_back || p.c.idea).slice(0, 200) })), ...(links?.list ?? []).filter((l) => l.state === "done" || l.state === "going").map((l) => ({ key: `link ${l.n}`, state: l.state === "going" ? "running" : "made", text: `${l.site} look "${l.title ?? ""}" studied for the style` })), ...(mine?.busy ? [{ key: "upload", state: "running", text: "photos are uploading" }] : [])];
   const acts = {
     propose_picture: (a) => art.propose(a),
     use_link: (a) => links.choose(a),
+    search: (a) => find.act(a),
     propose_change: (a) => art.change({ ...a, picture: id(a.picture) }),
     pen: (a) => { if (a.on === false) { pen.stop(); return "The pen is away."; } const x = id(a.panel); if (!seen(x)) return `There is no ${x} to draw on.`; if (a.clear) pen.clear(x); pen.start(x); return `The pen is on ${x}; they can draw with a finger now. You will see the marks.`; },
     look_at: (a, s) => { const x = id(a.panel), p = seen(x); if (!p) return there(x) ? `${x} cannot be looked at.` : `There is no ${x}. ${mine.list.length} photos and ${art.list.length} pictures are here.`; s.show(`[screen] ${x}, sharp, before your eyes.`, [p]); return `You see ${x} now. Answer from it.${x.startsWith("photo ") && mine.list[x.slice(6) - 1]?.look ? ` Facts: ${mine.list[x.slice(6) - 1].look}` : ""}`; },
   };
   // what it said against what is there: a forgotten opening is done by the app, the rest goes back to the voice as a fact
   const truth = (t) => {
-    if (!space) return; const r = check({ ...t, did: t.did.filter((n) => n !== "update_brief" && n !== "look_at"), open: space.open.map((p) => p.id), card: !!art.card, busy: art.busy, exists: there }); if (!r) return;
+    if (!space) return; const r = check({ ...t, did: t.did.filter((n) => n !== "update_brief" && n !== "look_at"), open: space.open.map((p) => p.id), card: !!art.card, busy: art.busy, exists: there, whole: space.whole?.id, button: !!(find.state === "ask" || find.state === "done" || links.list.some((l) => l.state === "waiting")) }); if (!r) return;
     me.ev("truth", { said: t.said.trim().slice(0, 160), ...r }); if (r.open) { space.show(...r.open); glance(); me.panels = space.open.map((p) => p.id); me.active?.note(`[screen] You said it but did not call the tool, so the app opened ${r.open.join(" and ")} for you. ${space.tell()}`); }
     else if (performance.now() - (truth.last || -1e9) > 8000) { truth.last = performance.now(); me.active?.show(`[screen, act] ${r.act}. Say at most a few words. ${space.tell()}`, [], true); }
   };
-  await begin({ showBrief: true, screen, screenNow: () => (space ? [space.tell()] : undefined), acts, about, eyes, truth, onLine: (ok, again) => { const w = weak = ok ? (again ? "Back again. Please say the last thing again" : "") : again ? "Your internet is too weak for now. Trying again soon" : "Weak internet, reconnecting…"; if (ok && again) setTimeout(() => { if (weak === w) weak = ""; }, 9000); }, made: () => art?.list.map((p) => ({ n: p.n, id: p.key, state: p.state, usd: p.usd, seconds: p.seconds, idea: p.c.idea })), onBrief: () => { space?.touch("brief"); space?.paint("brief"); }, onWords: (who, text) => { caption = { who, text }; space?.paint("talk"); } });
-  const paid = (usd) => { me.side = (me.side || 0) + usd; };
-  const limit = Number(P.get("tokens") || 8000); me = call;
+  await begin({ log: P.get("log") || "main", things, onLog: () => space?.paint("subjects"), showBrief: true, screen, screenNow: () => (space ? [space.tell()] : undefined), acts, about, eyes, truth, onLine: (ok, again) => { if (!ok) space?.uncover(); const w = weak = ok ? (again ? "Back again. Please say the last thing again" : "") : again ? "Your internet is too weak for now. Trying again soon" : "Weak internet, reconnecting…"; if (ok && again) setTimeout(() => { if (weak === w) weak = ""; }, 9000); }, made: () => art?.list.map((p) => ({ n: p.n, id: p.key, state: p.state, usd: p.usd, seconds: p.seconds, idea: p.c.idea })), onBrief: () => { space?.touch("brief"); space?.paint("brief"); }, onWords: (who, text) => { caption = { who, text }; space?.paint("talk"); } });
+  const paid = (usd) => { me.extra = (me.extra || 0) + usd; };
+  const limit = Number(P.get("tokens") || 6800); me = call;
   mine = new Photos({ code, see: (text, pics, say) => me.see(text, pics, say), paid, facts: (t) => me.active?.note(`[screen] What is in the photos, exactly:\n${t}`), back: () => me.wake(), look: (n) => { space?.show(`photo ${n}`); glance(); hand(); }, change: () => { space?.touch("uploader"); space?.paint("uploader"); } });
   links = window.links = new Links({ code, change: () => { space?.touch("links"); space?.paint("links"); space?.paint("style_guide"); }, see: (t, pics, say) => me.see(t, pics, say), tell: (t) => me.tell(t), paid, price: () => art?.prices?.link ?? .03 });
+  find = window.find = new Search({ code, paid, tell: (t) => me.tell(t), show: () => { space?.show("search"); me.panels = space?.open.map((p) => p.id) ?? []; }, change: () => { space?.touch("search"); space?.paint("search"); }, linkPrice: () => art?.prices?.link ?? .03, study: (st, words) => links.found(st, words) });
   pen = window.pen = new Pen({ name: nameOf, repaint: (x) => space?.paint(x), front: (x) => { if (!space) return; const p = space.all.get(x); if (!p || p.faint || p.w * p.h < space.cols * space.rows * .3) front(x); },
     seen: (x, where, data) => me.see(`the person drew on ${x} (${where}). The bright green line is their mark; it is not part of the picture. Wait for what they say about it`, [{ id: `${x} with their mark`, data }]) });
   const front = (x) => { const p = x.startsWith("photo ") ? mine.list[x.slice(6) - 1] : art.get(x), [w, h] = p?.img ? [p.img.naturalWidth, p.img.naturalHeight] : String(x === "approve" ? "" : p?.c?.shape ?? "3:4").split(":"); space.feature(x, w / h || .75); };
   art = window.art = new Pictures({ pen, code, photo: (x) => { const i = id(x), p = i.startsWith("photo ") ? mine.list[i.slice(6) - 1] : i.startsWith("picture ") ? art.get(i) : null; return p?.name ? { id: i, name: p.name, img: p.img } : null; },
     open: (x, beside) => { if (!space) return; if (x === "approve" || !space.all.has(x)) { if (beside && space.all.has(beside) && !space.all.get(beside).faint) space.pair(x, beside); else front(x); } me.panels = space.open.map((p) => p.id); }, close: (x) => space?.hide(x), paint: (x) => space?.paint(x), paid,
-    tell: (t) => me.tell(t), see: (t, pics, say) => me.see(t, pics, say), context: () => ({ decisions: [...me.ledger.map((x) => x.text), ...me.record.slice(me.logged).filter((x) => x.who === "me").map((x) => `(their words) ${x.text.trim()}`)].join("\n"), style: links.style() }) }); if (me.prices) art.prices = me.prices;
+    tell: (t) => me.tell(t), see: (t, pics, say) => me.see(t, pics, say), context: () => ({ decisions: [...me.side.rules.map((x) => `(always) ${x}`), ...(me.side.cards.filter((c) => c.busy).length ? me.side.cards.filter((c) => c.busy) : me.side.cards.slice(0, 1)).flatMap((c) => c.facts), ...me.record.filter((x) => x.who === "me").slice(-6).map((x) => `(their words) ${x.text.trim()}`)].join("\n"), style: links.style() }) }); if (me.prices) art.prices = me.prices;
   // after the person moved something by hand, Estalon learns it, once things are quiet
   const hand = () => { clearTimeout(told); told = setTimeout(() => { if (space) me.active?.note(`[screen] the person changed the screen by hand. ${space.tell()}`); me.panels = space?.open.map((p) => p.id) ?? []; }, 1500); };
-  space = new Space({ name: nameOf, hand, busy: (x) => (x === "uploader" && mine.busy > 0) || (x === "links" && links.busy > 0) || x === "approve" || (x.startsWith("picture ") && art.get(x)?.state === "making"),
+  space = new Space({ name: nameOf, hand, bare: () => !!document.fullscreenElement || navigator.standalone === true || matchMedia("(display-mode: standalone)").matches, busy: (x) => (x === "uploader" && mine.busy > 0) || (x === "links" && links.busy > 0) || (x === "search" && (find.busy || find.state === "ask")) || x === "approve" || (x.startsWith("picture ") && art.get(x)?.state === "making"),
     area: () => { const { k, y } = lie(), w = innerWidth, top = Math.max(62, y + 96 * k), side = w < 700 ? 8 : 24; return { x: side, y: top, w: w - side * 2, h: Math.max(250, y + 1120 * k - top) }; },
     orb: () => { const { k, x, y } = lie(); return { x: x + W / 2 * k, y: y + 1358 * k }; },
-    draw: (x, b, s) => x === "brief" ? drawBrief(b, s) : x === "uploader" ? mine.draw(b, s) : x === "style_guide" ? drawStyle(b, s, links) : x === "links" ? links.draw(b, s) : x === "talk" ? drawTalk(b, s) : x === "cost" ? drawCost(b, s) : x === "approve" ? art.drawCard(b, s) : x.startsWith("picture ") ? art.draw(b, art.get(x), s) : drawPhoto(b, mine.list[x.slice(6) - 1], s, pen, x),
+    draw: (x, b, s) => x === "brief" ? drawBrief(b, s) : x === "uploader" ? mine.draw(b, s) : x === "style_guide" ? drawStyle(b, s, links) : x === "links" ? links.draw(b, s) : x === "search" ? find.draw(b, s) : x === "subjects" ? drawSubjects(b, s, me.side, (n) => { me.side.subject(`#${n}`).then((t) => me.active?.note(`[screen] The person opened this subject again by hand. In full:\n${t}`)).catch(() => {}); }) : x === "talk" ? drawTalk(b, s) : x === "cost" ? drawCost(b, s) : x === "approve" ? art.drawCard(b, s) : x.startsWith("picture ") ? art.draw(b, art.get(x), s) : drawPhoto(b, mine.list[x.slice(6) - 1], s, pen, x),
     left: (x) => { me.panels = me.panels.filter((y) => y !== x); me.note(`"${x}" was not used for a while and left the screen. Nothing in it is lost; open it again when it is needed`); },
     log: (what) => { const r = space?.tell(); if (!space || space.grab || (what === "layout" && r === last.r)) return; last.r = r; me.ev("screen", { what, now: r }); } });
   window.space = space; const clockOf = setInterval(() => { space?.paint("cost"); for (const p of art.list) if (p.state === "making") space?.paint(p.id); }, 1000);
@@ -207,7 +219,7 @@ async function talk() {                                   // the person's own vo
   // only this button ends the call; a tap on the picture does nothing
   end.onclick = async () => {
     end.hidden = true; clearInterval(t); clearInterval(clockOf); clearTimeout(told); space.remove(); space = null; show("Saving…", "");
-    try { await mine.settled(20000); const r = await done("talk"); if (art.busy) { show("Finishing your picture…", "You can keep this page open."); await art.settled(120000); } const made = art.list.filter((p) => p.state === "ready"); show("Call saved", `It cost about $${(r.usd + (me.side || 0)).toFixed(2)}, pictures included. Photos uploaded: ${mine.up}. Pictures made: ${made.length}.`); if (made.length) $("#menu").append(Object.assign(document.createElement("div"), { className: "made", innerHTML: made.map((p) => `<a href="${p.url}" target="_blank" rel="noopener"><img src="${p.url}" alt="Picture ${p.n}. Opens big"></a>`).join("") })); menu(true); }
+    try { await mine.settled(20000); const r = await done("talk"); if (art.busy) { show("Finishing your picture…", "You can keep this page open."); await art.settled(120000); } const made = art.list.filter((p) => p.state === "ready"); show("Call saved", `It cost about $${(r.usd + (me.extra || 0)).toFixed(2)}, pictures included. Photos uploaded: ${mine.up}. Pictures made: ${made.length}.`); if (made.length) $("#menu").append(Object.assign(document.createElement("div"), { className: "made", innerHTML: made.map((p) => `<a href="${p.url}" target="_blank" rel="noopener"><img src="${p.url}" alt="Picture ${p.n}. Opens big"></a>`).join("") })); menu(true); }
     catch (e) { console.error(e); show("The call was not saved", String(e.message || e)); menu(true); }
     finally { mine.remove(); }
   };

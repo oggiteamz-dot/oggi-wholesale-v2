@@ -23,14 +23,20 @@ export class Links {
     const l = this.list.filter((x) => x.state === "waiting"); for (const x of l) { x.state = "going"; x.since = performance.now(); } this.change();
     for (const x of l) try {
       const { study } = await server(this.code, { do: "study", url: x.url }); Object.assign(x, study, { state: "done" }); this.paid(study.usd || 0);
-      x.imgs = (await Promise.all((study.pics ?? []).map(async (src) => { const i = Object.assign(new Image(), { crossOrigin: "anonymous", src }); try { await i.decode(); return i; } catch { return null; } }))).filter(Boolean); this.change();
+      await this.show(x); this.change();
       const sheet = x.imgs.length ? await sheets(x.imgs.map((img, i) => ({ p: { img }, id: `link ${x.n}-${i + 1}` }))) : [];
       this.see(`link ${x.n} (${x.site}) was studied and is in the style guide now: "${x.title}". ${x.kind === "pinterest" && x.total > x.saw ? `${x.saw} of its ${x.total} pictures were looked at. ` : ""}${x.note ? `Honestly: ${x.note}. ` : ""}What was seen:\n${x.look}${x.motion ? `\nMOTION: ${x.motion}` : ""}\nSay in one or two sentences what you take from it`, sheet.map((s) => ({ ...s, id: `link ${x.n}` })), true);
     } catch (e) { console.error("link", e); x.state = "failed"; x.why = WHY[e.message] ?? "It did not open"; this.change(); this.tell(`link ${x.n} (${x.site}) could not be studied: ${x.why}. Nothing of it is in the style. Say so plainly and suggest a screenshot into their photos`); }
   }
   choose({ link, use, only = "" }) { const x = this.list[Number(link) - 1]; if (!x || x.state !== "done") return `There is no studied link ${link}. ${this.about() || "No link was given."}`; x.use = use !== false; x.only = x.use ? only.slice(0, 200) : ""; this.change(); return `Link ${x.n} ${x.use ? `counts for the style${x.only ? `, only this: ${x.only}` : ""}` : "is left out of the style"}.`; }
   style() { return this.used.map((x) => `LINK ${x.n}, "${x.title}"${x.only ? ` (TAKE ONLY THIS FROM IT: ${x.only})` : ""}:\n${x.look}`).join("\n\n"); }
-  about() { return this.list.map((x) => `link ${x.n} (${x.site}): ${x.state === "done" ? `${x.use ? `counts for the style${x.only ? `, only ${x.only}` : ""}` : "studied, but left out"}. "${x.title}". ${x.look.replace(/\s+/g, " ").slice(0, 420)}` : { waiting: "pasted, waiting for their tap", going: "is being studied right now", failed: `could not be opened (${x.why})` }[x.state]}`).join("\n"); }
+  /** Pictures from a search that the person chose become a look, like a studied link. */
+  async found(study, words) {
+    const x = { ...study, n: this.list.length + 1, site: "Search", url: study.url, state: "done", use: true }; this.list.push(x); await this.show(x); this.change(); const sheet = x.imgs.length ? await sheets(x.imgs.map((img, i) => ({ p: { img }, id: `link ${x.n}-${i + 1}` }))) : [];
+    this.see(`the pictures they chose from the search "${words}" are in the style guide now, as link ${x.n}: "${x.title}". What was seen:\n${x.look}\nSay in one or two sentences what you take from them`, sheet.map((s) => ({ ...s, id: `link ${x.n}` })), true);
+  }
+  async show(x) { x.imgs = (await Promise.all((x.pics ?? []).map(async (src) => { const i = Object.assign(new Image(), { crossOrigin: "anonymous", src }); try { await i.decode(); return i; } catch { return null; } }))).filter(Boolean); }
+  about(most = 420) { return this.list.map((x) => `link ${x.n} (${x.site}): ${x.state === "done" ? `${x.use ? `counts for the style${x.only ? `, only ${x.only}` : ""}` : "studied, but left out"}. "${x.title}". ${x.look.replace(/\s+/g, " ").slice(0, most)}` : { waiting: "pasted, waiting for their tap", going: "is being studied right now", failed: `could not be opened (${x.why})` }[x.state]}`).join("\n"); }
 
   draw(body, size) {
     const wait = this.list.filter((x) => x.state === "waiting"), cents = money(wait.length * this.price());

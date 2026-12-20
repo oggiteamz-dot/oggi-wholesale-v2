@@ -4,7 +4,7 @@ const CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' https://olaipgdckbgjediddloj.supabase.co data: blob:",
+  "img-src 'self' https: data: blob:",   // the search panel shows pictures from any site
   "media-src 'self' https://olaipgdckbgjediddloj.supabase.co blob:",
   "font-src 'self'",
   "connect-src 'self' https://olaipgdckbgjediddloj.supabase.co wss://generativelanguage.googleapis.com",
