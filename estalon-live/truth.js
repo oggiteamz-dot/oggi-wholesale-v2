@@ -11,14 +11,17 @@ const OWN = /\b(OGGI|we|our team) (has |have )?(trained|built|developed) (our|it
 
 // "I'll make it smaller": said, and then nothing happened (Dec 20)
 const PROMISE = /(رح|راح|هلّ?أ)\s+\S*(فتح|صغ|كبر|عرض|شيل|سك|خب|ضيف|فرج|رتب|رجع|حط|خلي)|\b(I'll|I will|let me|I'm going to|going to)\s+(just )?(open|close|show|put|bring|make it|make the|move|shrink|enlarge|resize|clear|hide|pull up|arrange)\b/i;
+// results announced before anything was searched (Dec 20)
+const FOUND = /\b(results?|photos|pictures|images) (are|is) (ready|here|in|up|there)\b|\bhere are\b|\bI('ve| have)? ?found\b|(النتايج|النتائج|الصور) (جاهز|صار|موجود|هون)|لقيت|\bthese are the (results|photos|pictures)/i;
 const ORDER = /\b(open|close|show|put|bring|make|move|smaller|bigger|full ?screen|clear|hide|arrange|search|find)\b|افتح|سك[ّ]?ر|فرج|حط|شيل|زغر|صغ|كبر|رتب|رجع|عم[ي]?ل/i, ARAB = /[\u0621-\u064a]/g, LATIN = /[a-z]/gi, ASKLANG = /arabic|lebanese|english|لبناني|عربي|إنجليزي|انجليزي|انكليزي/i;
 
-/** @param s {said, asked, did: names of tools used in this answer, open: ids now visible, card: is a card there, exists: (id) => bool, whole: id that covers the page, button: is there another button to tap, keep: they asked for Arabic}
+/** @param s {said, asked, did: names of tools used in this answer, open: ids now visible, card: is a card there, exists: (id) => bool, whole: id that covers the page, button: is there another button to tap, unsearched: the search still waits for their tap, keep: they asked for Arabic}
  *  @returns {open} | {act} | null */
-export function check({ said = "", asked = "", did = [], open = [], card = false, busy = 0, exists = () => true, whole = null, button = false, keep = false }) {
+export function check({ said = "", asked = "", did = [], open = [], card = false, busy = 0, exists = () => true, whole = null, button = false, keep = false, unsearched = false }) {
   const t = said.replace(OLD, ""), q = asked.replace(OLD, ""); if (!t.trim()) return null;
   if (OWN.test(t) && !/\bnot\b|n't|\bnever\b|did ?n.t/i.test(t)) return { act: "You said that OGGI trained or owns its own AI model. That is not true: Estalon is OGGI's product and uses outside AI models. Correct it in one sentence" };
   for (const part of t.split(/[.!?؟]\s/)) if (CLOCK.test(part) && (MONEY.test(part) || MONEY.test(q) || /token/i.test(q)) && !NOTTIME.test(part)) return { act: "You said that the call is paid by time. That is not true: it is paid by tokens, for what is said and for what you read again at every answer; staying connected in silence costs nothing. Correct it in one short sentence" };
+  if (unsearched && FOUND.test(t) && !/[?؟]\s*$/.test(t)) return { act: "You spoke as if there were results, but nothing was searched yet: it waits for their tap on the button with the price. Say that in one short sentence" };
   if (PROMISE.test(t) && ORDER.test(q) && !did.length && !/\?|؟/.test(t)) return { act: "You said that you would do it, but you called no tool, so nothing happened. Do it now with the tool, and say nothing more than a word" };
   // an English sentence answered in Arabic
   if (!ASKLANG.test(q) && !ASKLANG.test(t) && (q.match(LATIN) ?? []).length > 12 && !ARAB.test(q) && (t.match(ARAB) ?? []).length > (t.match(LATIN) ?? []).length * 2 && (t.match(ARAB) ?? []).length > 12 && !keep) return { act: "They spoke English and you answered in Arabic. Say the same again in English, shortly, and go on in English" };
