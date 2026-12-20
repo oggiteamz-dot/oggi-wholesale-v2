@@ -189,7 +189,7 @@ async function talk() {                                   // the person's own vo
   };
   // what it said against what is there: a forgotten opening is done by the app, the rest goes back to the voice as a fact
   const truth = (t) => {
-    if (!space) return; const r = check({ ...t, did: t.did.filter((n) => n !== "update_brief" && n !== "look_at"), open: space.open.map((p) => p.id), card: !!art.card, busy: art.busy, exists: there, whole: space.whole?.id, button: !!(find.state === "ask" || find.state === "done" || links.list.some((l) => l.state === "waiting")) }); if (!r) return;
+    if (!space) return; const r = check({ ...t, did: t.did.filter((n) => n !== "update_brief" && n !== "look_at"), open: space.open.map((p) => p.id), card: !!art.card, busy: art.busy, exists: there, whole: space.whole?.id, button: space.open.some((p) => p.id === "search" || p.id === "links"), keep: me.record.some((x) => x.who === "me" && /(speak|talk|answer|reply).{0,20}(arabic|lebanese)|[أا]?ح[كن]ي.{0,12}(عربي|لبناني)/i.test(x.text)) }); if (!r) return;
     me.ev("truth", { said: t.said.trim().slice(0, 160), ...r }); if (r.open) { space.show(...r.open); glance(); me.panels = space.open.map((p) => p.id); me.active?.note(`[screen] You said it but did not call the tool, so the app opened ${r.open.join(" and ")} for you. ${space.tell()}`); }
     else if (performance.now() - (truth.last || -1e9) > 8000) { truth.last = performance.now(); me.active?.show(`[screen, act] ${r.act}. Say at most a few words. ${space.tell()}`, [], true); }
   };
