@@ -183,3 +183,13 @@
 .b-tile.on .box { background: var(--ink); border-color: var(--ink); }
 .b-tile.on .box svg { opacity: 1; transform: none; }
 @media (max-width: 350px) { .b-hint .b-art { display: none; } }
+
+/* photos for a mood board (Desk #1092): one big upload button, inside a board and on "New mood board" */
+.b-up { position: relative; overflow: hidden; cursor: pointer; }
+.b-up input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 0; }
+.b-up input:disabled { cursor: default; }
+.b-up:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+.b-pick { margin: 10px 0; }
+.b-pick.none { display: block; }
+.b-pick.busy { opacity: .55; pointer-events: none; }
+.b-pick .ph-add > span { display: grid; justify-items: center; }

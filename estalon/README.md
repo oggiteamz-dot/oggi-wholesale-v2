@@ -136,3 +136,9 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: 
 - Own mood boards: `v2_desk_links.style_company` (Square Kids, Square Retail, DESIC). Monthly limit: `v2_desk_links.cap_key`, a company made in the app shares its client's limit.
 - DESIC is a company of Orca with its own settings row (`wh:desic`): house look, never Orca's Shopify.
 - Not there yet: renaming or removing a company in the app.
+
+## Upload photos into a mood board (Desk #1092, Dec 24 2026) — `style.js`, `style.css`, no migration
+- **New mood board** has **Upload photos**: pick up to 60, remove any, then Create makes the board and uploads them. Inside a board the same button is the first thing under "Add to this board"
+  (before, a small "Photos" button that nobody found, and nothing at all when making a new board).
+- Photos go to `v2-product-img/<wid>/_style/d<board>/` and are saved with `sg_note`, three at a time. `estalon-boards` studies them like it studies links: the store's own photos first, 100 at most.
+- The company is fixed when the upload starts (`rpc(fn, args, co)`), so switching company meanwhile can't send a photo to the wrong one.

@@ -42,8 +42,7 @@ const pic = (u) => (!u ? "" : /^https?:/.test(u) ? u : DESK + u);
 const h = (...a) => X.h(...a);
 const isImg = (u) => /\.(jpe?g|png|webp|gif|avif|heic)(\?|$)/i.test(u || "") || /\/v2-product-img\//.test(u || "");
 
-async function rpc(fn, args = {}) {
-  const co = X.co();                      // the company on the screen now, not the one after the wait (Desk #1079)
+async function rpc(fn, args = {}, co = X.co()) {      // the company on the screen now, not the one after the wait (Desk #1079)
   const { data } = await X.sb.auth.getSession();
   const tok = data?.session?.access_token;
   if (!tok) throw new Error("signed_out");
@@ -483,32 +482,78 @@ function composer({ item = null, direction = null, photos = false, onSaved }) {
   }
   let photoBtn = null;
   if (photos) {
-    const inp = h("input", { type: "file", accept: "image/*", multiple: true, "aria-label": "Add photos", onchange: (e) => { addPhotos(direction, e.target.files, onSaved); e.target.value = ""; } });
-    photoBtn = h("label", { class: "btn ghost" }, ic("photo"), "Photos", inp);
+    const label = h("span", {}, "Upload photos");
+    const inp = photoInput(async (files) => {
+      inp.disabled = true;
+      try { await addPhotos(direction, files, { onStep: (n, of) => { label.textContent = `Adding ${n} of ${of}…`; } }); }
+      finally { inp.disabled = false; label.textContent = "Upload photos"; onSaved?.(); }
+    });
+    photoBtn = h("label", { class: "b-new b-up" }, ic("photo"), label, inp);
   }
-  return h("div", { class: "sg-comp" }, ta, linkIn, h("div", { class: "sg-comp-row" }, photoBtn, mic, h("div", { style: { flex: "1" } }), save), vInfo);
+  return h("div", { class: "sg-comp" }, photoBtn, ta, linkIn, h("div", { class: "sg-comp-row" }, mic, h("div", { style: { flex: "1" } }), save), vInfo);
 }
-// mood-board photos: into the store's own folder (<wid>/_style/...), saved as references on the direction
-async function addPhotos(dirId, files, done) {
-  const list = [...files].filter((f) => /^image\//.test(f.type) || /\.(heic|heif|jpe?g|png|webp)$/i.test(f.name)).slice(0, 20);
-  if (!list.length) return;
-  X.toast(`Adding ${list.length} photo${list.length === 1 ? "" : "s"}…`, 4000);
-  const { data } = await X.sb.auth.getSession();
-  const tok = data?.session?.access_token;
-  let ok = 0;
-  for (const f of list) {
-    try {
-      const blob = await X.shrink(f);
-      const path = `${X.wid()}/_style/d${dirId}/${X.uid()}.jpg`;
-      const r = await fetch(`${X.SB_URL}/storage/v1/object/${X.BUCKET}/${path}`, {
-        method: "POST", headers: { Authorization: `Bearer ${tok}`, apikey: X.SB_KEY, "Content-Type": blob.type || "image/jpeg", "x-upsert": "true" }, body: blob });
-      if (!r.ok) throw new Error(`upload ${r.status}`);
-      await rpc("sg_note", { p_item: null, p_direction: dirId, p_text: "Mood board photo", p_link: `${X.SB_URL}/storage/v1/object/public/${X.BUCKET}/${path}` });
-      ok++;
-    } catch (e) { console.warn("mood photo", e); }
-  }
-  X.toast(ok === list.length ? `${ok} photo${ok === 1 ? "" : "s"} added. We're studying ${ok === 1 ? "it" : "them"} now.` : `${ok} of ${list.length} photos added — try the rest again`);
-  done?.();
+// Photos for a mood board (Desk #1092): the same picker inside a board and on "New mood board".
+const MAX_ADD = 60;                       // at one go; a board's study looks at 100 photos at most
+const onlyPhotos = (files) => [...files].filter((f) => /^image\//.test(f.type) || /\.(heic|heif|jpe?g|png|webp)$/i.test(f.name));
+function photoInput(fn) {
+  return h("input", { type: "file", accept: "image/*", multiple: true, "aria-label": "Upload photos", onchange: (e) => {
+    const list = onlyPhotos(e.target.files);
+    e.target.value = "";
+    if (list.length) fn(list); else X.toast("Pick photos, not other files");
+  } });
+}
+// into the store's own folder (<wid>/_style/...), saved as references on the board. The company is the one at the start, whatever is on the screen later.
+async function addPhotos(dirId, files, { onStep, quiet = false } = {}) {
+  const list = files.slice(0, MAX_ADD), co = X.co(), wid = X.wid();
+  let ok = 0, done = 0, next = 0;
+  onStep?.(1, list.length);
+  const one = async (f) => {
+    const { data } = await X.sb.auth.getSession();
+    const blob = await X.shrink(f);
+    const path = `${wid}/_style/d${dirId}/${X.uid()}.jpg`;
+    const r = await fetch(`${X.SB_URL}/storage/v1/object/${X.BUCKET}/${path}`, {
+      method: "POST", headers: { Authorization: `Bearer ${data?.session?.access_token}`, apikey: X.SB_KEY, "Content-Type": blob.type || "image/jpeg", "x-upsert": "true" }, body: blob });
+    if (!r.ok) throw new Error(`upload ${r.status}`);
+    await rpc("sg_note", { p_item: null, p_direction: dirId, p_text: "Mood board photo", p_link: `${X.SB_URL}/storage/v1/object/public/${X.BUCKET}/${path}` }, co);
+  };
+  const lane = async () => {
+    while (next < list.length) {
+      const f = list[next++];
+      try { await one(f); ok++; } catch (e) { console.warn("mood photo", e); }
+      done++;
+      if (done < list.length) onStep?.(done + 1, list.length);
+    }
+  };
+  await Promise.all([lane(), lane(), lane()]);
+  if (ok < list.length) X.toast(`${ok} of ${list.length} photos added. Add the rest again.`, 5000);
+  else if (files.length > MAX_ADD) X.toast(`The first ${MAX_ADD} photos were added. Add the rest next.`, 5000);
+  else if (!quiet) X.toast(`${ok} photo${ok === 1 ? "" : "s"} added. We're studying ${ok === 1 ? "it" : "them"} now.`);
+  return ok;
+}
+// the photos picked for a board that isn't made yet
+function photoPicker() {
+  const st = { files: [] };
+  const urls = new Map();
+  const box = h("div", { class: "photos b-pick" });
+  const inp = photoInput((list) => {
+    const room = MAX_ADD - st.files.length;
+    if (list.length > room) X.toast(`Up to ${MAX_ADD} photos at once`);
+    st.files.push(...list.slice(0, room)); paint();
+  });
+  const src = (f) => { if (!urls.has(f)) urls.set(f, URL.createObjectURL(f)); return urls.get(f); };
+  const paint = () => {
+    const n = st.files.length;
+    box.classList.toggle("none", !n);
+    box.replaceChildren(
+      ...st.files.map((f) => h("div", { class: "ph" },
+        h("img", { src: src(f), alt: "", onerror: (e) => e.target.remove() }),
+        h("button", { type: "button", class: "x", "aria-label": "Remove photo", html: SVG.x, onclick: () => { URL.revokeObjectURL(urls.get(f)); urls.delete(f); st.files = st.files.filter((x) => x !== f); paint(); } }))),
+      h("label", { class: n ? "ph-add b-up" : "b-new b-up" }, n ? h("span", {}, ic("photo"), "Add more") : [ic("photo"), h("span", {}, "Upload photos")], inp));
+  };
+  paint();
+  st.el = box;
+  st.lock = (on) => { box.classList.toggle("busy", on); inp.disabled = on; };
+  return st;
 }
 
 // ------------------------------------------------------------------ one mood board
@@ -583,22 +628,24 @@ function newDirection() {
   const name = h("input", { class: "field", placeholder: "Name, e.g. Summer shoes", maxlength: 80, "aria-label": "Name" });
   const note = h("textarea", { class: "field", placeholder: "What should it look like? (optional)", "aria-label": "What should it look like?" });
   const link = h("input", { class: "field", type: "url", inputmode: "url", placeholder: "Pinterest link (optional)", "aria-label": "Pinterest link" });
-  const rule = rulePicker("");
+  const rule = rulePicker(""), pick = photoPicker();
   openSheet((c) => [
     h("div", { class: "t-title", style: { marginBottom: "14px" } }, "New mood board"),
-    name, note, talkTo(note), link, rule.el,
+    name, pick.el, note, talkTo(note), link, rule.el,
     h("div", { class: "btns" },
       h("button", { class: "btn primary wide", onclick: async (e) => {
         if (!name.value.trim()) return X.toast(friendly("need_name"));
         if (INSTA.test(link.value.trim())) return X.toast(NO_INSTA, 5000);
-        const b = e.currentTarget; b.disabled = true;
+        const b = e.currentTarget, n = pick.files.length; b.disabled = true; pick.lock(true);
         try {
           const r = await rpc("sg_direction_new", { p_name: name.value.trim(), p_note: note.value.trim(), p_activate: false, p_use_for: rule.v });
           if (link.value.trim()) await rpc("sg_note", { p_item: null, p_direction: r.id, p_text: "", p_link: link.value.trim() });
           if (G.home) G.home.directions = r.directions;
-          c(); location.hash = `#/style/dir/${r.id}`;
-          X.toast(note.value.trim() ? "Made. We're studying your words. Add photos too if you have them." : "Made. Now add photos, or talk about it.", 4000);
-        } catch (x) { b.disabled = false; X.toast(friendly(x)); }
+          const all = !n || (await addPhotos(r.id, pick.files, { quiet: true, onStep: (k, of) => { b.textContent = `Adding ${k} of ${of}…`; } })) === n;
+          const here = b.isConnected;                       // closed meanwhile: the photos are in, stay where they are now
+          c(); if (here) location.hash = `#/style/dir/${r.id}`;
+          if (all) X.toast(n ? `Made. We're studying your ${n} photo${n === 1 ? "" : "s"}.` : link.value.trim() ? "Made. We're studying your link." : note.value.trim() ? "Made. We're studying your words. Add photos too if you have them." : "Made. Now add photos, or talk about it.", 4000);
+        } catch (x) { b.disabled = false; pick.lock(false); X.toast(friendly(x)); }
       } }, "Create"),
       h("button", { class: "btn ghost wide", onclick: () => c() }, "Cancel"))]);
   setTimeout(() => name.focus(), 250);
