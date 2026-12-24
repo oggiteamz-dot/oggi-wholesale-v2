@@ -142,3 +142,11 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: 
   (before, a small "Photos" button that nobody found, and nothing at all when making a new board).
 - Photos go to `v2-product-img/<wid>/_style/d<board>/` and are saved with `sg_note`, three at a time. `estalon-boards` studies them like it studies links: the store's own photos first, 100 at most.
 - The company is fixed when the upload starts (`rpc(fn, args, co)`), so switching company meanwhile can't send a photo to the wrong one.
+
+## The three Squares have separate style guides (Desk #1103, Dec 24 2026) — migration `196_each_square_its_own_style_guide.sql`
+- Written guide: Wholesale `STYLE_SQUARE_v3`, Retail `STYLE_SQUARE_RETAIL_v1`, Kids `STYLE_SQUARE_KIDS_v1` (`aistudio.docs`). They started word for word the same; a change to one never reaches the others.
+  When Hadi asks for a change "for Square", ask which one or make it in all three on purpose.
+- Rulebook on the Desk: "Square" (= Wholesale), "Square Retail", "Square Kids". `desk.profile_client_for` takes the exact name first; `desk.profile_for_job` goes by the job's own line.
+- Mood boards: a request made on the Desk now uses its own company's boards (`aistudio._board_company`); before, Kids and Retail got Wholesale's.
+- Still shared: the rulebook of the image maker (`RULEBOOK_v3_nb3`, `_app`: how it works, for every client) and Square's monthly limit.
+- Check: `checks/check_squares_are_apart.sql`. Undo: `checks/undo/196_undo.sql`.
