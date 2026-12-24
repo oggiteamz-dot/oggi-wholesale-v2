@@ -1,0 +1,172 @@
+diff --git a/checks/undo/198_undo.sql b/checks/undo/198_undo.sql
+new file mode 100644
+index 0000000..af27352
+--- /dev/null
++++ b/checks/undo/198_undo.sql
+@@ -0,0 +1,6 @@
++-- Undo of 198 (plus size). The app may stay: the server simply ignores the choice.
++drop trigger if exists zz_item_body on aistudio.auto_items;
++drop trigger if exists zz_plan_body on aistudio.plans;
++drop function if exists aistudio._t_item_body(), aistudio._t_plan_body(), aistudio._says_plus(text);
++do $u$ declare d text := pg_get_functiondef('wholesale_v2.v2_estalon_add_item(text,jsonb,text)'::regprocedure);
++begin execute regexp_replace(d, ' ''body'', case when p_item->>''body''[^\n]*-- 198\n\s*', ' '); end $u$;
+diff --git a/estalon/README.md b/estalon/README.md
+index 0507d94..b44fb0e 100644
+--- a/estalon/README.md
++++ b/estalon/README.md
+@@ -158,3 +158,10 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches:
+   Posting by itself later = insert a row with source 'auto' (then widen the unique index `v2_estalon_links_auto`, it is one per product today).
+ - Shown: **Links** on the home screen (`#/links`: search, filters, copy one / all, download the list), under each product of a batch, and as a line on the batch's Desk task.
+ - Check: `checks/check_estalon_links_and_body.py`. Undo: `checks/undo/199_undo.sql`.
++
++## Plus size (Desk #1107, Dec 24 2026) — migration `198_estalon_plus_size.sql`
++- **Who wears it? Regular / Plus size** on the product form (not for kids). "big size", "plus size" or "مقاس كبير" in the info picks it by itself, also for photos sent on the Desk; the person's tap wins.
++  "Oversize" never picks it: that is a loose cut on a regular person (Square's t-shirts).
++- `details.body = 'plus'` adds `aistudio.docs` **BODY_PLUS_v1** to the plan before any image is made (trigger `zz_plan_body`), and one line to `details.corrections` so a later change request keeps it.
++  Change the look of the body there, no deploy needed. A change request on a finished slim picture is not enough: the old picture pulls the engine back.
++- Undo: `checks/undo/198_undo.sql`.
+diff --git a/estalon/app.js b/estalon/app.js
+index 5c196e6..ef2ae9d 100644
+--- a/estalon/app.js
++++ b/estalon/app.js
+@@ -329,7 +329,7 @@ async function send() {
+         if (live.some((x) => x.state !== "done")) continue;             // still uploading: comes back here when they land
+         if (p.talking) continue;                                         // what they said is still being written down
+         p.phase = "sending"; renderSent();
+-        const item = { key: p.key, code: p.code.trim(), price: String(p.price || "").trim(), colours: p.colours, sizes: p.sizes, gender: p.gender, dept: p.dept || "", cat: /^[0-9a-f-]{36}$/.test(p.cat || "") ? p.cat : "", set: p.set || undefined, note: p.note.trim(), missing: p.missing || [],
++        const item = { key: p.key, code: p.code.trim(), price: String(p.price || "").trim(), colours: p.colours, sizes: p.sizes, gender: p.gender, dept: p.dept || "", cat: /^[0-9a-f-]{36}$/.test(p.cat || "") ? p.cat : "", set: p.set || undefined, note: p.note.trim(), body: bodyOf(p, true), missing: p.missing || [],
+           styles: p.asks || stylesOf(p), photos: live.map((x) => x.path), dest: d.dest || "store", wa: d.wa || "", board: d.board ? String(d.board) : "" };
+         const { data, error } = await sb.rpc("v2_estalon_add_item", { p_batch_key: d.key, p_item: item, p_note: "" }).setHeader(HEADER, d.wid);
+         if (error) {
+@@ -811,7 +811,23 @@ function boardSheet(d) {
+   document.body.append(scrim);
+ }
+ let hintOff = null;             // "no thanks" to a suggestion, for that board and product
++// who wears it (Desk #1107): plus size = made for big people. Typing "big size" picks it by itself; "oversize" never does, that is a loose cut.
++const saysPlus = (t) => /(^|[^\p{L}])(big|plus)[ -]?sizes?(?!\p{L}|\s+(print|logo|pocket|button|zip|hood|collar|flower|letter|text|number))|(مقاس|قياس)(ات)? ?(ال)?كبير/iu.test(t || "");
++const bodyOf = (p, send) => (p.gender === "kids" ? "" : p.body || (saysPlus(p.note) ? "plus" : send ? "" : "regular"));
++function renderBody() {
++  const box = $("#bodyBox"), p = formProduct;
++  if (!box || !p) return;
++  box.hidden = p.gender === "kids";
++  const now = bodyOf(p), set = (v) => { p.body = v; saveDrafts(); renderBody(); };
++  if (box.dataset.now === now) return;
++  box.dataset.now = now;
++  box.replaceChildren(h("div", { class: "t-label" }, "Who wears it?"),
++    h("div", { class: "body-pick", role: "group", "aria-label": "Who wears it?" }, [["regular", "Regular"], ["plus", "Plus size"]].map(([v, name]) =>
++      h("button", { type: "button", class: `chip ${now === v ? "on" : ""}`, "aria-pressed": String(now === v), onclick: () => set(v) }, name))),
++    now === "plus" ? h("div", { class: "t-small", role: "status", style: { marginTop: "8px" } }, "Big size: made to look worn by a big person.") : "");
++}
+ function renderBoardRow() {
++  renderBody();
+   const box = $("#boardRow"), d = openDraft(), p = formProduct;
+   if (!box || !d) return;
+   if (!d.board) { const m = mainBoard(); if (!m) return box.replaceChildren(); d.board = m.id; d.boardName = boardName(m); saveDrafts(); }
+@@ -977,6 +993,7 @@ function buildForm(p, n) {
+       h("div", { class: "t-small", style: { marginTop: "6px" } }, "With a price, the product shows in your store as soon as you add its images. Without one it is saved hidden until you add a price.")),
+     h("div", { class: "block" }, h("div", { class: "t-label" }, "Category"),
+       picker(p, { site: auto, changed: () => { saveDrafts(); renderSizes(); renderBoardRow(); const e = $("#formErr"); if (e) e.textContent = ""; } })),
++    h("div", { class: "block", id: "bodyBox" }),
+     auto ? "" : h("div", { class: "block" }, h("div", { class: "t-label" }, "Sizes"), h("div", { class: "chips", id: "sizeChips" }),
+       h("div", { class: "chip-input" }, sizeIn, h("button", { class: "btn ghost", type: "button", onclick: () => { addSize(sizeIn.value); sizeIn.value = ""; } }, "Add"))),
+     h("div", { class: "block" }, h("div", { class: "t-label" }, "Additional info"), note, talk, h("div", { id: "boardHint" })),
+@@ -988,7 +1005,7 @@ function buildForm(p, n) {
+             : "The price, sizes and stock come from your system. Nothing to approve."))), err) : "",
+   );
+   // these need the card in the page to find their boxes
+-  queueMicrotask(() => { renderPhotos(); renderColours(); renderSizes(); renderKinds(); });
++  queueMicrotask(() => { renderPhotos(); renderColours(); renderSizes(); renderKinds(); renderBody(); });
+   card._code = code; card._note = note;
+   return card;
+ }
+diff --git a/estalon/links.css b/estalon/links.css
+index 8300f9b..031fed8 100644
+--- a/estalon/links.css
++++ b/estalon/links.css
+@@ -1,4 +1,4 @@
+-/* Estalon — published links (Desk #1106) */
++/* Estalon — published links (Desk #1106) + the plus size choice (Desk #1107) */
+ .l-filters { flex-wrap: wrap; margin: 14px 0 0; }
+ .l-tools { display: flex; gap: 8px; margin: 14px 0 2px; }
+ .l-prod { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 10px 14px 6px; margin-top: 12px; }
+@@ -15,3 +15,5 @@
+ .l-add span { display: grid; } .l-add svg { width: 16px; height: 16px; }
+ .l-box { border: 1px solid var(--line); border-radius: var(--r-md); padding: 0 12px; margin-top: 10px; }
+ .l-box > :first-child { border-top: 0; }
++.body-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
++.body-pick .chip { height: auto; min-height: 48px; justify-content: center; }
+diff --git a/estalon/sw.js b/estalon/sw.js
+index ac48bd8..54f7ae9 100644
+--- a/estalon/sw.js
++++ b/estalon/sw.js
+@@ -1,6 +1,6 @@
+ // Estalon app service worker — its own scope (/estalon/), so the Wholesale v2 worker at "/" never handles these pages.
+ // Network first; the last good copy of the app shell is used only when offline.
+-const CACHE = "estalon-shell-v25";
++const CACHE = "estalon-shell-v26";
+ const SHELL = ["/estalon/", "/estalon/app.css", "/estalon/app.js", "/estalon/manifest.json", "/estalon/icon-192.png", "/estalon/style.js", "/estalon/style.css", "/estalon/review.js", "/estalon/review.css", "/estalon/camera.js", "/estalon/colours.js", "/estalon/colours.css", "/estalon/pics.js", "/estalon/voice.js", "/estalon/categories.js", "/estalon/extras.css", "/estalon/companies.js", "/estalon/links.js", "/estalon/links.css", "/estalon/companies.css",
+   "/js/lib/vendor/supabase-js.umd.js", "/fonts/inter-latin-400-normal.woff2", "/fonts/inter-latin-500-normal.woff2",
+   "/fonts/inter-latin-600-normal.woff2", "/fonts/inter-latin-700-normal.woff2"];
+diff --git a/supabase/migrations/198_estalon_plus_size.sql b/supabase/migrations/198_estalon_plus_size.sql
+new file mode 100644
+index 0000000..be3d31b
+--- /dev/null
++++ b/supabase/migrations/198_estalon_plus_size.sql
+@@ -0,0 +1,57 @@
++-- 198 — Estalon: plus size (Desk #1107, Dec 24 2026)
++-- Orca sells items made for big people. "Big Size" typed as a note came out as an oversized cut on a slim woman (item 2612247).
++-- A product now has a body: 'plus' or 'regular' (details.body), for every company and also for photos sent on the Desk.
++--   picked in the app (p_item.body), or understood from the client's words ("big size", "plus size", "مقاس كبير"). Never from "oversize": that is a loose cut.
++--   the instructions are one text, aistudio.docs BODY_PLUS_v1 (change it there), added to the plan BEFORE any image is made.
++--   a later change request knows it too (details.corrections, read by estalon-redo).
++
++create or replace function aistudio._says_plus(p text) returns boolean language sql immutable set search_path to 'pg_catalog' as $$
++  select coalesce(p, '') ~* '\m(big|plus)[ -]?sizes?\M(?!\s+(print|logo|pocket|button|zip|hood|collar|flower|letter|text|number))|\mgrandes? tailles?\M|(مقاس|قياس)(ات)? ?(ال)?كبير'
++$$;
++
++create or replace function aistudio._t_item_body() returns trigger language plpgsql security definer set search_path to 'aistudio', 'pg_temp' as $$
++declare d jsonb := coalesce(new.details, '{}'::jsonb); w jsonb := case when jsonb_typeof(new.words) = 'array' then new.words else '[]'::jsonb end; kid boolean;
++begin
++  kid := d->>'gender' = 'Kids' or exists (select 1 from jsonb_array_elements_text(w) x where x ~* '^made for: kids|^sizes?:.*\myears?\M');
++  if kid then
++    if d ? 'body' then new.details := d - 'body'; end if;
++    return new;
++  end if;
++  if d->>'body' is null and exists (select 1 from jsonb_array_elements_text(w) x where x !~* '^(request|batch note|images asked for|item code)' and aistudio._says_plus(x)) then
++    d := d || '{"body": "plus"}'::jsonb;
++  end if;
++  if d->>'body' = 'plus' then
++    new.details := d || jsonb_build_object('corrections', coalesce(d->'corrections', '[]'::jsonb) ||
++      '["This item is made in big sizes for plus-size customers: every person wearing it is clearly plus-size (about 100 kg woman, 125 kg man; full round face, full arms, round stomach, wide hips) and fills it; the item alone has a very wide, deep, full shape."]'::jsonb);
++    new.words := w || '["Body: plus size (worn by a plus-size person)"]'::jsonb;
++  end if;
++  return new;
++exception when others then return new;
++end $$;
++drop trigger if exists zz_item_body on aistudio.auto_items;
++create trigger zz_item_body before insert on aistudio.auto_items for each row execute function aistudio._t_item_body();
++
++create or replace function aistudio._t_plan_body() returns trigger language plpgsql security definer set search_path to 'aistudio', 'pg_temp' as $$
++declare t text;
++begin
++  if new.plan_meta ? 'auto_item' and exists (select 1 from auto_items i where i.id = (new.plan_meta->>'auto_item')::bigint and i.details->>'body' = 'plus') then
++    select body into t from docs where name = 'BODY_PLUS_v1';
++    if t is not null then new.plan_meta := new.plan_meta || jsonb_build_object('extra', coalesce(new.plan_meta->>'extra', '') || E'\n' || t); end if;
++  end if;
++  return new;
++exception when others then return new;
++end $$;
++drop trigger if exists zz_plan_body on aistudio.plans;      -- after plan_live_style, which writes "extra" new
++create trigger zz_plan_body before insert on aistudio.plans for each row execute function aistudio._t_plan_body();
++
++revoke execute on function aistudio._says_plus(text), aistudio._t_item_body(), aistudio._t_plan_body() from public, anon, authenticated;
++
++-- the app's choice arrives with the product (body taken from the live database, one word added)
++do $mig$
++declare d text := pg_get_functiondef('wholesale_v2.v2_estalon_add_item(text,jsonb,text)'::regprocedure);
++begin
++  if d ~ 'p_item->>''body''' then return; end if;
++  d := replace(d, '''note'', info,', '''note'', info, ''body'', case when p_item->>''body'' in (''plus'', ''regular'') then p_item->>''body'' end,      -- 198' || E'\n                             ');
++  if d !~ 'p_item->>''body''' then raise exception '198: v2_estalon_add_item is not what it was'; end if;
++  execute d;
++end $mig$;
