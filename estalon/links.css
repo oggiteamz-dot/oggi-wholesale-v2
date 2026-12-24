@@ -1,0 +1,17 @@
+/* Estalon — published links (Desk #1106) */
+.l-filters { flex-wrap: wrap; margin: 14px 0 0; }
+.l-tools { display: flex; gap: 8px; margin: 14px 0 2px; }
+.l-prod { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 10px 14px 6px; margin-top: 12px; }
+.l-top { display: flex; align-items: center; gap: 14px; padding-bottom: 6px; }
+.l-top .th { width: 56px; height: 70px; border-radius: 10px; background: var(--soft) center / cover no-repeat; flex: none; }
+.l-top .grow, .l-url { flex: 1; min-width: 0; }
+.l-row { display: flex; align-items: center; gap: 8px; min-height: 56px; border-top: 1px solid var(--line); }
+.l-url { display: grid; color: inherit; text-decoration: none; padding: 8px 0; }
+.l-url b { font-size: 14px; font-weight: 600; }
+.l-url span { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.l-row.off .l-url span { color: var(--amber); }
+.l-row .btn.sm { flex: none; } .l-row .icon-btn { flex: none; color: var(--muted); }
+.l-add { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; font-size: 14px; font-weight: 600; border-top: 1px solid var(--line); }
+.l-add span { display: grid; } .l-add svg { width: 16px; height: 16px; }
+.l-box { border: 1px solid var(--line); border-radius: var(--r-md); padding: 0 12px; margin-top: 10px; }
+.l-box > :first-child { border-top: 0; }

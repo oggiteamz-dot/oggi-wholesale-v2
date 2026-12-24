@@ -14,6 +14,7 @@
 // Lives inside the Wholesale v2 site, so a wholesaler signed in there is signed in here (same auth storage key).
 
 import { initStyle, tile as styleTile, renderStyle, resetStyle, loadHome as loadBoards, boards, boardName, boardTags, boardArt, boardLine, boardFor, studying } from "/estalon/style.js";
+import { initLinks, renderLinks, loadLinks, resetLinks, homeTile as linksTile } from "/estalon/links.js";
 import { picImg, picBg, sharp, warm } from "/estalon/pics.js";
 import { initReview, renderReview, counts as reviewCounts, reviewBusy, stateOf, hideDeleted } from "/estalon/review.js";
 import { hasCamera, openCamera } from "/estalon/camera.js";
@@ -388,6 +389,7 @@ async function refresh() {
   if (!S.destInfo) loadDest();
   S.loaded = true;
   loadMissing().then((l) => { if (co !== S.co) return; const k = JSON.stringify(l); if (k !== S.missKey) { S.missKey = k; rerender(); } }).catch(() => {});
+  loadLinks().then((l) => { if (co !== S.co) return; const k = JSON.stringify(l); if (k !== S.linkKey) { S.linkKey = k; rerender(); } }).catch(() => {});      // published links (Desk #1106)
   if (location.hash.startsWith("#/b/")) renderDetail(); else if (!location.hash.startsWith("#/batch")) renderHome(); else { renderSent(); if (!S.sawShop) { S.sawShop = true; if (formEl?.isConnected) renderKinds(); } }
   pump();
   clearTimeout(pollT);
@@ -444,7 +446,7 @@ function pick(co, hash = "#/") {
     S.co = co; S.wid = co === "all" ? null : co; S.store = co === "all" ? "" : companyName(co);
     const kept = co === "all" ? S.keepAll : null;                          // back from a batch: what was there shows while it is asked again
     S.batches = kept || []; S.loaded = !!kept; S.keepAll = null; S.cap = null; S.destInfo = null; S.missKey = null; S.sawShop = false; S.fromAll = false;
-    useShop(S.shops[co] || null); resetStyle(); resetColours(); resetCats(); clearTimeout(pollT); detailId = null;
+    useShop(S.shops[co] || null); resetStyle(); resetColours(); resetCats(); resetLinks(); S.linkKey = null; clearTimeout(pollT); detailId = null;
     $("#toast").classList.remove("show");                                  // an "Undo" of the other company
     try { sessionStorage.setItem(coKey(), co); } catch { /* private mode: asked again next time */ }
   }
@@ -524,6 +526,7 @@ function route() {
   if (hash.startsWith("#/style")) return renderStyle(hash);
   if (hash.startsWith("#/colours")) return renderMissing(hash);      // Missing colours (Desk #929)
   if (hash.startsWith("#/categories")) return renderCategories();
+  if (hash.startsWith("#/links")) return renderLinks();              // published links (Desk #1106)
   if (hash.startsWith("#/batch")) return renderBatch();
   if (hash.startsWith("#/b/")) return renderDetail();
   return renderHome();
@@ -700,6 +703,7 @@ function renderHome() {
       every ? null : h("div", { class: "tabs-row", role: "navigation", "aria-label": "Tabs" }, styleTile()),
       every ? null : homeRow(),
       S.loaded && !every ? catsTile() : null,
+      S.loaded && !every ? linksTile() : null,
       h("button", { class: "hero-create", onclick: createBatch },
         h("span", { class: "blob b1" }), h("span", { class: "blob b2" }),
         h("div", { class: "plus", html: I.plus }),
@@ -1225,7 +1229,7 @@ async function onUser(user) {
   if (booted && (S.user?.id ?? null) === (user?.id ?? null)) return;
   booted = true;
   S.user = user; S.co = null; S.wid = null; S.companies = null; S.shops = {}; S.fromAll = false; S.noNet = false; S.admin = false; S.notWholesaler = false; S.batches = []; S.loaded = false; S.drafts = []; S.destInfo = null; useShop(null);
-  resetStyle(); resetColours(); resetCats(); S.missKey = null; S.sawShop = false;
+  resetStyle(); resetColours(); resetCats(); resetLinks(); S.missKey = S.linkKey = null; S.sawShop = false;
   S.keepAll = null;
   if (!user) {
     clearTimeout(pollT);
@@ -1261,6 +1265,7 @@ async function start() {
     : S.companies.length === 1 || /[?&]from=shop/.test(location.hash) ? S.home : null;      // only one company, or a link from the store's own back end
   if (co) pick(co, location.hash || "#/"); else route();
 }
+initLinks({ h, sb, I, toast, mount, sheet, rerender, co: () => S.co, store: () => S.store });
 initCompanies({ h, sb, I, toast, mount, store: () => S.store, current: () => S.co, companies: () => S.companies || [], admin: () => S.admin, canSwitch: () => S.admin || (S.companies || []).length > 1,
   signOut: () => signOutSheet(), pick: (co) => pick(co, S.co || /^#\/companies/.test(location.hash) ? "#/" : location.hash || "#/"),
   reload: async (c) => { await loadCompanies(); if (!S.companies.some((x) => x.wid === c.wid)) S.companies.push({ wid: c.wid, name: c.name, batches: 0, review: 0, covers: [] }); } });

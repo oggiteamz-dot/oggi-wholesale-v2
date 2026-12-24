@@ -150,3 +150,11 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: 
 - Mood boards: a request made on the Desk now uses its own company's boards (`aistudio._board_company`); before, Kids and Retail got Wholesale's.
 - Still shared: the rulebook of the image maker (`RULEBOOK_v3_nb3`, `_app`: how it works, for every client) and Square's monthly limit.
 - Check: `checks/check_squares_are_apart.sql`. Undo: `checks/undo/196_undo.sql`.
+
+## Links of what is published (Desk #1106, Dec 24 2026) — `links.js`, `links.css`, migration `199_estalon_published_links.sql`
+- `wholesale_v2.v2_estalon_links`: one row per link. **Website: by itself**: the moment a product is live (trigger `shop_link` on `aistudio.shopify_products`), with the shop's own domain,
+  never the myshopify address. A product that is hidden again keeps its row, marked not live. For every store with `auto_live` + a Shopify shop, not only Orca.
+- **Social media: pasted by a person.** Estalon does not post to Instagram / Facebook / TikTok; it saves those images to Drive. Whoever posts them taps **Add post link**. The place is read from the address.
+  Posting by itself later = insert a row with source 'auto' (then widen the unique index `v2_estalon_links_auto`, it is one per product today).
+- Shown: **Links** on the home screen (`#/links`: search, filters, copy one / all, download the list), under each product of a batch, and as a line on the batch's Desk task.
+- Check: `checks/check_estalon_links_and_body.py`. Undo: `checks/undo/199_undo.sql`.
