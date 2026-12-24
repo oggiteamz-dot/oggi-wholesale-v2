@@ -137,7 +137,7 @@ index 0000000..be3d31b
 +  end if;
 +  if d->>'body' = 'plus' then
 +    new.details := d || jsonb_build_object('corrections', coalesce(d->'corrections', '[]'::jsonb) ||
-+      '["This item is made in big sizes for plus-size customers: every person wearing it is clearly plus-size (about 100 kg woman, 125 kg man; full round face, full arms, round stomach, wide hips) and fills it; the item alone has a very wide, deep, full shape."]'::jsonb);
++      '["This item is made in big sizes for plus-size customers: every person wearing it is clearly plus-size (about 100 kg woman, 125 kg man; full round face, full arms, round stomach, wide hips), attractive and happy with a soft smile, and fills it; the item alone has a very wide, deep, full shape."]'::jsonb);
 +    new.words := w || '["Body: plus size (worn by a plus-size person)"]'::jsonb;
 +  end if;
 +  return new;
