@@ -15,7 +15,8 @@ export const path = (id) => { const p = []; for (let c = byId(id); c && p.length
 export const resetCats = () => { C.list = null; C.loading = null; };
 export function loadCats(force) {
   if (C.loading && !force) return C.loading;
-  C.loading = X.sb.rpc("v2_estalon_cats").then(({ data, error }) => { if (error) throw error; C.list = data; return data; }).catch((e) => { C.loading = null; throw e; });
+  const co = X.co();                      // an answer for a company they left is not for this one
+  C.loading = X.sb.rpc("v2_estalon_cats").then(({ data, error }) => { if (error) throw error; if (co === X.co()) C.list = data; return data; }).catch((e) => { if (co === X.co()) C.loading = null; throw e; });
   return C.loading;
 }
 const WHY = { no_name: "Type a name first.", too_deep: "That's as deep as it goes: 5 levels.", too_many: "That's the most categories a store can have.", name_taken: "There is already one with that name.", not_yours: "This one can't be changed.", no_parent: "That category was removed." };

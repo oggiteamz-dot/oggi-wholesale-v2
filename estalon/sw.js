@@ -1,7 +1,7 @@
 // Estalon app service worker — its own scope (/estalon/), so the Wholesale v2 worker at "/" never handles these pages.
 // Network first; the last good copy of the app shell is used only when offline.
-const CACHE = "estalon-shell-v21";
-const SHELL = ["/estalon/", "/estalon/app.css", "/estalon/app.js", "/estalon/manifest.json", "/estalon/icon-192.png", "/estalon/style.js", "/estalon/style.css", "/estalon/review.js", "/estalon/review.css", "/estalon/camera.js", "/estalon/colours.js", "/estalon/colours.css", "/estalon/pics.js", "/estalon/voice.js", "/estalon/categories.js", "/estalon/extras.css",
+const CACHE = "estalon-shell-v22";
+const SHELL = ["/estalon/", "/estalon/app.css", "/estalon/app.js", "/estalon/manifest.json", "/estalon/icon-192.png", "/estalon/style.js", "/estalon/style.css", "/estalon/review.js", "/estalon/review.css", "/estalon/camera.js", "/estalon/colours.js", "/estalon/colours.css", "/estalon/pics.js", "/estalon/voice.js", "/estalon/categories.js", "/estalon/extras.css", "/estalon/companies.js", "/estalon/companies.css",
   "/js/lib/vendor/supabase-js.umd.js", "/fonts/inter-latin-400-normal.woff2", "/fonts/inter-latin-500-normal.woff2",
   "/fonts/inter-latin-600-normal.woff2", "/fonts/inter-latin-700-normal.woff2"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));

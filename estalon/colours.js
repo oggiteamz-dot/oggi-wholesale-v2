@@ -41,13 +41,15 @@ let list = null, listAt = 0, asking = null;
 export const missingOf = (code) => list?.find((p) => p.code === code)?.missing || [];
 export function loadMissing(force) {
   if (!force && list && Date.now() - listAt < 60000) return Promise.resolve(list);
+  const co = X.co();
   return asking ||= X.sb.rpc("v2_estalon_colours", { p_code: null }).then(({ data, error }) => {
     if (error) throw new Error(error.message);
+    if (co !== X.co()) return [];         // they moved to another company
     list = data?.products || []; listAt = Date.now();
     return list;
-  }).finally(() => { asking = null; });
+  }).finally(() => { if (co === X.co()) asking = null; });
 }
-export function resetColours() { list = null; listAt = 0; V = null; }
+export function resetColours() { asking = null; list = null; listAt = 0; V = null; }
 export function homeRow() {
   if (!list?.length) return null;
   const n = list.reduce((a, p) => a + p.missing.length, 0), names = [...new Set(list.flatMap((p) => p.missing))].slice(0, 4);

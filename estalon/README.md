@@ -120,3 +120,19 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: 
 - A store that approves first (Orca): a deleted image no longer holds its product back. Deleting the last one waiting sends the approved rest live.
 - Not possible: an image already delivered or on its way, or one being redone right now (wait for the new version). A deleted image still counts in the cost: it was made.
 - Known: if every image of one Orca product is deleted, the Desk task may list that code as "not live: not checked yet".
+
+## Companies (Desk #1079, Dec 24 2026) — `companies.js`, `companies.css`, migration `195_estalon_companies.sql`
+- **First screen after signing in: "Which company?"** The name at the top of the home screen opens it again. A login with one company is not asked. A page refresh keeps the company; closing
+  the app or signing out asks again. Links from a store's own back end (`?from=shop`) open the login's own store at once.
+- A company = a store id (`wid`). `v2_estalon_groups` + `v2_estalon_group_stores` tie the companies of one client together; a login is in the group of its own store, so an employee who joins with
+  any store's link of that group is in it by himself. `v2_estalon_admins` = main clients: only they can **Add a company** (`v2_estalon_company_add`). A store in no group: its first login is the main client.
+  `v2_estalon_groups.admin_seat_wid` = the next owner link used for that store makes a main client (Khalil, store `sq`), once.
+- **The company goes along with every request** (header `x-estalon-company`, `sb.rpc` in app.js and `rpc` in style.js) and is never stored on the login. The server checks it in `_est_wid()`: not in
+  the group = `not_your_company`, never another company instead. Anything new that belongs to a store must call `_est_wid()`, not `v2_my_wid()`.
+- Only Estalon listens to the header. `v2_my_wid()` (orders, shops, prices, every table rule of the wholesale app) stays on the login's own store.
+- Batches still on the phone keep their own company (`draft.wid`): photos and products are sent there whatever is on the screen. What a product asks for is settled when it is sent off (`p.asks`).
+- An answer that arrives after someone moved to another company is thrown away (`co !== S.co`). Keep that check in every new loader.
+- **All companies** (`S.co === "all"`): every company's batches together, each with its name. Opening a batch opens its company; Back returns to all. New batch: asks which company.
+- Own mood boards: `v2_desk_links.style_company` (Square Kids, Square Retail, DESIC). Monthly limit: `v2_desk_links.cap_key`, a company made in the app shares its client's limit.
+- DESIC is a company of Orca with its own settings row (`wh:desic`): house look, never Orca's Shopify.
+- Not there yet: renaming or removing a company in the app.

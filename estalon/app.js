@@ -19,6 +19,7 @@ import { initReview, renderReview, counts as reviewCounts, reviewBusy, stateOf, 
 import { hasCamera, openCamera } from "/estalon/camera.js";
 import { initVoice, talkRow, stopRecording, join as joinWords } from "/estalon/voice.js";
 import { initCategories, renderCategories, picker, loadCats, resetCats, homeTile as catsTile, path as catPath } from "/estalon/categories.js";
+import { initCompanies, renderCompanies, askCompany, chip as companyChip, art as companyArt, line as companyLine } from "/estalon/companies.js";
 import { initColours, renderColours as renderMissing, loadMissing, resetColours, homeRow, itemChip, formBlock as missingBlock } from "/estalon/colours.js";
 
 // Dec 14 2026: Style Guide tab (the Desk's own style guide, style.js), "Add to my store" on finished batches
@@ -38,6 +39,9 @@ import { initColours, renderColours as renderMissing, loadMissing, resetColours,
 // Dec 18 2026 (Desk #949): own categories (categories.js), "Talk instead" (voice.js), as many heroes and close-ups as the store wants (setOf),
 // and small copies of every picture in lists (pics.js).
 
+// Dec 24 2026 (Desk #1079): companies (companies.js, migration 195). S.co = the company this tab works in, or "all". It goes along with every
+// request, every upload and every batch still on the phone, so a batch always lands in the company it was started in.
+
 const SB_URL = "https://olaipgdckbgjediddloj.supabase.co";
 const SB_KEY = "sb_publishable_GnN_sh_xneseBc9dya4Vpg_eziJoPI5";
 const BUCKET = "v2-product-img";
@@ -50,6 +54,10 @@ const sb = window.supabase.createClient(SB_URL, SB_KEY, {
   db: { schema: "wholesale_v2" },
   auth: { persistSession: true, autoRefreshToken: true, storageKey: "oggi-v2-auth" },
 });
+// which company a request is about. Taken the moment it is asked, not when it leaves; send() names its own batch's company
+const HEADER = "x-estalon-company";
+const plainRpc = sb.rpc.bind(sb);
+sb.rpc = (...a) => { const q = plainRpc(...a); return S.co && S.co !== "all" ? q.setHeader(HEADER, S.co) : q; };
 
 // ------------------------------------------------------------------ tiny helpers
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -167,6 +175,7 @@ const idb = (() => {
 // ------------------------------------------------------------------ state
 const S = {
   user: null, wid: null, store: "", cap: null,
+  co: null, home: null, admin: false, companies: null, shops: {}, fromAll: false, keepAll: null,      // companies (Desk #1079)
   batches: [],            // from the server
   drafts: [],             // local batches with anything not yet sent; drafts[0] may be the open one
   blobUrls: new Map(),    // photo id -> object URL
@@ -180,7 +189,7 @@ function saveDrafts(now = false) {
   if (now) return run();
   saveT = setTimeout(run, 250);
 }
-const openDraft = () => S.drafts.find((d) => !d.closed) || null;
+const openDraft = () => S.drafts.find((d) => !d.closed && d.wid === S.co) || null;      // each company has its own open batch
 const activeProduct = (d) => d?.products.find((p) => p.phase === "editing") || null;
 
 function newProduct(prev) {
@@ -190,7 +199,7 @@ function newProduct(prev) {
   };
 }
 function newDraft() {
-  const d = { key: uid(), startedAt: Date.now(), closed: false, dest: null, wa: "", board: null, products: [newProduct()] };
+  const d = { key: uid(), wid: S.co, startedAt: Date.now(), closed: false, dest: null, wa: "", board: null, products: [newProduct()] };
   S.drafts.unshift(d);
   saveDrafts();
   return d;
@@ -199,6 +208,8 @@ function imageCount(p) {          // without the colour images: their number is 
   const set = setOf(p);
   return set.hero + set.closeups + (oneSet() ? 0 : p.styles.filter((x) => !["hero", "closeup", "colour"].includes(x)).length);
 }
+// what a product asks for is settled when it is sent off: by the time it leaves, the screen can be in another company
+const sendStyles = (p) => (S.shop && (openDraft()?.dest || "store") === "store" ? ["hero", "closeup", "colour"] : stylesOf(p));
 const stylesOf = (p) => ["hero", "closeup"].filter((k) => setOf(p)[k === "hero" ? "hero" : "closeups"] > 0).concat(p.styles.filter((x) => !["hero", "closeup"].includes(x)));
 
 // ------------------------------------------------------------------ photos: shrink, keep, upload (with progress)
@@ -241,7 +252,7 @@ async function addPhotos(p, files) {
     pump();
   }
 }
-function uploadOne(ph, productKey) {
+function uploadOne(ph, productKey, wid) {
   return new Promise(async (ok, no) => {
     const { data } = await sb.auth.getSession();
     const token = data?.session?.access_token;
@@ -249,7 +260,7 @@ function uploadOne(ph, productKey) {
     const blob = inMemory.get(ph.id) || await idb.get("blobs", ph.id).catch(() => null);
     if (!blob) return no(new Error("photo_missing"));
     const ext = /png/.test(ph.mime) ? "png" : /webp/.test(ph.mime) ? "webp" : /hei[cf]/.test(ph.mime) ? "heic" : "jpg";
-    const path = `${S.wid}/_requests/${productKey}/${ph.id}.${ext}`;
+    const path = `${wid}/_requests/${productKey}/${ph.id}.${ext}`;
     const x = new XMLHttpRequest();
     x.open("POST", `${SB_URL}/storage/v1/object/${BUCKET}/${path}`);
     x.setRequestHeader("Authorization", `Bearer ${token}`);
@@ -282,7 +293,7 @@ async function littleCopy(blob, path, token) {
 // ------------------------------------------------------------------ the engine: uploads, then sends products in order
 let running = 0, sending = false;
 function pump() {
-  if (!S.wid) return;
+  if (!S.user || !S.companies) return;
   for (const d of S.drafts) for (const p of d.products) {
     if (p.phase === "sent") continue;
     for (const ph of p.photos) {
@@ -290,7 +301,7 @@ function pump() {
       if (ph.state !== "queued") continue;
       ph.state = "uploading"; ph.progress = 0; running++;
       renderPhotos(); renderDockInfo();
-      uploadOne(ph, p.key).then((path) => {
+      uploadOne(ph, p.key, d.wid).then((path) => {
         ph.path = path; ph.state = "done"; ph.progress = 1; inMemory.delete(ph.id);
       }).catch((e) => {
         ph.tries = (ph.tries || 0) + 1;
@@ -305,7 +316,7 @@ function pump() {
   send();
 }
 async function send() {
-  if (sending || !S.wid) return;
+  if (sending || !S.user || !S.companies) return;
   sending = true;
   try {
     for (const d of [...S.drafts].reverse()) {           // oldest batch first
@@ -318,8 +329,8 @@ async function send() {
         if (p.talking) continue;                                         // what they said is still being written down
         p.phase = "sending"; renderSent();
         const item = { key: p.key, code: p.code.trim(), price: String(p.price || "").trim(), colours: p.colours, sizes: p.sizes, gender: p.gender, dept: p.dept || "", cat: /^[0-9a-f-]{36}$/.test(p.cat || "") ? p.cat : "", set: p.set || undefined, note: p.note.trim(), missing: p.missing || [],
-          styles: S.shop && (d.dest || "store") === "store" ? ["hero", "closeup", "colour"] : stylesOf(p), photos: live.map((x) => x.path), dest: d.dest || "store", wa: d.wa || "", board: d.board ? String(d.board) : "" };
-        const { data, error } = await sb.rpc("v2_estalon_add_item", { p_batch_key: d.key, p_item: item, p_note: "" });
+          styles: p.asks || stylesOf(p), photos: live.map((x) => x.path), dest: d.dest || "store", wa: d.wa || "", board: d.board ? String(d.board) : "" };
+        const { data, error } = await sb.rpc("v2_estalon_add_item", { p_batch_key: d.key, p_item: item, p_note: "" }).setHeader(HEADER, d.wid);
         if (error) {
           const m = String(error.message || error);
           if (/fetch|network|Failed|timeout/i.test(m)) { p.phase = "queued"; setTimeout(send, 4000); }
@@ -335,7 +346,7 @@ async function send() {
       // a closed batch with nothing left to send: tell the Desk, forget it locally
       if (d.closed && d.products.every((p) => p.phase === "sent" || p.phase === "error")) {
         // (a Supabase call has .then but no .catch: calling .catch on it threw here, which stopped every newer batch on "Sending…")
-        if (d.products.some((p) => p.phase === "sent")) { try { await sb.rpc("v2_estalon_close", { p_batch_key: d.key }); } catch { /* the Desk closes it later */ } }
+        if (d.products.some((p) => p.phase === "sent")) { try { await sb.rpc("v2_estalon_close", { p_batch_key: d.key }).setHeader(HEADER, d.wid); } catch { /* the Desk closes it later */ } }
         for (const p of d.products) for (const ph of p.photos) idb.del("blobs", ph.id).catch(() => {});
         S.drafts = S.drafts.filter((x) => x !== d);
         saveDrafts();
@@ -345,6 +356,7 @@ async function send() {
   } finally { sending = false; }
 }
 function friendly(m) {
+  if (/not_your_company/.test(m)) return "You no longer have this company. Ask your main client.";
   if (/bad_board/.test(m)) return "That mood board isn't in your store. Start a new batch and pick another one.";
   if (/no_code/.test(m)) return "Add the item code.";
   if (/no_whatsapp_number/.test(m)) return "Add your WhatsApp number first.";
@@ -360,22 +372,93 @@ function friendly(m) {
 let pollT;
 async function refresh() {
   if (/^#\/(join\/|password)/.test(location.hash)) return;     // never draw over someone joining or changing a password
+  const co = S.co;
+  if (!co) return;
+  if (co === "all") return refreshAll();
   const [{ data, error }, { data: shop }] = await Promise.all([sb.rpc("v2_estalon_batches", { p_limit: 40 }), sb.rpc("v2_estalon_shop")]);
+  if (co !== S.co) return;                                     // they moved to another company while this was on its way
   if (error) {
     if (/not_signed_in/.test(error.message)) { S.notWholesaler = true; route(); }
+    else if (/not_your_company/.test(error.message)) { S.co = null; await loadCompanies(); location.hash = "#/companies"; }
+    else { clearTimeout(pollT); pollT = setTimeout(refresh, 8000); }
     return;
   }
-  if (shop) useShop(shop);
+  if (shop) { S.shops[co] = shop; useShop(shop); }
   S.wid = data.wid; S.store = data.store || ""; S.cap = data.cap; S.batches = data.batches || []; hideDeleted(S.batches);
-  if (!S.destInfo) sb.rpc("v2_estalon_dest_info").then(({ data: di }) => { if (di) S.destInfo = di; }).catch(() => {});
+  if (!S.destInfo) loadDest();
   S.loaded = true;
-  loadMissing().then((l) => { const k = JSON.stringify(l); if (k !== S.missKey) { S.missKey = k; rerender(); } }).catch(() => {});
+  loadMissing().then((l) => { if (co !== S.co) return; const k = JSON.stringify(l); if (k !== S.missKey) { S.missKey = k; rerender(); } }).catch(() => {});
   if (location.hash.startsWith("#/b/")) renderDetail(); else if (!location.hash.startsWith("#/batch")) renderHome(); else { renderSent(); if (!S.sawShop) { S.sawShop = true; if (formEl?.isConnected) renderKinds(); } }
   pump();
   clearTimeout(pollT);
   const busy = S.batches.some((b) => (b.items || []).some((i) => ["queued", "photos", "planning"].includes(i.status) || i.making > 0) || reviewBusy(b) || goingLive(b));
   pollT = setTimeout(() => { if (!document.hidden) refresh(); else pollT = null; }, busy ? 5000 : 20000);
 }
+function loadDest() {
+  const co = S.co;
+  return sb.rpc("v2_estalon_dest_info").then(({ data }) => { if (data && co === S.co) S.destInfo = data; }, () => {});
+}
+// every company together: the same two questions, asked once per company
+async function refreshAll() {
+  await loadCompanies();
+  const list = S.companies || [];
+  const got = await Promise.all(list.map((c) => Promise.all([plainRpc("v2_estalon_batches", { p_limit: 15 }).setHeader(HEADER, c.wid), plainRpc("v2_estalon_shop").setHeader(HEADER, c.wid)])));
+  if (S.co !== "all") return;
+  const old = S.batches;
+  S.batches = got.flatMap(([{ data, error }, { data: shop }], i) => {
+    const c = list[i];
+    if (error || !data) return old.filter((b) => b.co === c.wid);      // one that didn't answer keeps what it had
+    S.shops[c.wid] = shop || null;
+    return (data.batches || []).map((b) => ({ ...b, co: c.wid, cap: data.cap }));
+  }).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  hideDeleted(S.batches);
+  const caps = got.map(([{ data }]) => data?.cap).filter(Boolean);
+  S.cap = caps.length && caps.every((x) => x.company === caps[0].company) ? caps[0] : null;       // one limit for all of them, or none is shown
+  if (got.some(([{ data }]) => data)) S.loaded = true;
+  renderHome();
+  pump();
+  clearTimeout(pollT);
+  const busy = S.batches.some((b) => (b.items || []).some((i) => ["queued", "photos", "planning"].includes(i.status) || i.making > 0));
+  pollT = setTimeout(() => { if (!document.hidden) refresh(); else pollT = null; }, busy ? 12000 : 30000);
+}
+
+// ------------------------------------------------------------------ companies
+const companyName = (wid) => S.companies?.find((c) => c.wid === wid)?.name || "";
+const coKey = () => `estalon-co:${S.user?.id}`;
+async function loadCompanies() {
+  const who = S.user?.id;
+  let { data, error } = await plainRpc("v2_estalon_companies").then((r) => r, (e) => ({ error: e }));
+  if (who !== S.user?.id) return false;
+  if (error) {
+    if (/not_signed_in/.test(error.message)) { S.notWholesaler = true; return true; }
+    data = await idb.get("kv", `companies:${who}`).catch(() => null);      // no connection: the list of last time
+    if (!data) return false;
+  } else idb.set("kv", `companies:${who}`, data).catch(() => {});
+  S.companies = data.companies || []; S.home = data.home; S.admin = !!data.admin;
+  for (const d of S.drafts) d.wid ||= S.home;                              // a batch from before companies belongs to the login's own store
+  return true;
+}
+// go and work in a company ("all" = every company together)
+function pick(co, hash = "#/") {
+  if (co !== S.co) {
+    S.co = co; S.wid = co === "all" ? null : co; S.store = co === "all" ? "" : companyName(co);
+    const kept = co === "all" ? S.keepAll : null;                          // back from a batch: what was there shows while it is asked again
+    S.batches = kept || []; S.loaded = !!kept; S.keepAll = null; S.cap = null; S.destInfo = null; S.missKey = null; S.sawShop = false; S.fromAll = false;
+    useShop(S.shops[co] || null); resetStyle(); resetColours(); resetCats(); clearTimeout(pollT); detailId = null;
+    $("#toast").classList.remove("show");                                  // an "Undo" of the other company
+    try { sessionStorage.setItem(coKey(), co); } catch { /* private mode: asked again next time */ }
+  }
+  if (location.hash === hash || (hash === "#/" && !location.hash)) route(); else location.hash = hash;
+  refresh();
+}
+// a batch opened from "All companies": its company opens around it, and Back returns to all
+function openFromAll(b) {
+  const every = S.batches;
+  pick(b.co, `#/b/${b.id}`);
+  S.batches = every.filter((x) => x.co === b.co).map(({ co, ...x }) => x); S.loaded = true; S.cap = b.cap; S.fromAll = true; S.keepAll = every;
+}
+const inShopOf = (b, fn) => { if (!b.co) return fn(); useShop(S.shops[b.co]); try { return fn(); } finally { useShop(null); } };
+
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.user) refresh(); });
 const serverItem = (key) => {
   for (const b of S.batches) for (const i of b.items || []) if (i.key === key) return i;
@@ -429,6 +512,15 @@ function route() {
   if (hash.startsWith("#/password")) return renderPassword(hash.slice(11));
   if (!S.user) return renderSignIn();
   if (S.notWholesaler) return renderNotWholesaler();
+  if (!S.companies) return renderWaiting();
+  if (!S.co || hash.startsWith("#/companies")) {                               // before anything else: which company
+    renderCompanies();
+    if (S.co) loadCompanies().then(() => { if (location.hash.startsWith("#/companies") && !$(".scrim")) renderCompanies(); });      // the counts of right now
+    return;
+  }
+  const home = hash === "#/" || hash === "#";
+  if (S.co === "all" && !home) { location.hash = "#/"; return; }
+  if (home && S.fromAll) return pick("all");
   if (hash.startsWith("#/style")) return renderStyle(hash);
   if (hash.startsWith("#/colours")) return renderMissing(hash);      // Missing colours (Desk #929)
   if (hash.startsWith("#/categories")) return renderCategories();
@@ -538,6 +630,11 @@ async function renderJoin(code) {
   } }, user, a, b, err, btn);
   frame(`Welcome, ${data.brand}`, "Choose your username and password. They open both Estalon and your wholesale store.", form);
 }
+function renderWaiting() {
+  mount(h("div", { class: "signin", style: { textAlign: "center" } }, S.noNet
+    ? [h("div", { class: "t-title" }, "No connection"), h("button", { class: "btn primary wide", style: { marginTop: "18px" }, onclick: () => { S.noNet = false; renderWaiting(); start(); } }, "Try again")]
+    : h("span", { class: "spin", style: { margin: "0 auto" } })));
+}
 function renderNotWholesaler() {
   mount(h("div", { class: "signin" },
     h("div", { class: "logo" }),
@@ -548,10 +645,28 @@ function renderNotWholesaler() {
 }
 
 // ---- home
+function batchCard(b, i) {
+  const items = b.items || [];
+  const imgs = items.flatMap((x) => (x.images || []).map((m) => m.url)).filter(Boolean);
+  const tiles = (imgs.length ? imgs : items.map((x) => x.photo || x.photos?.[0]).filter(Boolean)).slice(0, 4);
+  const st = batchState(b);
+  const nImg = items.reduce((n, x) => n + (x.images || []).length, 0);
+  const when = new Date(b.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  return h("button", { class: "batch-card", style: { animationDelay: `${Math.min(i, 6) * 40}ms` }, onclick: () => (b.co ? openFromAll(b) : (location.hash = `#/b/${b.id}`)) },
+    h("div", { class: "mosaic" }, [0, 1, 2, 3].map((k) => picBg(h("div"), tiles[k], 240))),
+    h("div", { class: "meta" },
+      h("div", { class: "grow" },
+        b.co ? h("div", { class: "co-tag" }, companyName(b.co)) : null,
+        h("div", { class: "t-head" }, `${items.length} product${items.length === 1 ? "" : "s"} · ${nImg} image${nImg === 1 ? "" : "s"}`),
+        h("div", { class: "t-small" }, `${when} · ${DEST[destOf(b)].name} · ${items.slice(0, 3).map((x) => x.code).join(", ")}${items.length > 3 ? "…" : ""}`)),
+      h("span", { class: `pill ${st.cls}` }, st.text)));
+}
 function renderHome() {
   if (location.hash && location.hash !== "#/" && location.hash !== "#") return;
-  const d = openDraft();
-  const hasWork = d && d.products.some((p) => p.phase !== "editing" || p.photos.length || p.code);
+  if (!S.co) return;
+  const every = S.co === "all";
+  const started = (d) => d.products.some((p) => p.phase !== "editing" || p.photos.length || p.code);
+  const going = S.drafts.filter((d) => !d.closed && (every || d.wid === S.co) && started(d));
   const cap = S.cap;
   const capLine = cap ? (() => {
     const c = Number(cap.cap || 0), u = Number(cap.used || 0);
@@ -566,37 +681,25 @@ function renderHome() {
   const list = h("div");
   if (!S.loaded) list.append(h("div", { class: "empty" }, h("span", { class: "spin", style: { margin: "0 auto" } })));
   else if (!S.batches.length) list.append(h("div", { class: "empty t-body" }, "Your batches will show up here."));
-  S.batches.forEach((b, i) => {
-    const items = b.items || [];
-    const imgs = items.flatMap((x) => (x.images || []).map((m) => m.url)).filter(Boolean);
-    const tiles = (imgs.length ? imgs : items.map((x) => x.photo || x.photos?.[0]).filter(Boolean)).slice(0, 4);
-    const st = batchState(b);
-    const nImg = items.reduce((n, x) => n + (x.images || []).length, 0);
-    const when = new Date(b.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
-    list.append(h("button", { class: "batch-card", style: { animationDelay: `${Math.min(i, 6) * 40}ms` }, onclick: () => location.hash = `#/b/${b.id}` },
-      h("div", { class: "mosaic" }, [0, 1, 2, 3].map((k) => picBg(h("div"), tiles[k], 240))),
-      h("div", { class: "meta" },
-        h("div", { class: "grow" },
-          h("div", { class: "t-head" }, `${items.length} product${items.length === 1 ? "" : "s"} · ${nImg} image${nImg === 1 ? "" : "s"}`),
-          h("div", { class: "t-small" }, `${when} · ${DEST[destOf(b)].name} · ${items.slice(0, 3).map((x) => x.code).join(", ")}${items.length > 3 ? "…" : ""}`)),
-        h("span", { class: `pill ${st.cls}` }, st.text))));
-  });
+  S.batches.forEach((b, i) => list.append(inShopOf(b, () => batchCard(b, i))));
 
   const pending = S.drafts.filter((x) => x.closed).flatMap((x) => x.products).filter((p) => p.phase !== "sent" && p.phase !== "error").length;
   mount(
     h("div", { class: "bar" },
       h("div", { class: "wordmark grow" }, h("i"), "Estalon"),
-      h("span", { class: "t-small", style: { maxWidth: "45%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, S.store),
+      companyChip(),
       h("button", { class: "icon-btn", "aria-label": "Sign out", html: I.out, onclick: signOutSheet })),
     h("div", { class: "page" },
-      hasWork ? h("button", { class: "resume", onclick: () => location.hash = "#/batch" },
+      going.map((d) => h("button", { class: "resume", onclick: () => pick(d.wid, "#/batch") },
         h("span", { class: "dot" }),
-        h("div", { class: "grow" }, h("div", { class: "t-head" }, "Continue your batch"),
+        h("div", { class: "grow" }, h("div", { class: "t-head" }, every ? `Continue your ${companyName(d.wid)} batch` : "Continue your batch"),
           h("div", { class: "t-small" }, `${d.products.filter((p) => p.phase !== "editing").length} product(s) added so far`)),
-        h("span", { html: I.back, style: { transform: "rotate(180deg)", width: "20px", display: "grid" } })) : null,
-      h("div", { class: "tabs-row", role: "navigation", "aria-label": "Tabs" }, styleTile()),
-      homeRow(),
-      S.loaded ? catsTile() : null,
+        h("span", { html: I.back, style: { transform: "rotate(180deg)", width: "20px", display: "grid" } }))),
+      every ? h("div", { class: "co-strip", role: "navigation", "aria-label": "Companies" }, S.companies.map((c) => h("button", { class: "co-tile", onclick: () => pick(c.wid) }, companyArt(c),
+        h("span", { class: "t-body" }, c.name), h("span", { class: "t-small" }, c.review ? `${c.review} to review` : companyLine(c))))) : null,
+      every ? null : h("div", { class: "tabs-row", role: "navigation", "aria-label": "Tabs" }, styleTile()),
+      every ? null : homeRow(),
+      S.loaded && !every ? catsTile() : null,
       h("button", { class: "hero-create", onclick: createBatch },
         h("span", { class: "blob b1" }), h("span", { class: "blob b2" }),
         h("div", { class: "plus", html: I.plus }),
@@ -604,10 +707,11 @@ function renderHome() {
         h("div", { class: "sub" }, "Add your products — the images start right away")),
       capLine,
       pending ? h("div", { class: "upbar" }, h("span", { class: "spin" }), `Sending ${pending} product${pending === 1 ? "" : "s"} in the background…`) : null,
-      h("div", { class: "section-h" }, h("div", { class: "t-label" }, "Your batches")),
+      h("div", { class: "section-h" }, h("div", { class: "t-label" }, every ? "Batches of all companies" : "Your batches")),
       list));
 }
 function createBatch() {
+  if (S.co === "all") return askCompany("Which company is this batch for?", (wid) => { pick(wid); createBatch(); });
   const d = openDraft();
   if (d && !d.products.some((p) => p.phase !== "editing" || p.photos.length || p.code)) { location.hash = "#/batch"; return; }
   if (d) closeDraft(d);
@@ -722,14 +826,14 @@ function renderBoardRow() {
 }
 // ---- "Where is this batch going?" (asked once per batch, before the first product)
 function renderDest(d) {
-  const info = S.destInfo || {};
+  let info = S.destInfo || {}, chose = !!d.dest;
   let pick = d.dest || (DEST[info.last] ? info.last : "store");
   const wa = h("input", { class: "field", type: "tel", inputmode: "tel", placeholder: "Your WhatsApp number, e.g. 961 70 123 456", value: d.wa || info.wa || "" });
   const list = h("div", { class: "kinds dest-list" });
   const waBox = h("div", { class: "dest-wa" });
   const paint = () => {
     list.replaceChildren(...Object.entries(DEST).map(([id, x]) => h("button", { type: "button", class: `kind ${pick === id ? "on" : ""}`, "aria-pressed": pick === id ? "true" : "false",
-      onclick: () => { pick = id; paint(); } },
+      onclick: () => { pick = id; chose = true; paint(); } },
       h("span", { class: "ico", html: x.icon }),
       h("span", { class: "grow" }, h("div", { class: "name" }, x.name), h("div", { class: "desc" }, x.desc)),
       h("span", { class: "box", html: I.check }))));
@@ -740,6 +844,11 @@ function renderDest(d) {
     }
   };
   paint();
+  if (!S.destInfo) loadDest().then(() => {                 // straight in from another company: this one's usual place arrives a moment later
+    if (!S.destInfo || !list.isConnected) return;
+    info = S.destInfo; if (!chose && DEST[info.last]) pick = info.last;
+    wa.value ||= info.wa || ""; paint();
+  });
   const moods = h("div", {}, h("div", { class: "empty" }, h("span", { class: "spin", style: { margin: "0 auto" } })));
   const paintMoods = () => {
     if (!boards().length) return;
@@ -1005,7 +1114,7 @@ function nextProduct() {
     return;
   }
   p.photos = p.photos.filter((x) => x.state !== "error");
-  p.phase = "queued";
+  p.asks = sendStyles(p); p.phase = "queued";
   if (d.products.filter((x) => x !== p).some((x) => x.code.trim().toLowerCase() === p.code.trim().toLowerCase()))
     toast(`Note: ${p.code} is already in this batch`);
   d.products.push(newProduct(p));
@@ -1024,7 +1133,7 @@ function exitBatch() {
   if (!started) return done();
   if (!validate(p)) {
     p.photos = p.photos.filter((x) => x.state !== "error");
-    p.phase = "queued";
+    p.asks = sendStyles(p); p.phase = "queued";
     d.products.push(newProduct(p));
     pump();
     return done();
@@ -1115,9 +1224,14 @@ let booted = false;
 async function onUser(user) {
   if (booted && (S.user?.id ?? null) === (user?.id ?? null)) return;
   booted = true;
-  S.user = user; S.notWholesaler = false; S.batches = []; S.loaded = false; S.drafts = []; S.destInfo = null; useShop(null);
+  S.user = user; S.co = null; S.wid = null; S.companies = null; S.shops = {}; S.fromAll = false; S.noNet = false; S.admin = false; S.notWholesaler = false; S.batches = []; S.loaded = false; S.drafts = []; S.destInfo = null; useShop(null);
   resetStyle(); resetColours(); resetCats(); S.missKey = null; S.sawShop = false;
-  if (!user) { clearTimeout(pollT); return route(); }
+  S.keepAll = null;
+  if (!user) {
+    clearTimeout(pollT);
+    try { Object.keys(sessionStorage).filter((k) => k.startsWith("estalon-co:")).forEach((k) => sessionStorage.removeItem(k)); } catch { /* private mode */ }      // signing in asks again
+    return route();
+  }
   const withTimeout = (pr, ms) => Promise.race([pr, sleep(ms).then(() => null)]);
   S.drafts = (await withTimeout(idb.get("kv", draftKey()).catch(() => null), 2500)) || [];
   // photos that were uploading when the app closed: start them again
@@ -1131,12 +1245,29 @@ async function onUser(user) {
     }
   }
   route();
-  refresh();
+  await start();
 }
-initStyle({ h, sb, SB_URL, SB_KEY, BUCKET, I, toast, mount, sheet, viewer, shrink, uid, wid: () => S.wid, store: () => S.store });
+// the companies of this login; the one this tab was in; or the question
+async function start() {
+  const who = S.user?.id, ok = await loadCompanies();
+  if (who !== S.user?.id) return;
+  if (!ok) { S.noNet = true; return route(); }
+  if (S.notWholesaler) return route();
+  saveDrafts(); pump();                                                      // what was on its way carries on, whatever they pick
+  let last = null;
+  try { last = sessionStorage.getItem(coKey()); } catch { /* private mode */ }
+  const known = (x) => S.companies.some((c) => c.wid === x);
+  const co = known(last) || (last === "all" && S.companies.length > 1) ? last
+    : S.companies.length === 1 || /[?&]from=shop/.test(location.hash) ? S.home : null;      // only one company, or a link from the store's own back end
+  if (co) pick(co, location.hash || "#/"); else route();
+}
+initCompanies({ h, sb, I, toast, mount, store: () => S.store, current: () => S.co, companies: () => S.companies || [], admin: () => S.admin, canSwitch: () => S.admin || (S.companies || []).length > 1,
+  signOut: () => signOutSheet(), pick: (co) => pick(co, S.co || /^#\/companies/.test(location.hash) ? "#/" : location.hash || "#/"),
+  reload: async (c) => { await loadCompanies(); if (!S.companies.some((x) => x.wid === c.wid)) S.companies.push({ wid: c.wid, name: c.name, batches: 0, review: 0, covers: [] }); } });
+initStyle({ h, sb, SB_URL, SB_KEY, BUCKET, I, toast, mount, sheet, viewer, shrink, uid, wid: () => S.wid, co: () => S.co, HEADER, store: () => S.store });
 initVoice({ h, sb, SB_URL, SB_KEY, toast });
-initCategories({ h, sb, I, toast, mount, sheet, store: () => S.store });
-initColours({ h, sb, SB_URL, BUCKET, I, toast, mount, remount, shrink, uid, hasCamera, openCamera, refresh: () => refresh(), wid: () => S.wid, store: () => S.store });
+initCategories({ h, sb, I, toast, mount, sheet, co: () => S.co, store: () => S.store });
+initColours({ h, sb, SB_URL, BUCKET, I, toast, mount, remount, shrink, uid, hasCamera, openCamera, refresh: () => refresh(), wid: () => S.wid, co: () => S.co, HEADER, store: () => S.store });
 initReview({ h, sb, colourChip: itemChip, I, toast, sheet, refresh: () => refresh(), rerender, itemState, destOf, handsFree, approvesFirst, waitsApproval, shopItem, DEST, KIND_LABEL, downloadAll });
 (async function boot() {
   await deskHandoff().catch(() => {});

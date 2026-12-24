@@ -43,13 +43,14 @@ const h = (...a) => X.h(...a);
 const isImg = (u) => /\.(jpe?g|png|webp|gif|avif|heic)(\?|$)/i.test(u || "") || /\/v2-product-img\//.test(u || "");
 
 async function rpc(fn, args = {}) {
+  const co = X.co();                      // the company on the screen now, not the one after the wait (Desk #1079)
   const { data } = await X.sb.auth.getSession();
   const tok = data?.session?.access_token;
   if (!tok) throw new Error("signed_out");
   const r = await fetch(`${X.SB_URL}/rest/v1/rpc/${fn}`, {
     method: "POST",
     headers: { apikey: X.SB_KEY, Authorization: `Bearer ${tok}`, "Content-Type": "application/json",
-      "Content-Profile": "public", "Accept-Profile": "public" },
+      "Content-Profile": "public", "Accept-Profile": "public", ...(co && co !== "all" ? { [X.HEADER]: co } : {}) },
     body: JSON.stringify({ p_token: "estalon", p_company: null, ...args }),
   });
   const t = await r.json().catch(() => null);
@@ -76,7 +77,8 @@ function ic(name) { return h("span", { "data-i": "", html: SVG[name] }); }
 
 export function loadHome(force = false) {
   if (G.loading && !force) return G.loading;
-  G.loading = rpc("sg_home").then((d) => { G.home = d; return d; }).catch((e) => { G.loading = null; throw e; });
+  const co = X.co();
+  G.loading = rpc("sg_home").then((d) => { if (co === X.co()) G.home = d; return d; }).catch((e) => { if (co === X.co()) G.loading = null; throw e; });
   return G.loading;
 }
 export function resetStyle() { G.home = null; G.loading = null; deck = null; }
