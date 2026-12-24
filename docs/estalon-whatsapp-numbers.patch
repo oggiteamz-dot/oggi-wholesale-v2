@@ -1,0 +1,494 @@
+diff --git a/checks/undo/197_undo.sql b/checks/undo/197_undo.sql
+new file mode 100644
+index 0000000..d4f240a
+--- /dev/null
++++ b/checks/undo/197_undo.sql
+@@ -0,0 +1,5 @@
++-- Undo of 197 (WhatsApp numbers in Estalon). Put the app back first (the commit before), then run again, as they are written there:
++--   _est_send_finished and v2_estalon_dest_info from 194 (with _est_wid() instead of v2_my_wid(), see 195), v2_estalon_deliver from 158 + 195, _est_state from 158.
++-- v2_estalon_add_item can stay: it only refuses a number that can't exist. The saved numbers stay in the database, unused.
++revoke execute on function wholesale_v2.v2_estalon_wa_save(text, text, boolean) from authenticated;
++revoke execute on function wholesale_v2.v2_estalon_wa_remove(text) from authenticated;
+diff --git a/estalon/app.js b/estalon/app.js
+index 05050b3..a41510f 100644
+--- a/estalon/app.js
++++ b/estalon/app.js
+@@ -20,6 +20,7 @@ import { hasCamera, openCamera } from "/estalon/camera.js";
+ import { initVoice, talkRow, stopRecording, join as joinWords } from "/estalon/voice.js";
+ import { initCategories, renderCategories, picker, loadCats, resetCats, homeTile as catsTile, path as catPath } from "/estalon/categories.js";
+ import { initCompanies, renderCompanies, askCompany, chip as companyChip, art as companyArt, line as companyLine } from "/estalon/companies.js";
++import { initNumbers, numbersBox, firstPick, goesTo, addNumber } from "/estalon/numbers.js";
+ import { initColours, renderColours as renderMissing, loadMissing, resetColours, homeRow, itemChip, formBlock as missingBlock } from "/estalon/colours.js";
+ 
+ // Dec 14 2026: Style Guide tab (the Desk's own style guide, style.js), "Add to my store" on finished batches
+@@ -42,6 +43,8 @@ import { initColours, renderColours as renderMissing, loadMissing, resetColours,
+ // Dec 24 2026 (Desk #1079): companies (companies.js, migration 195). S.co = the company this tab works in, or "all". It goes along with every
+ // request, every upload and every batch still on the phone, so a batch always lands in the company it was started in.
+ 
++// Dec 24 2026 (Desk #1103): WhatsApp asks which number (numbers.js, migration 197). draft.wa = the number, "" = the company's usual chat.
++
+ const SB_URL = "https://olaipgdckbgjediddloj.supabase.co";
+ const SB_KEY = "sb_publishable_GnN_sh_xneseBc9dya4Vpg_eziJoPI5";
+ const BUCKET = "v2-product-img";
+@@ -117,7 +120,7 @@ const DEST = {
+     icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6"/></svg>' },
+   social: { name: "Social media", desc: "Made for posting — saved to Google Drive to download", btn: "Save to Drive", done: "In Drive", going: "Saving…",
+     icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="1" fill="currentColor"/></svg>' },
+-  whatsapp: { name: "WhatsApp", desc: "Sent straight to your WhatsApp", btn: "Send to my WhatsApp", done: "Sent", going: "Sending…",
++  whatsapp: { name: "WhatsApp", desc: "Sent to the number you choose", btn: "Send to my WhatsApp", done: "Sent", going: "Sending…",
+     icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19l-4 1z"/><path d="M9 9.5c.3 1.8 2.7 4.2 4.5 4.5l1-1.2 2 .8c-.2 1.4-1.3 2-2.5 1.8-3-.6-5.6-3.2-6.2-6.2-.2-1.2.4-2.3 1.8-2.5l.8 2z" stroke-width="1.4"/></svg>' },
+   drive: { name: "Google Drive", desc: "Saved to a Drive folder you can open and download", btn: "Save to Drive", done: "In Drive", going: "Saving…",
+     icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M8.5 4h7l5.5 9.5-3.5 6h-11L3 13.5z"/><path d="M8.5 4l5.5 9.5H21M3 13.5h11L10.5 19.5"/></svg>' },
+@@ -360,6 +363,7 @@ function friendly(m) {
+   if (/bad_board/.test(m)) return "That mood board isn't in your store. Start a new batch and pick another one.";
+   if (/no_code/.test(m)) return "Add the item code.";
+   if (/no_whatsapp_number/.test(m)) return "Add your WhatsApp number first.";
++  if (/bad_wa/.test(m)) return "That WhatsApp number doesn't look right. Start a new batch and pick it again.";
+   if (/no_photos/.test(m)) return "Add at least one photo.";
+   if (/bad_photo_path/.test(m)) return "A photo didn't upload properly — remove it and add it again.";
+   if (/plan_no_desk/.test(m)) return "Your plan doesn't include Estalon images yet — contact OGGI.";
+@@ -760,7 +764,7 @@ function renderBatch() {
+       h("button", { class: "dest-chip", "aria-label": "Where this batch goes", onclick: () => {
+         if (d.products.some((p) => p.phase !== "editing")) return toast(`This batch goes to ${DEST[d.dest].name} — start a new batch for somewhere else.`);
+         d.dest = null; saveDrafts(); renderBatch();
+-      } }, h("span", { html: DEST[d.dest].icon }), DEST[d.dest].name),
++      } }, h("span", { html: DEST[d.dest].icon }), h("span", { class: "dest-name" }, d.dest === "whatsapp" ? goesTo(d.wa) || DEST.whatsapp.name : DEST[d.dest].name)),
+     ),
+     h("div", { class: "page" },
+       h("div", { id: "boardRow" }),
+@@ -828,26 +832,24 @@ function renderBoardRow() {
+ function renderDest(d) {
+   let info = S.destInfo || {}, chose = !!d.dest;
+   let pick = d.dest || (DEST[info.last] ? info.last : "store");
+-  const wa = h("input", { class: "field", type: "tel", inputmode: "tel", placeholder: "Your WhatsApp number, e.g. 961 70 123 456", value: d.wa || info.wa || "" });
++  let wa = firstPick(d), touched = false;              // null = no number yet, "" = the usual chat
+   const list = h("div", { class: "kinds dest-list" });
+-  const waBox = h("div", { class: "dest-wa" });
++  const waBox = h("div", { class: "dest-wa" }), nums = numbersBox(() => wa, (v) => { wa = v; touched = true; });
+   const paint = () => {
+     list.replaceChildren(...Object.entries(DEST).map(([id, x]) => h("button", { type: "button", class: `kind ${pick === id ? "on" : ""}`, "aria-pressed": pick === id ? "true" : "false",
+-      onclick: () => { pick = id; chose = true; paint(); } },
++      onclick: () => { pick = id; chose = true; paint(); if (id === "whatsapp") waBox.scrollIntoView({ block: "center", behavior: "smooth" }); } },
+       h("span", { class: "ico", html: x.icon }),
+       h("span", { class: "grow" }, h("div", { class: "name" }, x.name), h("div", { class: "desc" }, x.desc)),
+       h("span", { class: "box", html: I.check }))));
+     waBox.replaceChildren();
+-    if (pick === "whatsapp") {
+-      if (info.wa_target) waBox.append(h("div", { class: "t-small" }, `They'll be sent to your "${info.wa_target}" chat.`));
+-      else waBox.append(h("div", { class: "t-label", style: { margin: "4px 0 8px" } }, "Send them to"), wa);
+-    }
++    if (pick === "whatsapp") { nums.paint(); waBox.append(nums.el); }
+   };
+   paint();
+   if (!S.destInfo) loadDest().then(() => {                 // straight in from another company: this one's usual place arrives a moment later
+     if (!S.destInfo || !list.isConnected) return;
+     info = S.destInfo; if (!chose && DEST[info.last]) pick = info.last;
+-    wa.value ||= info.wa || ""; paint();
++    if (!touched) wa = firstPick(d);
++    paint();
+   });
+   const moods = h("div", {}, h("div", { class: "empty" }, h("span", { class: "spin", style: { margin: "0 auto" } })));
+   const paintMoods = () => {
+@@ -859,12 +861,12 @@ function renderDest(d) {
+   };
+   paintMoods();
+   loadBoards(true).then(paintMoods).catch(() => { if (!boards().length) moods.replaceChildren(h("div", { class: "t-small" }, "Couldn't load your boards. Main is used.")); });
+-  const go = () => {
+-    if (pick === "whatsapp" && !info.wa_target) {
+-      const digits = wa.value.replace(/[^0-9]/g, "").replace(/^00/, "");
+-      if (digits.length < 10) { toast("Add your WhatsApp number with the country code (e.g. 961…)"); wa.focus(); return; }
+-      d.wa = digits;
+-    }
++  const go = async () => {
++    if (pick === "whatsapp") {
++      if (!S.destInfo) { await loadDest(); if (!list.isConnected) return; info = S.destInfo || {}; if (!touched) wa = firstPick(d); }
++      if (wa === null) { addNumber((v) => { wa = v; touched = true; nums.paint(); }); return; }
++      d.wa = wa;
++    } else d.wa = "";
+     d.dest = pick; saveDrafts(); renderBatch();
+   };
+   mount(
+@@ -1268,7 +1270,8 @@ initStyle({ h, sb, SB_URL, SB_KEY, BUCKET, I, toast, mount, sheet, viewer, shrin
+ initVoice({ h, sb, SB_URL, SB_KEY, toast });
+ initCategories({ h, sb, I, toast, mount, sheet, co: () => S.co, store: () => S.store });
+ initColours({ h, sb, SB_URL, BUCKET, I, toast, mount, remount, shrink, uid, hasCamera, openCamera, refresh: () => refresh(), wid: () => S.wid, co: () => S.co, HEADER, store: () => S.store });
+-initReview({ h, sb, colourChip: itemChip, I, toast, sheet, refresh: () => refresh(), rerender, itemState, destOf, handsFree, approvesFirst, waitsApproval, shopItem, DEST, KIND_LABEL, downloadAll });
++initReview({ h, sb, colourChip: itemChip, I, toast, sheet, refresh: () => refresh(), rerender, itemState, destOf, handsFree, approvesFirst, waitsApproval, shopItem, DEST, KIND_LABEL, downloadAll, waTo: (b) => goesTo(b.wa) });
++initNumbers({ h, sb, I, toast, sheet, info: () => S.destInfo, co: () => S.co });
+ (async function boot() {
+   await deskHandoff().catch(() => {});
+   let user = null;
+diff --git a/estalon/index.html b/estalon/index.html
+index 8087bf5..7189737 100644
+--- a/estalon/index.html
++++ b/estalon/index.html
+@@ -17,6 +17,7 @@
+   <link rel="stylesheet" href="/estalon/colours.css">
+   <link rel="stylesheet" href="/estalon/extras.css">
+   <link rel="stylesheet" href="/estalon/companies.css">
++  <link rel="stylesheet" href="/estalon/numbers.css">
+ </head>
+ <body>
+   <div id="app" aria-live="polite"></div>
+diff --git a/estalon/numbers.css b/estalon/numbers.css
+new file mode 100644
+index 0000000..0da5d71
+--- /dev/null
++++ b/estalon/numbers.css
+@@ -0,0 +1,25 @@
++/* Estalon — WhatsApp numbers (Desk #1103) */
++.wa-box { margin-top: 18px; }
++.wa-box .t-label { margin: 0 2px 8px; }
++.wa-list { border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; background: #fff; }
++.wa-row { display: flex; align-items: center; }
++.wa-row + .wa-row, .wa-row + .wa-add { border-top: 1px solid var(--line); }
++.wa-row.on { background: #fafafa; }
++.wa-pick, .wa-add { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; width: 100%; min-height: 58px; padding: 9px 14px; text-align: left; }
++.wa-pick .grow { flex: 1; min-width: 0; display: grid; }
++.wa-pick .name { font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.wa-pick .desc { font-size: 13px; color: var(--muted); }
++.wa-dot { width: 22px; height: 22px; flex: none; border-radius: 99px; border: 1.5px solid #c9c9d0; transition: border .15s; }
++.wa-row.on .wa-dot { border: 7px solid var(--ink); }
++.wa-more { flex: none; margin-right: 6px; font-size: 20px; color: var(--muted); }
++.wa-add { font-weight: 600; font-size: 15px; }
++.wa-plus { width: 22px; height: 22px; display: grid; place-items: center; flex: none; } .wa-plus svg { width: 20px; height: 20px; }
++.wa-new { display: flex; gap: 8px; margin-bottom: 10px; } .wa-new .field { flex: 1; min-width: 0; }
++.wa-cc { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--soft); font-size: 16px; font-weight: 600; }
++.wa-cc i { font-style: normal; font-size: 11px; color: var(--muted); }
++.wa-flag { font-size: 20px; line-height: 1; }
++.wa-sheet { height: 82dvh; display: flex; flex-direction: column; }
++.wa-countries { flex: 1; overflow-y: auto; margin-top: 10px; }
++.wa-countries button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 0 6px; text-align: left; font-size: 16px; border-bottom: 1px solid var(--line); }
++.wa-countries button.on { font-weight: 700; } .wa-countries .grow { flex: 1; min-width: 0; }
++.dest-chip .dest-name { display: block; max-width: 36vw; overflow: hidden; text-overflow: ellipsis; }
+diff --git a/estalon/numbers.js b/estalon/numbers.js
+new file mode 100644
+index 0000000..ce7e797
+--- /dev/null
++++ b/estalon/numbers.js
+@@ -0,0 +1,135 @@
++// Estalon — which WhatsApp number a batch goes to (Desk #1103, Dec 24 2026, migration 197)
++//
++// Picking WhatsApp shows the company's usual chat (if it has one) and its saved numbers: tap one, or add a new one. Nobody types an area code: the country
++// is picked from a list you can search, Lebanon first. The number goes along with the batch (draft.wa) and wins over the usual chat; "" = the usual chat.
++// Numbers are saved per company on the server (v2_estalon_wa_save / _remove), so everyone in the company sees the same list.
++
++let X = null;
++export function initNumbers(helpers) { X = helpers; }
++
++// country + calling code; the first country of a shared code is the one a number is shown with
++const CODES = ("LB961 AE971 SA966 SY963 JO962 IQ964 KW965 QA974 BH973 OM968 YE967 PS970 EG20 TR90 CN86 HK852 US1 CA1 GB44 FR33 DE49 IT39 ES34 PT351 NL31 BE32 CH41 AT43 SE46 NO47 DK45 FI358 IE353 GR30 CY357 "
++  + "PL48 CZ420 SK421 HU36 RO40 BG359 RS381 HR385 SI386 BA387 ME382 MK389 AL355 XK383 UA380 BY375 MD373 RU7 KZ7 GE995 AM374 AZ994 IR98 AF93 PK92 IN91 BD880 LK94 NP977 MV960 BT975 MM95 TH66 VN84 KH855 LA856 "
++  + "MY60 SG65 ID62 PH63 BN673 TW886 KR82 JP81 MN976 MO853 UZ998 TM993 KG996 TJ992 AU61 NZ64 FJ679 PG675 MA212 DZ213 TN216 LY218 SD249 SS211 SN221 GM220 ML223 MR222 GN224 CI225 BF226 NE227 TG228 BJ229 MU230 "
++  + "LR231 SL232 GH233 NG234 TD235 CF236 CM237 CV238 GQ240 GA241 CG242 CD243 AO244 GW245 RW250 ET251 SO252 DJ253 KE254 TZ255 UG256 BI257 MZ258 ZM260 MG261 ZW263 NA264 MW265 LS266 BW267 SZ268 ZA27 ER291 "
++  + "BR55 AR54 CL56 CO57 VE58 PE51 EC593 BO591 PY595 UY598 GY592 SR597 MX52 GT502 SV503 HN504 NI505 CR506 PA507 BZ501 CU53 HT509 DO1 JM1 TT1 BS1 BB1 PR1 LU352 MT356 IS354 EE372 LV371 LT370 LI423 MC377")
++  .split(" ").map((x) => ({ iso: x.slice(0, 2), cc: x.slice(2) }));
++let names = null;
++try { names = new Intl.DisplayNames(["en"], { type: "region" }); } catch { /* an old phone: the two letters are shown */ }
++const nameOf = (iso) => { try { return names?.of(iso) || iso; } catch { return iso; } };
++const flag = (iso) => String.fromCodePoint(...[...iso].map((c) => 127397 + c.charCodeAt(0)));
++const byIso = (iso) => CODES.find((c) => c.iso === iso) || CODES[0];
++const codeOf = (d) => CODES.filter((c) => d.startsWith(c.cc)).sort((a, b) => b.cc.length - a.cc.length)[0] || null;
++
++// 96170123456 -> +961 70 123 456
++export function pretty(digits) {
++  const d = String(digits || "").replace(/\D/g, ""), c = codeOf(d);
++  if (!c) return "+" + d;
++  let r = d.slice(c.cc.length), head = "";
++  if (r.length % 3) { head = r.slice(0, r.length % 3); r = r.slice(head.length); }
++  return ["+" + c.cc, head, ...(r.match(/.{3}/g) || [])].filter(Boolean).join(" ");
++}
++// what was typed + the country -> { wa } or { bad }. Also takes a whole number pasted with + or 00, and one typed with its own country code
++export function parse(typed, iso) {
++  const raw = String(typed || "").trim(), whole = /^(\+|00)/.test(raw);
++  let d = raw.replace(/\D/g, "");
++  if (!d) return { bad: "Type the number." };
++  if (whole) { d = d.replace(/^00/, ""); iso = codeOf(d)?.iso || iso; }
++  else {
++    const cc = byIso(iso).cc;
++    if (iso !== "IT") d = d.replace(/^0+/, "");
++    if (!(cc.length === 3 && d.startsWith(cc) && d.length >= 10)) d = cc + d;
++  }
++  if (d.startsWith("9610")) d = "961" + d.slice(4);
++  if (d.startsWith("961") && ![10, 11].includes(d.length)) return { bad: "A Lebanese number has 8 digits, like 70 123 456 or 03 123 456." };
++  if (!/^[1-9]\d{9,14}$/.test(d)) return { bad: d.length > 15 ? "That number is too long." : "That number is too short." };
++  return { wa: d };
++}
++
++const info = () => X.info() || {};
++const numbers = () => info().numbers || [];
++export const label = (wa) => { const n = numbers().find((x) => x.phone === wa); return n?.name || pretty(wa); };
++// where a batch goes, in words: the number picked for it, else the usual chat
++export const goesTo = (wa) => (wa ? label(wa) : info().wa_target || (info().wa ? pretty(info().wa) : ""));
++// what is picked when the screen opens: what this batch had, else the default number, else the usual chat, else the newest number. null = nothing yet
++export function firstPick(d) {
++  if (d.wa) return d.wa;
++  const main = numbers().find((n) => n.main);
++  return main ? main.phone : info().wa_target ? "" : numbers()[0]?.phone ?? null;
++}
++
++const WHY = { bad_wa: "That number doesn't look right. Check it and try again.", too_many_numbers: "That's the most numbers for one company. Remove one first.", not_your_company: "You no longer have this company." };
++async function call(fn, args) {
++  const co = X.co();
++  let data = null, error = null;
++  try { ({ data, error } = await X.sb.rpc(fn, args)); } catch (e) { error = e; }
++  if (error) { const m = String(error.message || error), k = Object.keys(WHY).find((x) => m.includes(x)); return { bad: k ? WHY[k] : /fetch|network|Failed/i.test(m) ? "No connection. Try again." : "Couldn't save it. Try again." }; }
++  if (co === X.co() && X.info()) X.info().numbers = data || [];
++  return { ok: true };
++}
++
++// ---- the list under "WhatsApp" on the new-batch screen. get/set = the number picked (null nothing, "" the usual chat)
++export function numbersBox(get, set) {
++  const { h, I } = X, box = h("div", { class: "wa-box" });
++  const paint = () => {
++    const usual = info().wa_target, list = numbers(), now = get();
++    const row = (wa, title, sub, n) => h("div", { class: `wa-row ${now === wa ? "on" : ""}` },
++      h("button", { type: "button", class: "wa-pick", role: "radio", "aria-checked": now === wa ? "true" : "false", onclick: () => { set(wa); paint(); } },
++        h("span", { class: "wa-dot" }), h("span", { class: "grow" }, h("span", { class: "name" }, title), sub ? h("span", { class: "desc" }, sub) : null)),
++      n ? h("button", { type: "button", class: "icon-btn wa-more", "aria-label": `Options for ${title}`, onclick: () => options(n) }, "⋯") : null);
++    box.replaceChildren(
++      h("div", { class: "t-label" }, "Send them to"),
++      h("div", { class: "wa-list", role: "radiogroup", "aria-label": "Send them to" },
++        usual ? row("", usual, "Your usual chat") : null,
++        list.map((n) => row(n.phone, n.name || pretty(n.phone), [n.name ? pretty(n.phone) : "", n.main ? "Default" : ""].filter(Boolean).join(" · "), n)),
++        h("button", { type: "button", class: "wa-add", onclick: () => addNumber((wa) => { set(wa); paint(); }) }, h("span", { class: "wa-plus", html: I.plus }), list.length || usual ? "Add another number" : "Add a WhatsApp number")));
++  };
++  const options = (n) => X.sheet(n.name || pretty(n.phone), n.name ? pretty(n.phone) : "", [
++    n.main ? null : ["Make it the default", "primary", async () => { const r = await call("v2_estalon_wa_save", { p_phone: n.phone, p_default: true }); if (r.bad) X.toast(r.bad); else { set(n.phone); X.toast("Picked first from now on"); } paint(); }],
++    n.main && info().wa_target ? ["Stop using it as the default", "ghost", async () => { const r = await call("v2_estalon_wa_save", { p_phone: n.phone, p_default: false }); if (r.bad) X.toast(r.bad); paint(); }] : null,
++    ["Remove this number", "ghost", async () => { const r = await call("v2_estalon_wa_remove", { p_phone: n.phone }); if (r.bad) X.toast(r.bad); else if (get() === n.phone) set(firstPick({})); paint(); }],
++    ["Cancel", "ghost", null]].filter(Boolean));
++  paint();
++  return { el: box, paint };
++}
++
++// ---- a new number: country, number, an optional name
++export function addNumber(done) {
++  const { h } = X;
++  let iso = "LB", busy = false;
++  const cc = h("button", { type: "button", class: "wa-cc", onclick: () => pickCountry(iso, (x) => { iso = x; paintCc(); num.focus(); }) });
++  const paintCc = () => { cc.replaceChildren(h("span", { class: "wa-flag" }, flag(iso)), "+" + byIso(iso).cc, h("i", {}, "▾")); cc.setAttribute("aria-label", `Country: ${nameOf(iso)}. Change`); num.placeholder = iso === "LB" ? "70 123 456" : "Phone number"; };
++  const num = h("input", { class: "field", type: "tel", inputmode: "tel", autocomplete: "off", "aria-label": "WhatsApp number", oninput: () => {
++    err.textContent = ""; const v = num.value.trim(), c = /^(\+|00)/.test(v) ? codeOf(v.replace(/\D/g, "").replace(/^00/, "")) : null;
++    if (c && c.cc !== byIso(iso).cc) { iso = c.iso; paintCc(); } }, onkeydown: (e) => { if (e.key === "Enter") go(); } });
++  const nm = h("input", { class: "field", maxlength: 40, placeholder: "Name (optional)", "aria-label": "Name (optional)", autocomplete: "off", onkeydown: (e) => { if (e.key === "Enter") go(); } });
++  const err = h("div", { class: "err-line", role: "alert" }), btn = h("button", { class: "btn primary wide", type: "button", onclick: () => go() }, "Save number");
++  const scrim = h("div", { class: "scrim", onclick: (e) => { if (e.target === scrim) scrim.remove(); } },
++    h("div", { class: "sheet", role: "dialog", "aria-label": "Add a WhatsApp number" }, h("div", { class: "grab" }), h("div", { class: "t-title", style: { marginBottom: "14px" } }, "Add a WhatsApp number"),
++      h("div", { class: "wa-new" }, cc, num), nm, err, h("div", { class: "btns" }, btn, h("button", { class: "btn ghost wide", type: "button", onclick: () => scrim.remove() }, "Cancel"))));
++  async function go() {
++    if (busy) return;
++    const p = parse(num.value, iso);
++    if (p.bad) { err.textContent = p.bad; num.focus(); return; }
++    busy = true; btn.disabled = true; btn.replaceChildren(h("span", { class: "spin" }));
++    const r = await call("v2_estalon_wa_save", { p_phone: p.wa, p_name: nm.value.trim() });
++    if (r.bad) { busy = false; btn.disabled = false; btn.textContent = "Save number"; err.textContent = r.bad; return; }
++    scrim.remove(); done(p.wa);
++  }
++  paintCc(); document.body.append(scrim); setTimeout(() => num.focus(), 60);
++}
++
++function pickCountry(now, done) {
++  const { h } = X, list = h("div", { class: "wa-countries" });
++  const all = [...CODES.slice(0, 1), ...CODES.slice(1).sort((a, b) => nameOf(a.iso).localeCompare(nameOf(b.iso)))];
++  const q = h("input", { class: "field", type: "search", placeholder: "Search a country", "aria-label": "Search a country", autocomplete: "off", oninput: () => paint() });
++  const paint = () => {
++    const t = q.value.trim().toLowerCase(), n = t.replace(/\D/g, "");
++    const hit = all.filter((c) => !t || nameOf(c.iso).toLowerCase().includes(t) || c.iso.toLowerCase() === t || (n && c.cc.startsWith(n)));
++    list.replaceChildren(...(hit.length ? hit.map((c) => h("button", { type: "button", class: c.iso === now ? "on" : "", onclick: () => { scrim.remove(); done(c.iso); } },
++      h("span", { class: "wa-flag" }, flag(c.iso)), h("span", { class: "grow" }, nameOf(c.iso)), h("span", { class: "t-small" }, "+" + c.cc))) : [h("div", { class: "t-small", style: { padding: "14px 4px" } }, "No country with that name.")]));
++  };
++  const scrim = h("div", { class: "scrim", onclick: (e) => { if (e.target === scrim) scrim.remove(); } },
++    h("div", { class: "sheet wa-sheet", role: "dialog", "aria-label": "Country" }, h("div", { class: "grab" }), q, list));
++  paint(); document.body.append(scrim);
++}
+diff --git a/estalon/review.js b/estalon/review.js
+index 9b9769a..dfa7303 100644
+--- a/estalon/review.js
++++ b/estalon/review.js
+@@ -189,7 +189,7 @@ async function deliver(b, btn) {
+     return;
+   }
+   const d = data?.delivered ?? 0;
+-  X.toast(d ? (ch === "whatsapp" ? `Sending ${d} image${d === 1 ? "" : "s"} to your WhatsApp` : `${d} image${d === 1 ? "" : "s"} saved to Google Drive`) : "Already delivered");
++  X.toast(d ? (ch === "whatsapp" ? `Sending ${d} image${d === 1 ? "" : "s"} to ${X.waTo(b) || "your WhatsApp"}` : `${d} image${d === 1 ? "" : "s"} saved to Google Drive`) : "Already delivered");
+   X.refresh();
+   setTimeout(X.refresh, 8000);
+ }
+@@ -292,14 +292,14 @@ function reviewBox(b) {
+   const line = {
+     store: X.handsFree(b) ? "Approve, ask for a change, or delete the ones you don't want. A product goes live once none of its images are waiting."
+       : "Approve an image and it goes into your store right away. Ask for a change, or delete the ones you don't want.",
+-    whatsapp: `Approve the images you like, then send them all at once to ${b.wa ? "+" + b.wa : "your WhatsApp"}. Only approved images are sent, never twice.`,
++    whatsapp: `Approve the images you like, then send them all at once to ${X.waTo(b) || "your WhatsApp"}. Only approved images are sent, never twice.`,
+     drive: "Approve the images you like, then save them to Google Drive. Only approved images are saved.",
+     social: "Approve the images you like, then save them to Google Drive for your posts. Only approved images are saved.",
+   }[ch];
+   const allDone = !c.review && !c.approved && !c.changes && !c.redoing && !(ch !== "store" && c.sending);
+   return h("div", { class: `rv-box ${allDone ? "done" : ""}` },
+-    h("div", { class: "dest-line" }, h("span", { html: D.icon }), `Going to ${D.name}`),
+-    h("div", { class: "t-head" }, allDone ? (ch === "store" ? "All in your store" : ch === "whatsapp" ? "All sent to your WhatsApp" : "All saved to Google Drive")
++    h("div", { class: "dest-line" }, h("span", { html: D.icon }), `Going to ${D.name}${ch === "whatsapp" && X.waTo(b) ? ` · ${X.waTo(b)}` : ""}`),
++    h("div", { class: "t-head" }, allDone ? (ch === "store" ? "All in your store" : ch === "whatsapp" ? "All sent on WhatsApp" : "All saved to Google Drive")
+       : `${c.all} image${c.all === 1 ? "" : "s"}`),
+     h("div", { class: "rv-meter", "aria-hidden": "true" }, seg(doneN, "ok"), seg(c.approved, "ap"), seg(c.redoing + c.changes + (ch !== "store" ? c.sending : 0), "warn"), seg(c.review, "rv")),
+     h("div", { class: "rv-chips" }, chips.map(([n, t, cls]) => h("span", { class: `rv-chip ${cls}` }, h("b", {}, n), " ", t))),
+diff --git a/estalon/sw.js b/estalon/sw.js
+index f867310..132b001 100644
+--- a/estalon/sw.js
++++ b/estalon/sw.js
+@@ -1,7 +1,7 @@
+ // Estalon app service worker — its own scope (/estalon/), so the Wholesale v2 worker at "/" never handles these pages.
+ // Network first; the last good copy of the app shell is used only when offline.
+-const CACHE = "estalon-shell-v23";
+-const SHELL = ["/estalon/", "/estalon/app.css", "/estalon/app.js", "/estalon/manifest.json", "/estalon/icon-192.png", "/estalon/style.js", "/estalon/style.css", "/estalon/review.js", "/estalon/review.css", "/estalon/camera.js", "/estalon/colours.js", "/estalon/colours.css", "/estalon/pics.js", "/estalon/voice.js", "/estalon/categories.js", "/estalon/extras.css", "/estalon/companies.js", "/estalon/companies.css",
++const CACHE = "estalon-shell-v24";
++const SHELL = ["/estalon/", "/estalon/app.css", "/estalon/app.js", "/estalon/manifest.json", "/estalon/icon-192.png", "/estalon/style.js", "/estalon/style.css", "/estalon/review.js", "/estalon/review.css", "/estalon/camera.js", "/estalon/colours.js", "/estalon/colours.css", "/estalon/pics.js", "/estalon/voice.js", "/estalon/categories.js", "/estalon/extras.css", "/estalon/companies.js", "/estalon/companies.css", "/estalon/numbers.js", "/estalon/numbers.css",
+   "/js/lib/vendor/supabase-js.umd.js", "/fonts/inter-latin-400-normal.woff2", "/fonts/inter-latin-500-normal.woff2",
+   "/fonts/inter-latin-600-normal.woff2", "/fonts/inter-latin-700-normal.woff2"];
+ self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));
+diff --git a/supabase/migrations/197_estalon_whatsapp_numbers.sql b/supabase/migrations/197_estalon_whatsapp_numbers.sql
+new file mode 100644
+index 0000000..a44eb36
+--- /dev/null
++++ b/supabase/migrations/197_estalon_whatsapp_numbers.sql
+@@ -0,0 +1,139 @@
++-- 197 — ESTALON: PICK THE WHATSAPP NUMBER A BATCH GOES TO   (Desk #1103, Dec 24 2026)
++-- Hadi: "In the WhatsApp option you didn't give them a phone number, to tell you: send it to this phone number."
++-- Before: a company with a usual chat (Square Produced, Rayan, Alaa + Baba) was never asked for a number, and one that was typed was ignored.
++-- After:  WhatsApp shows the usual chat plus the company's saved numbers (as many as it wants, one can be the default). The number picked for a batch wins over
++--         the usual chat, for the "Send" button and for the stores whose approved products go out by themselves.
++-- Numbers belong to one company (wid) and are read and changed only through the functions below.
++-- Undo: checks/undo/197_undo.sql
++create table if not exists wholesale_v2.v2_estalon_wa_numbers (
++  id bigint generated always as identity primary key,
++  wid text not null references wholesale_v2.v2_wholesalers (wid) on delete cascade,
++  phone text not null check (phone ~ '^[1-9][0-9]{9,14}$'),          -- country code first, digits only
++  name text not null default '',
++  is_default boolean not null default false,
++  created_by uuid, created_at timestamptz not null default now(),
++  unique (wid, phone));
++create unique index if not exists v2_estalon_wa_numbers_one_default on wholesale_v2.v2_estalon_wa_numbers (wid) where is_default;
++alter table wholesale_v2.v2_estalon_wa_numbers enable row level security;
++revoke all on wholesale_v2.v2_estalon_wa_numbers from public, anon, authenticated;
++
++create or replace function wholesale_v2._est_wa_numbers(p_wid text)
++returns jsonb language sql stable security definer set search_path to 'wholesale_v2', 'pg_temp' as $f$
++  select coalesce(jsonb_agg(jsonb_build_object('id', id, 'phone', phone, 'name', name, 'main', is_default) order by is_default desc, id desc), '[]'::jsonb)
++    from v2_estalon_wa_numbers where wid = p_wid
++$f$;
++revoke all on function wholesale_v2._est_wa_numbers(text) from public, anon, authenticated;
++
++-- save a number (again = rename it), or make one the default. p_default null = leave as it is
++create or replace function wholesale_v2.v2_estalon_wa_save(p_phone text, p_name text default null, p_default boolean default null)
++returns jsonb language plpgsql security definer set search_path to 'wholesale_v2', 'pg_temp' as $f$
++declare w text := wholesale_v2._est_wid(); d text := regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g');
++  nm text := left(btrim(regexp_replace(p_name, '[[:cntrl:][:space:]]+', ' ', 'g')), 40);
++begin
++  if w is null or coalesce(wholesale_v2.v2_my_role(), '') <> 'wholesaler' then raise exception 'not_signed_in'; end if;
++  if d !~ '^[1-9][0-9]{9,14}$' then raise exception 'bad_wa'; end if;
++  perform pg_advisory_xact_lock(hashtext('estalon-wa:' || w));
++  if not exists (select 1 from v2_estalon_wa_numbers where wid = w and phone = d)
++     and (select count(*) from v2_estalon_wa_numbers where wid = w) >= 100 then raise exception 'too_many_numbers'; end if;
++  if p_default then update v2_estalon_wa_numbers set is_default = false where wid = w and is_default and phone <> d; end if;
++  insert into v2_estalon_wa_numbers as x (wid, phone, name, is_default, created_by) values (w, d, coalesce(nm, ''), coalesce(p_default, false), auth.uid())
++  on conflict (wid, phone) do update set name = coalesce(nullif(excluded.name, ''), x.name), is_default = coalesce(p_default, x.is_default);
++  return wholesale_v2._est_wa_numbers(w);
++end $f$;
++
++create or replace function wholesale_v2.v2_estalon_wa_remove(p_phone text)
++returns jsonb language plpgsql security definer set search_path to 'wholesale_v2', 'pg_temp' as $f$
++declare w text := wholesale_v2._est_wid();
++begin
++  if w is null or coalesce(wholesale_v2.v2_my_role(), '') <> 'wholesaler' then raise exception 'not_signed_in'; end if;
++  delete from v2_estalon_wa_numbers where wid = w and phone = regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g');
++  return wholesale_v2._est_wa_numbers(w);
++end $f$;
++revoke all on function wholesale_v2.v2_estalon_wa_save(text, text, boolean), wholesale_v2.v2_estalon_wa_remove(text) from public, anon;
++grant execute on function wholesale_v2.v2_estalon_wa_save(text, text, boolean), wholesale_v2.v2_estalon_wa_remove(text) to authenticated;
++
++-- where a batch's images go: the number picked for it, else the company's usual chat, else the phone on the store. null = nowhere yet
++create or replace function wholesale_v2._est_wa_target(p_batch bigint)
++returns jsonb language plpgsql stable security definer set search_path to 'wholesale_v2', 'pg_temp' as $f$
++declare aj aistudio.auto_jobs; t desk.send_targets; ph text; nm text; co text;
++begin
++  select * into aj from aistudio.auto_jobs where id = p_batch;
++  t := desk._send_target(aj.desk_job);
++  ph := aj.dest->>'wa';
++  if ph is null and t.id is not null then return to_jsonb(t); end if;
++  ph := coalesce(ph, regexp_replace(coalesce((select contact_phone from v2_wholesalers where wid = aj.wid), ''), '[^0-9]', '', 'g'));
++  if ph !~ '^[1-9][0-9]{9,14}$' then return null; end if;
++  co := coalesce((select company from desk.jobs where id = aj.desk_job), (select company from v2_desk_links where wid = aj.wid));
++  nm := btrim(coalesce((select name from v2_estalon_wa_numbers where wid = aj.wid and phone = ph), '') || ' +' || ph);
++  return jsonb_build_object('company', co, 'label', nm, 'chats', jsonb_build_array(jsonb_build_object('name', nm, 'phone', ph)), 'as_zip', coalesce(t.as_zip, false));
++end $f$;
++revoke all on function wholesale_v2._est_wa_target(bigint) from public, anon, authenticated;
++
++create or replace function wholesale_v2.v2_estalon_dest_info()
++returns jsonb language plpgsql stable security definer set search_path to 'wholesale_v2', 'pg_temp' as $function$
++declare w text := wholesale_v2._est_wid(); lk wholesale_v2.v2_desk_links; t desk.send_targets;
++begin
++  if w is null or coalesce(wholesale_v2.v2_my_role(), '') <> 'wholesaler' then raise exception 'not_signed_in'; end if;
++  select * into lk from v2_desk_links where wid = w;
++  if lk.company is not null then
++    select * into t from desk.send_targets x where x.active and x.company = lk.company and (lk.brand is null or x.brand is null or x.brand = lk.brand)
++     order by (x.brand is not null) desc, x.id desc limit 1;
++  end if;
++  return jsonb_build_object('wa', nullif(regexp_replace(coalesce((select contact_phone from v2_wholesalers where wid = w), ''), '[^0-9]', '', 'g'), ''),
++    'wa_target', t.label, 'numbers', wholesale_v2._est_wa_numbers(w),      -- 197
++    'last', coalesce(lk.default_channel,      -- 194
++      (select a.channel from aistudio.auto_jobs a where a.wid = w and a.channel is not null order by a.id desc limit 1)));
++end $function$;
++
++-- the functions that send now ask _est_wa_target
++do $mig$
++declare d text; x text[]; i int;
++begin
++  -- the "Send to WhatsApp" button
++  d := pg_get_functiondef('wholesale_v2.v2_estalon_deliver(bigint,bigint[])'::regprocedure);
++  i := position('    t := desk._send_target(aj.desk_job);' in d);
++  if i = 0 or position('else raise exception ''no_whatsapp_number''; end if;' in d) = 0 then raise exception 'v2_estalon_deliver changed, look again'; end if;
++  d := left(d, i - 1) || '    tgt := wholesale_v2._est_wa_target(aj.id);      -- 197' || E'\n    if tgt is null then raise exception ''no_whatsapp_number''; end if;'
++       || substr(d, position('else raise exception ''no_whatsapp_number''; end if;' in d) + length('else raise exception ''no_whatsapp_number''; end if;'));
++  d := replace(d, ' t desk.send_targets; tgt jsonb;', ' tgt jsonb;');
++  d := replace(d, E'\n  phone text; req bigint;', E'\n  req bigint;');
++  execute d;
++
++  -- approved products that go out by themselves (Square Wholesale)
++  d := pg_get_functiondef('wholesale_v2._est_send_finished()'::regprocedure);
++  foreach x slice 1 in array array[
++      array['t desk.send_targets;', 't jsonb;'],
++      array['t := desk._send_target(b.desk_job);', 't := _est_wa_target(b.id);      -- 197'],
++      array['if t.id is null then continue; end if;', 'if t is null then continue; end if;'],
++      array['values (b.desk_job, who, files, to_jsonb(t)) returning id into req;', E'values (b.desk_job, who, files, t) returning id into req;\n    update desk.wa_settings set companies = array_append(companies, t->>''company''), updated_at = now() where id = 1 and not ((t->>''company'') = any(companies));'],
++      array['t.label', '(t->>''label'')']] loop
++    if position(x[1] in d) = 0 then raise exception '_est_send_finished changed: %', x[1]; end if;
++    d := replace(d, x[1], x[2]);
++  end loop;
++  execute d;
++
++  -- a wrong number is refused when the batch starts; the store's own phone is never overwritten by a number somebody picked
++  d := pg_get_functiondef('wholesale_v2.v2_estalon_add_item(text,jsonb,text)'::regprocedure);
++  x := array['  price := nullif(regexp_replace(coalesce(p_item->>''price''',
++             E'    if aj.channel = ''whatsapp'' and aj.dest ? ''wa'' then\n      update v2_wholesalers set contact_phone = aj.dest->>''wa'' where wid = w and coalesce(contact_phone, '''') = '''';\n    end if;\n'];
++  if position(x[1] in d) = 0 or position(x[2] in d) = 0 then raise exception 'v2_estalon_add_item changed, look again'; end if;
++  d := replace(d, x[2], '');
++  d := replace(d, x[1], E'  if p_item->>''dest'' = ''whatsapp'' and regexp_replace(coalesce(p_item->>''wa'', ''''), ''[^0-9]'', '''', ''g'') !~ ''^([1-9][0-9]{9,14})?$'' then raise exception ''bad_wa''; end if;      -- 197\n' || x[1]);
++  d := replace(d, 'jsonb_strip_nulls(jsonb_build_object(''wa'', nullif(regexp_replace(coalesce(p_item->>''wa'', ''''), ''[^0-9]'', '''', ''g''), '''')))',
++                  'case when p_item->>''dest'' = ''whatsapp'' then jsonb_strip_nulls(jsonb_build_object(''wa'', nullif(regexp_replace(coalesce(p_item->>''wa'', ''''), ''[^0-9]'', '''', ''g''), ''''))) else ''{}''::jsonb end');
++  execute d;
++
++  -- images that went out inside a zip say "Sent" (they said "Sending" for ever: a zip has no line of its own per image)
++  d := pg_get_functiondef('wholesale_v2._est_state(bigint,text)'::regprocedure);
++  x := array['if exists (select 1 from desk.wa_sends s where s.file_key = f.id::text and s.status = ''sent'') then return ''delivered''; end if;'];
++  if position(x[1] in d) = 0 then raise exception '_est_state changed, look again'; end if;
++  d := replace(d, x[1], x[1] || E'\n      if exists (select 1 from desk.send_requests q where q.status = ''sent'' and q.files @> jsonb_build_array(jsonb_build_object(''file_id'', f.id))) then return ''delivered''; end if;      -- 197');
++  execute d;
++end $mig$;
++
++-- the numbers people already use: a company with a phone and no usual chat keeps it as its first number
++insert into wholesale_v2.v2_estalon_wa_numbers (wid, phone, is_default)
++select w.wid, regexp_replace(w.contact_phone, '[^0-9]', '', 'g'), true from wholesale_v2.v2_wholesalers w join wholesale_v2.v2_desk_links l on l.wid = w.wid
++ where regexp_replace(coalesce(w.contact_phone, ''), '[^0-9]', '', 'g') ~ '^[1-9][0-9]{9,14}$'
++   and not exists (select 1 from desk.send_targets t where t.active and t.company = l.company and (t.brand is null or t.brand = l.brand))
++on conflict do nothing;
