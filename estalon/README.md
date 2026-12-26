@@ -158,3 +158,13 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: 
   Posting by itself later = insert a row with source 'auto' (then widen the unique index `v2_estalon_links_auto`, it is one per product today).
 - Shown: **Links** on the home screen (`#/links`: search, filters, copy one / all, download the list), under each product of a batch, and as a line on the batch's Desk task.
 - Check: `checks/check_estalon_links_and_body.py`. Undo: `checks/undo/199_undo.sql`.
+
+## Posting to Instagram, Facebook and TikTok (Desk #1142, Dec 26 2026) — `social.js`, `social.css`, migration `210_estalon_social.sql`
+- Posting only. **Social media** on the home screen: accounts, what needs you, what goes out, what went out. **Post to social media** under a product: pick photos or a video, words, how it looks, where, now / later / ask first.
+- Hidden until `v2_estalon_prefs.connected` is true for the company. `v2_social_settings.route`: `service` (PostZen, everybody), `meta` (accounts OGGI manages), `practice` (test stores: the whole way, nothing is posted).
+- The photo is the one from before the item code was printed on it, never cropped, 1080 x 1440 (stories 1080 x 1920). Meta's page still says 4:5 is the tallest: if Instagram refuses 3:4, a 4:5 copy goes out by itself.
+- Nothing goes out that nobody approved (checked again at the last moment), and nothing goes out twice (one row per post and account, and the networks are asked before a repeat).
+- TikTok gets a draft: he chooses in TikTok who sees it, and posts it there.
+- Every post is on the Desk's approval page too (`desk.feed_posts`, `est-…`): approving, a change and moving it there count here. The link of a post saves itself in `v2_estalon_links` (that index is now one website link per product, and any number of post links).
+- Server: `estalon-social` in hadis-desk, `studio/aistudio/`. Checks: `check_estalon_social.sql` (rules), `check_estalon_social_screens.mjs` (screens), and the posting test in hadis-desk. Undo: `checks/undo/210_undo.sql`.
+- English only, like the rest of Estalon.
