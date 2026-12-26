@@ -1,0 +1,24 @@
+/* Estalon — the page behind the link of a finished batch (Desk #1141) */
+.bp #batch { max-width: 1160px; margin: 0 auto; padding: calc(var(--safe-t) + 14px) 16px calc(var(--safe-b) + 40px); min-height: 100dvh; }
+.bp-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.bp-head { display: grid; gap: 4px; margin-bottom: 16px; }
+.bp-do { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 26px; }
+.bp-do .btn { flex: 1 1 150px; } .bp-do .btn.main { flex-basis: 100%; }
+.bp-prod { margin-bottom: 28px; }
+.bp-prod h2 { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 2px 10px; }
+.bp-prod h2 .t-small { font-weight: 400; }
+.bp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.bp-tile { aspect-ratio: 3 / 4; border-radius: var(--r-sm); overflow: hidden; background: var(--soft); display: block; width: 100%; }
+.bp-tile img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .25s; } .bp-tile img.in { opacity: 1; }
+.bp-tile:focus-visible, .bp .btn:focus-visible, .bp .icon-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.bp-foot { text-align: center; display: grid; gap: 8px; justify-items: center; padding-top: 6px; }
+.bp-foot button { text-decoration: underline; color: var(--ink-2); min-height: 44px; font-size: 14px; }
+.bp-gone { min-height: 70dvh; display: grid; place-content: center; text-align: center; gap: 8px; padding: 0 20px; }
+.bp-view { position: fixed; inset: 0; z-index: 60; background: #fff; display: grid; grid-template-rows: auto 1fr auto; }
+.bp-view .top { display: flex; align-items: center; gap: 12px; padding: calc(var(--safe-t) + 8px) 12px 8px; } .bp-view .top .grow { flex: 1; min-width: 0; }
+.bp-view .stage { min-height: 0; display: grid; place-items: center; touch-action: pan-y pinch-zoom; overflow: hidden; }
+.bp-view .stage img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.bp-view .foot { display: flex; gap: 10px; padding: 10px 16px calc(var(--safe-b) + 14px); max-width: 560px; width: 100%; margin: 0 auto; } .bp-view .foot .btn { flex: 1; padding: 0 12px; }
+[dir="rtl"] .bp-flip { transform: scaleX(-1); }
+@media (min-width: 720px) { .bp-do .btn, .bp-do .btn.main { flex: 0 1 auto; } .bp-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; } .bp #batch { padding-inline: 32px; } }
+@media (prefers-reduced-motion: reduce) { .bp-tile img { transition: none; } }

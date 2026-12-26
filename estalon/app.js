@@ -22,6 +22,8 @@ import { hasCamera, openCamera } from "/estalon/camera.js";
 import { initVoice, talkRow, stopRecording, join as joinWords } from "/estalon/voice.js";
 import { initCategories, renderCategories, picker, loadCats, resetCats, homeTile as catsTile, path as catPath } from "/estalon/categories.js";
 import { initCompanies, renderCompanies, askCompany, chip as companyChip, art as companyArt, line as companyLine } from "/estalon/companies.js";
+import { initMessages, renderMessages, loadMessages, resetMessages, homeTile as messagesTile, shareBatch } from "/estalon/messages.js";
+import { zipOf, save as saveFile } from "/estalon/zip.js";
 import { initColours, renderColours as renderMissing, loadMissing, resetColours, homeRow, itemChip, formBlock as missingBlock } from "/estalon/colours.js";
 
 // Dec 14 2026: Style Guide tab (the Desk's own style guide, style.js), "Add to my store" on finished batches
@@ -43,6 +45,9 @@ import { initColours, renderColours as renderMissing, loadMissing, resetColours,
 
 // Dec 24 2026 (Desk #1079): companies (companies.js, migration 195). S.co = the company this tab works in, or "all". It goes along with every
 // request, every upload and every batch still on the phone, so a batch always lands in the company it was started in.
+
+// Dec 26 2026 (Desk #1141): "your batch is ready" on WhatsApp, Telegram and WeChat (messages.js), and a link of a batch that opens without signing in
+// (batch.html at /b/<code>). Shows only for a company that is switched on (v2_estalon_prefs.connected).
 
 const SB_URL = "https://olaipgdckbgjediddloj.supabase.co";
 const SB_KEY = "sb_publishable_GnN_sh_xneseBc9dya4Vpg_eziJoPI5";
@@ -393,6 +398,7 @@ async function refresh() {
   loadLinks().then((l) => { if (co !== S.co) return; const k = JSON.stringify(l); if (k !== S.linkKey) { S.linkKey = k; rerender(); } }).catch(() => {});      // published links (Desk #1106)
   loadSocial().then((d) => { if (co !== S.co) return; const k = JSON.stringify(d); if (k !== S.socKey) { S.socKey = k; rerender(); } }).catch(() => {});      // social media (Desk #1142)
   if (location.hash.startsWith("#/post/") && !postBusy()) renderPost(location.hash);
+  loadMessages().then((p) => { if (co !== S.co) return; const k = JSON.stringify([co, p?.on, p?.apps, p?.receivers?.length]); if (k !== S.msgKey) { S.msgKey = k; rerender(); } }).catch(() => {});      // Desk #1141
   if (location.hash.startsWith("#/b/")) renderDetail(); else if (!location.hash.startsWith("#/batch")) renderHome(); else { renderSent(); if (!S.sawShop) { S.sawShop = true; if (formEl?.isConnected) renderKinds(); } }
   pump();
   clearTimeout(pollT);
@@ -449,7 +455,7 @@ function pick(co, hash = "#/") {
     S.co = co; S.wid = co === "all" ? null : co; S.store = co === "all" ? "" : companyName(co);
     const kept = co === "all" ? S.keepAll : null;                          // back from a batch: what was there shows while it is asked again
     S.batches = kept || []; S.loaded = !!kept; S.keepAll = null; S.cap = null; S.destInfo = null; S.missKey = null; S.sawShop = false; S.fromAll = false;
-    useShop(S.shops[co] || null); resetStyle(); resetColours(); resetCats(); resetLinks(); resetSocial(); S.linkKey = S.socKey = null; clearTimeout(pollT); detailId = null;
+    useShop(S.shops[co] || null); resetStyle(); resetColours(); resetCats(); resetLinks(); resetSocial(); resetMessages(); S.linkKey = S.socKey = S.msgKey = null; clearTimeout(pollT); detailId = null;
     $("#toast").classList.remove("show");                                  // an "Undo" of the other company
     try { sessionStorage.setItem(coKey(), co); } catch { /* private mode: asked again next time */ }
   }
@@ -532,6 +538,7 @@ function route() {
   if (hash.startsWith("#/social")) return renderSocial(hash);        // social media (Desk #1142)
   if (hash.startsWith("#/post/")) return renderPost(hash);
   if (hash.startsWith("#/links")) return renderLinks();              // published links (Desk #1106)
+  if (hash.startsWith("#/messages")) return renderMessages();        // "your batch is ready" (Desk #1141)
   if (hash.startsWith("#/batch")) return renderBatch();
   if (hash.startsWith("#/b/")) return renderDetail();
   return renderHome();
@@ -710,6 +717,7 @@ function renderHome() {
       S.loaded && !every ? catsTile() : null,
       S.loaded && !every ? socialTile() : null,
       S.loaded && !every ? linksTile() : null,
+      S.loaded && !every ? messagesTile() : null,
       h("button", { class: "hero-create", onclick: createBatch },
         h("span", { class: "blob b1" }), h("span", { class: "blob b2" }),
         h("div", { class: "plus", html: I.plus }),
@@ -1165,7 +1173,7 @@ function renderDetail() {
   const b = S.batches.find((x) => Number(x.id) === id);
   const body = h("div", { class: "page" });
   if (!b) body.append(h("div", { class: "empty" }, S.loaded ? "This batch isn't here anymore." : h("span", { class: "spin", style: { margin: "0 auto" } })));
-  else body.append(...renderReview(b));
+  else body.append(...renderReview(b), ...[shareBatch(b)].filter(Boolean).map((x) => h("div", { class: "rv-share" }, x)));
   const st = b ? batchState(b) : null;
   const same = detailId === id && $("#app .rv-page");
   detailId = id;
@@ -1181,21 +1189,18 @@ function renderDetail() {
 window.addEventListener("hashchange", () => { if (!location.hash.startsWith("#/b/")) detailId = null; });
 function rerender() { if (location.hash.startsWith("#/b/")) renderDetail(); else if (!location.hash || location.hash === "#/") renderHome(); }
 
-// every image of a batch in one zip (JSZip from cdnjs, loaded only when asked)
-let zipLib;
+// every image of a batch in one zip (zip.js; until Dec 26 2026 a library from another website, which the page's own safety rules never let in)
 async function downloadAll(b, btn, only) {
   const list = (only || (b.items || []).flatMap((it) => (it.images || []).filter((m) => m.url).map((m) => ({ ...m, it }))))
     .map((m, k) => ({ url: m.url, name: `${m.it.code} · ${KIND_LABEL[m.slot] || m.slot} ${k + 1}.jpg` }));
   if (!list.length) return;
-  const label = btn.textContent;
-  btn.disabled = true; btn.replaceChildren(h("span", { class: "spin" }), " Preparing…");
+  const label = btn.textContent, say = (a, n) => btn.replaceChildren(h("span", { class: "spin" }), ` ${a} of ${n}`);
+  btn.disabled = true; say(0, list.length);
   try {
-    zipLib ??= new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"; sc.onload = () => ok(window.JSZip); sc.onerror = no; document.head.append(sc); });
-    const JSZip = await zipLib, zip = new JSZip();
-    for (const f of list) zip.file(f.name.replace(/[\\/:*?"<>|]+/g, "-"), await (await fetch(f.url)).blob());
-    const blob = await zip.generateAsync({ type: "blob" });
-    const a = h("a", { href: URL.createObjectURL(blob), download: `Estalon batch ${new Date(b.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}.zip` });
-    document.body.append(a); a.click(); a.remove();
+    const r = await zipOf(list, say);
+    if (r.lost === list.length) throw new Error("none");
+    saveFile(r.blob, `Estalon batch ${new Date(b.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}.zip`);
+    if (r.lost) toast(`${r.lost} image${r.lost === 1 ? "" : "s"} did not load. Try again.`);
   } catch { toast("Couldn't download — try again"); }
   finally { btn.disabled = false; btn.textContent = label; }
 }
@@ -1235,7 +1240,7 @@ async function onUser(user) {
   if (booted && (S.user?.id ?? null) === (user?.id ?? null)) return;
   booted = true;
   S.user = user; S.co = null; S.wid = null; S.companies = null; S.shops = {}; S.fromAll = false; S.noNet = false; S.admin = false; S.notWholesaler = false; S.batches = []; S.loaded = false; S.drafts = []; S.destInfo = null; useShop(null);
-  resetStyle(); resetColours(); resetCats(); resetLinks(); resetSocial(); S.missKey = S.linkKey = S.socKey = null; S.sawShop = false;
+  resetStyle(); resetColours(); resetCats(); resetLinks(); resetSocial(); resetMessages(); S.missKey = S.linkKey = S.socKey = S.msgKey = null; S.sawShop = false;
   S.keepAll = null;
   if (!user) {
     clearTimeout(pollT);
@@ -1273,6 +1278,7 @@ async function start() {
 }
 initLinks({ h, sb, I, toast, mount, sheet, rerender, co: () => S.co, store: () => S.store });
 initSocial({ h, sb, SB_URL, SB_KEY, HEADER, I, toast, mount, sheet, uid, rerender, stateOf, KIND_LABEL, wid: () => S.wid, co: () => S.co, store: () => S.store, batches: () => S.batches, loaded: () => S.loaded });
+initMessages({ h, sb, I, toast, mount, sheet, co: () => S.co, store: () => S.store });
 initCompanies({ h, sb, I, toast, mount, store: () => S.store, current: () => S.co, companies: () => S.companies || [], admin: () => S.admin, canSwitch: () => S.admin || (S.companies || []).length > 1,
   signOut: () => signOutSheet(), pick: (co) => pick(co, S.co || /^#\/companies/.test(location.hash) ? "#/" : location.hash || "#/"),
   reload: async (c) => { await loadCompanies(); if (!S.companies.some((x) => x.wid === c.wid)) S.companies.push({ wid: c.wid, name: c.name, batches: 0, review: 0, covers: [] }); } });
