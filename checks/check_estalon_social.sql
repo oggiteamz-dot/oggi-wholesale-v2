@@ -1,0 +1,66 @@
+\set ON_ERROR_STOP 0
+set request.uid='00000000-0000-0000-0000-000000000001';
+set request.headers='{}';
+create temp table r(n serial, what text, ok boolean);
+create or replace function pg_temp.err(q text) returns text language plpgsql as $$ begin execute q; return 'no error'; exception when others then return sqlerrm; end $$;
+insert into r(what,ok) select 'home is on, practice', (wholesale_v2.v2_social_home()->>'practice')='true';
+insert into r(what,ok) select 'connect practice', (wholesale_v2.v2_social_connect('instagram')->>'practice')='true';
+select wholesale_v2.v2_social_connect('facebook'), wholesale_v2.v2_social_connect('tiktok');
+insert into r(what,ok) select 'unapproved photo refused', pg_temp.err($q$select wholesale_v2.v2_social_post_save('{"once":"aaaaaaaa1","item":100,"runs":[501,503],"accounts":[1]}')$q$)='not_approved';
+insert into r(what,ok) select 'other company product refused', pg_temp.err($q$select wholesale_v2.v2_social_post_save('{"once":"aaaaaaaa2","item":110,"runs":[506],"accounts":[1]}')$q$)='not_found';
+insert into r(what,ok) select 'no account refused', pg_temp.err($q$select wholesale_v2.v2_social_post_save('{"once":"aaaaaaaa3","item":100,"runs":[501],"accounts":[99]}')$q$)='no_account';
+insert into r(what,ok) select 'video outside own folder refused', pg_temp.err($q$select wholesale_v2.v2_social_post_save('{"once":"aaaaaaaa4","item":100,"shape":"reel","video":{"path":"orca/video/11111111-1111-1111-1111-111111111111.mp4"},"accounts":[1]}')$q$)='bad_video';
+select wholesale_v2.v2_social_post_save('{"once":"post-0001","item":100,"runs":[501,502],"accounts":[1,2,3],"caption":"Hello"}');
+insert into r(what,ok) select 'same tap twice makes one post', (wholesale_v2.v2_social_post_save('{"once":"post-0001","item":100,"runs":[501,502],"accounts":[1,2,3],"caption":"Hello"}')->>'again')='true' and (select count(*)=1 from wholesale_v2.v2_social_posts);
+insert into r(what,ok) select 'nothing claimed before pictures are ready', wholesale_v2._soc_claim(5)='[]';
+insert into wholesale_v2.v2_social_media(run,shape,wid,url,url45,w,h) values(501,'feed','hadi-test','https://m/501.jpg','https://m/501b.jpg',1080,1440),(502,'feed','hadi-test','https://m/502.jpg','https://m/502b.jpg',1080,1440);
+insert into r(what,ok) select 'pictures filled in', wholesale_v2._soc_media(1);
+insert into r(what,ok) select 'ready + on the mock page', (select status='ready' and feed_post is not null from wholesale_v2.v2_social_posts where id=1) and (select count(*)=1 from desk.feed_posts where status='approved' and platforms @> '{ig,fb,tt}');
+insert into r(what,ok) select 'mock page job is private for a test store', (select private from desk.jobs where type='approval');
+create temp table c as select wholesale_v2._soc_claim(5) j;
+insert into r(what,ok) select 'three accounts claimed', (select jsonb_array_length(j)=3 from c);
+insert into r(what,ok) select 'never claimed twice', wholesale_v2._soc_claim(5)='[]';
+select wholesale_v2._soc_done(1,'sent','https://www.instagram.com/p/A/',null), wholesale_v2._soc_done(2,'failed',null,'Facebook said no'), wholesale_v2._soc_done(3,'draft',null,null);
+insert into r(what,ok) select 'partly, link saved by itself', (select status='partly' from wholesale_v2.v2_social_posts where id=1) and (select count(*)=1 from wholesale_v2.v2_estalon_links where place='instagram' and source='auto');
+select wholesale_v2.v2_social_post_act(1,'retry');
+create temp table c2 as select wholesale_v2._soc_claim(5) j;
+insert into r(what,ok) select 'retry only asks the one that failed', (select jsonb_array_length(j)=1 and j->0->>'place'='facebook' and (j->0->>'round')::int=2 from c2);
+select wholesale_v2._soc_done(2,'sent','https://www.facebook.com/1',null);
+insert into r(what,ok) select 'all posted, mock page shows it live', (select status='posted' from wholesale_v2.v2_social_posts where id=1) and (select live from desk.feed_posts limit 1);
+insert into r(what,ok) select 'cannot cancel what is out', pg_temp.err('select wholesale_v2.v2_social_post_act(1,''cancel'')')='already_going';
+-- asked for approval
+select wholesale_v2.v2_social_post_save('{"once":"post-0002","item":100,"runs":[501],"accounts":[1],"caption":"x","go":"ask","at":"2027-01-05T10:00:00Z"}'); select wholesale_v2._soc_media(id) from wholesale_v2.v2_social_posts where once='post-0002';
+insert into r(what,ok) select 'waits for approval', (select status='waiting' from wholesale_v2.v2_social_posts where once='post-0002');
+update desk.feed_posts set planned='2027-01-08' where local_id=(select 'est-'||id from wholesale_v2.v2_social_posts where once='post-0002');
+insert into r(what,ok) select 'moved on the mock page moves the post', (select post_at='2027-01-08T10:00:00Z' from wholesale_v2.v2_social_posts where once='post-0002');
+update desk.feed_posts set status='approved', decided_by='Khaled' where local_id=(select 'est-'||id from wholesale_v2.v2_social_posts where once='post-0002');
+insert into r(what,ok) select 'approved there = ready here', (select status='ready' and approved_by='Khaled' from wholesale_v2.v2_social_posts where once='post-0002');
+insert into r(what,ok) select 'not claimed before its hour', wholesale_v2._soc_claim(5)='[]';
+update desk.feed_posts set status='changes', note='darker' where local_id=(select 'est-'||id from wholesale_v2.v2_social_posts where once='post-0002');
+insert into r(what,ok) select 'change asked = waits again', (select status='waiting' and note='darker' and approved_at is null from wholesale_v2.v2_social_posts where once='post-0002');
+update desk.job_files set status='review' where id=1; select wholesale_v2.v2_social_post_act(id,'now') from wholesale_v2.v2_social_posts where once='post-0002';
+select wholesale_v2._soc_claim(5); insert into r(what,ok) select 'photo no longer approved: not posted', (select status='failed' from wholesale_v2.v2_social_posts where once='post-0002');
+update desk.job_files set status='approved' where id=1;
+-- auto
+insert into r(what,ok) select 'auto off: nothing', wholesale_v2._soc_auto()=0;
+select wholesale_v2.v2_social_set(true,'ar');
+insert into r(what,ok) select 'auto: old approvals are left alone', wholesale_v2._soc_auto()=0;
+update desk.job_files set decided_at=now()+interval '1 second' where id in (1,2,4,5); select wholesale_v2._soc_auto();
+insert into r(what,ok) select 'auto: only the product with everything decided', (select count(*)=1 from wholesale_v2.v2_social_posts where once='auto:101' and caption is null);
+insert into r(what,ok) select 'auto: once', wholesale_v2._soc_auto()=0;
+-- links
+insert into aistudio.auto_settings(client,shopify_shop,auto_live) values('wh:orca','o.myshopify.com',true);
+select aistudio._link_auto('o.myshopify.com','ORC','https://orca.com/p/1',true); select aistudio._link_auto('o.myshopify.com','ORC','https://orca.com/p/2',true);
+insert into wholesale_v2.v2_estalon_links(wid,code,place,url,source) values('orca','ORC','instagram','https://i/1','auto'),('orca','ORC','instagram','https://i/2','auto');
+select aistudio._link_auto('o.myshopify.com','ORC',null,false);
+insert into r(what,ok) select 'website link: still one, updated; hidden does not touch posts', (select count(*)=1 and bool_and(url='https://orca.com/p/2' and not live) from wholesale_v2.v2_estalon_links where wid='orca' and place='website') and (select count(*)=2 from wholesale_v2.v2_estalon_links where wid='orca' and place='instagram' and live);
+-- other people
+set request.uid='00000000-0000-0000-0000-000000000002';
+insert into r(what,ok) select 'Orca notices nothing', wholesale_v2.v2_social_home()='{"on": false}' and pg_temp.err('select wholesale_v2.v2_social_connect(''instagram'')')='not_on';
+set request.headers='{"x-estalon-company":"hadi-test"}';
+insert into r(what,ok) select 'cannot look into another company', pg_temp.err('select wholesale_v2.v2_social_home()')='not_your_company';
+set role authenticated;
+select has_function_privilege('wholesale_v2._soc_claim(int)','execute') as claim_open, has_table_privilege('wholesale_v2.v2_social_accounts','select') as table_open, has_function_privilege('wholesale_v2.v2_social_home()','execute') as home_open;
+reset role;
+select what, ok from r order by n;
+select count(*) filter (where ok) as passed, count(*) as of from r;
