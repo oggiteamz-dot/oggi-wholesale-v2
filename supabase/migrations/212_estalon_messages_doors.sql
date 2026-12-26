@@ -3,13 +3,15 @@
 
 -- ---------------------------------------------------------------------------------------------------------------- yes, from a chat or from the page
 /* Yes to these photos in the name of a login, through the app's own function: whatever approving does there (store, website, Desk) happens here too.
-   A login that is gone, or that lost the company, can't: the app's function refuses it. */
+   A login that is gone, or that lost the company, can't. */
 create or replace function wholesale_v2._est_msg_approve(p_user uuid, p_wid text, p_runs bigint[]) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare v jsonb; c text := current_setting('request.jwt.claims', true); h text := current_setting('request.headers', true); s text := current_setting('request.jwt.claim.sub', true);
 begin
   perform set_config('request.jwt.claims', jsonb_build_object('sub', p_user, 'role', 'authenticated')::text, true), set_config('request.jwt.claim.sub', p_user::text, true), set_config('request.headers', jsonb_build_object('x-estalon-company', p_wid)::text, true);
-  begin v := jsonb_build_object('ok', true) || wholesale_v2.v2_estalon_approve(p_runs);
+  begin
+    if not exists (select 1 from wholesale_v2._est_wids() x where x = p_wid) then raise exception 'not_signed_in'; end if;
+    v := jsonb_build_object('ok', true) || wholesale_v2.v2_estalon_approve(p_runs);
   exception when raise_exception then v := jsonb_build_object('ok', false, 'why', sqlerrm); end;
   perform set_config('request.jwt.claims', coalesce(c, ''), true), set_config('request.headers', coalesce(h, ''), true), set_config('request.jwt.claim.sub', coalesce(s, ''), true);
   return v;
