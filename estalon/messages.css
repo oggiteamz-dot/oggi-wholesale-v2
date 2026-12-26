@@ -1,0 +1,28 @@
+/* Estalon — Messages (Desk #1141) */
+.m-page { display: grid; gap: 12px; padding-top: 8px; }
+.m-card { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 0 16px; background: #fff; }
+.m-card.soon .cat-ico, .m-card.soon .t-head { opacity: .55; }
+.m-top { display: flex; align-items: center; gap: 14px; min-height: 72px; } .m-top .grow, .m-row .grow, .m-line .grow { flex: 1; min-width: 0; }
+.m-switch { width: 52px; height: 32px; border-radius: 99px; background: #d9d9de; padding: 3px; flex: none; transition: background .2s; position: relative; }
+.m-switch::before { content: ""; position: absolute; inset: -8px; }
+.m-switch i { display: block; width: 26px; height: 26px; border-radius: 99px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s var(--ease); }
+.m-switch.on { background: var(--accent); } .m-switch.on i { transform: translateX(20px); }
+.m-row, .m-line, .m-pick, .m-add { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 0; text-align: left; border-top: 1px solid var(--line); }
+.m-row .grow, .m-line .grow { display: grid; }
+.m-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-more { color: var(--muted); font-size: 20px; } .m-bad { color: var(--red); }
+.m-add { font-weight: 600; font-size: 15px; } .m-add span { display: grid; } .m-add svg { width: 18px; height: 18px; }
+.m-connect { margin: 0 0 16px; }
+.m-label { margin: 14px 2px -2px; }
+.m-pick { font-size: 15px; } .m-card > .m-pick:first-child, .m-card > .m-line:first-child { border-top: 0; }
+.m-dot { width: 22px; height: 22px; flex: none; border-radius: 99px; border: 1.5px solid #c9c9d0; transition: border .15s; } .m-pick.on .m-dot { border: 7px solid var(--ink); }
+.m-times { display: flex; align-items: center; gap: 12px; padding: 0 0 16px; } .m-times .m-time { flex: 1 1 0; width: 0; min-width: 0; margin: 0; padding: 0 10px; text-align: center; }
+.m-line .btn.sm, .m-line .pill { flex: none; }
+.m-switch:focus-visible, .m-row:focus-visible, .m-pick:focus-visible, .m-add:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* a phone number with its country (phone.js) */
+.ph-new { display: flex; gap: 8px; margin-bottom: 10px; } .ph-new .field { flex: 1; min-width: 0; }
+.ph-cc { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--soft); font-size: 16px; font-weight: 600; }
+.ph-cc i { font-style: normal; font-size: 11px; color: var(--muted); } .ph-flag { font-size: 20px; line-height: 1; }
+.ph-sheet { height: 82dvh; display: flex; flex-direction: column; } .ph-countries { flex: 1; overflow-y: auto; margin-top: 10px; }
+.ph-countries button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 0 6px; text-align: left; font-size: 16px; border-bottom: 1px solid var(--line); }
+.ph-countries button.on { font-weight: 700; } .ph-countries .grow { flex: 1; min-width: 0; }

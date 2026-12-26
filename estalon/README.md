@@ -168,3 +168,15 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: 
 - Every post is on the Desk's approval page too (`desk.feed_posts`, `est-…`): approving, a change and moving it there count here. The link of a post saves itself in `v2_estalon_links` (that index is now one website link per product, and any number of post links).
 - Server: `estalon-social` in hadis-desk, `studio/aistudio/`. Checks: `check_estalon_social.sql` (rules), `check_estalon_social_screens.mjs` (screens), and the posting test in hadis-desk. Undo: `checks/undo/210_undo.sql`.
 - English only, like the rest of Estalon.
+
+## Messages: "your batch is ready" (Desk #1141, Dec 26 2026)
+
+A finished batch sends one message to every receiver of the company, on WhatsApp, Telegram or WeChat, with a link to a page that opens without signing in.
+Nothing goes out unless `v2_estalon_prefs.connected` is on for the company. Square, Orca and Turbo keep the older sender.
+
+- `messages.js` / `messages.css`: the page `#/messages` (apps, who gets it, when, quiet hours, a test, the last 20) and the tile on Home.
+- `phone.js`: the country and number fields. The country code is chosen, never typed.
+- `batch.html` / `batch.js` / `batch.css`: the page behind `/b/<64 letters and digits>`. `worker.js` serves it. No outside files, so it also opens in China.
+- `zip.js`: "Download all" as one zip, without a library from another site (the security header of this site forbids those).
+- Database: migrations 211 to 213. The sender is the function `estalon-messages`; its source, its tests and the way back are in `oggi-wholesale-v3` (`supabase/functions/estalon-messages`, `db/e2`, `tests/db/messages*.test.ts`).
+- The Telegram key is read from the Vault as `estalon_telegram_token`. Without it Telegram shows "Coming soon".
