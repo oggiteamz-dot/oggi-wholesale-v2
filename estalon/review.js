@@ -16,6 +16,7 @@
 // Approving is optimistic: the tile turns green at once; the server is told right after (put back if it says no).
 
 import { itemLinks } from "/estalon/links.js";
+import { postButton } from "/estalon/social.js";
 import { picImg, picBg, sharp, warm } from "/estalon/pics.js";
 import { canRecord, record, meter, clock } from "/estalon/voice.js";
 
@@ -335,6 +336,7 @@ function itemCard(b, it) {
       imgs.map((m) => tile(b, it, m, sel)),
       Array.from({ length: ghosts }, () => h("button", { class: "ghost", disabled: true }))) : null,
     imgs.length && !ghosts && !sel ? X.colourChip(it.code) : null,       // "3 colours missing" (Desk #929)
+    !sel ? postButton(b, it) : null,       // "Post to social media" (Desk #1142)
     imgs.length && !sel ? itemLinks(it.code, X.destOf(b) === "social" && imgs.some((m) => ["approved", "delivered"].includes(stateOf(m)))) : null);      // its published links (Desk #1106)
 }
 function tile(b, it, m, sel) {
