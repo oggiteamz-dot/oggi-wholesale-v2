@@ -90,7 +90,11 @@ export default {
     // straight from this Worker's bound assets -- no external origin,
     // no proxy hop. env.ASSETS is the binding configured in
     // wrangler.toml's [assets] block.
-    const response = await env.ASSETS.fetch(request);
+    // Desk #1141: /b/<code> is the page of one finished Estalon batch. It opens without signing in, so it is never found by a search
+    // engine, never kept by a cache, and its address is never told to another site.
+    const url = new URL(request.url);
+    const batch = /^\/b\/[^/]*$/.test(url.pathname) || /^\/estalon\/batch(\.html)?$/.test(url.pathname);
+    const response = await env.ASSETS.fetch(batch ? new Request(new URL("/estalon/batch", url), { headers: request.headers }) : request);
 
     // Response objects returned by ASSETS.fetch() have immutable
     // headers -- clone into a new Response to modify them.
@@ -99,6 +103,11 @@ export default {
     withHeaders.headers.set("X-Content-Type-Options", "nosniff");
     withHeaders.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
     withHeaders.headers.set("Permissions-Policy", "geolocation=(), camera=(self), microphone=(self)");
+    if (batch) {
+      withHeaders.headers.set("Referrer-Policy", "no-referrer");
+      withHeaders.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+      withHeaders.headers.set("Cache-Control", "no-cache");
+    }
     return withHeaders;
   },
 };

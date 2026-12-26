@@ -172,6 +172,8 @@ self.addEventListener("fetch", (event) => {
 
   // The Estalon app (/estalon/) has its own service worker and must never be cached as this app's index.html.
   if (url.pathname.startsWith("/estalon/")) return;
+  // Desk #1141: nor the page of a finished batch (/b/<code>).
+  if (url.pathname.startsWith("/b/")) return;
 
   // Navigations (loading index.html itself): network-first, so a
   // redeploy is picked up immediately on the next load if there's a
