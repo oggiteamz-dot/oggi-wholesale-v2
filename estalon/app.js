@@ -40,6 +40,9 @@ import { initColours, renderColours as renderMissing, loadMissing, resetColours,
 // Dec 18 2026 (Desk #949): own categories (categories.js), "Talk instead" (voice.js), as many heroes and close-ups as the store wants (setOf),
 // and small copies of every picture in lists (pics.js).
 
+// Dec 26 2026 (Desk #1140): a company that connected its store (v2_estalon_dest_info().connected) ticks several places for one batch. d.places goes
+// along with the first product; b.places comes back with the batch. Without that word from the server the screen is the one choice it always was.
+
 // Dec 24 2026 (Desk #1079): companies (companies.js, migration 195). S.co = the company this tab works in, or "all". It goes along with every
 // request, every upload and every batch still on the phone, so a batch always lands in the company it was started in.
 
@@ -123,6 +126,17 @@ const DEST = {
   drive: { name: "Google Drive", desc: "Saved to a Drive folder you can open and download", btn: "Save to Drive", done: "In Drive", going: "Saving…",
     icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M8.5 4h7l5.5 9.5-3.5 6h-11L3 13.5z"/><path d="M8.5 4l5.5 9.5H21M3 13.5h11L10.5 19.5"/></svg>' },
 };
+// messages about a finished batch: only to tick, and only when the server says this company can have them
+const TELL = {
+  telegram: { name: "Telegram", desc: "A message to you when the batch is ready", done: "Sent", going: "Sending…",
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M21 4L3 11.5l5.5 2L18 7l-7 8 6 5z"/><path d="M8.5 13.5V20l3-3.5"/></svg>' },
+  wechat: { name: "WeChat", desc: "A message to you when the batch is ready", done: "Sent", going: "Sending…",
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M9.5 4C5.4 4 2.5 6.6 2.5 9.8c0 1.8 1 3.4 2.5 4.5l-.6 2.2 2.6-1.3"/><path d="M15 9.5c3.7 0 6.5 2.3 6.5 5.2 0 1.6-.9 3-2.3 4l.5 1.8-2.2-1.100c-.8.2-1.6.3-2.5.3-3.7 0-6.5-2.3-6.5-5s2.8-5.2 6.5-5.200z"/></svg>' },
+};
+const ORDER = ["store", "whatsapp", "telegram", "wechat", "drive", "social"];      // the first one ticked is also the batch's `channel`
+const place = (id) => DEST[id] || TELL[id];
+const placesOf = (b) => (b?.places?.length ? b.places.filter(place) : [b?.dest || destOf(b)]);
+const destName = (b) => placesOf(b).map((id) => place(id).name).join(" + ");
 // a website that fills itself: the store destination in its own words (from v2_estalon_shop)
 const STORE_WORDS = { name: DEST.store.name, desc: DEST.store.desc, btn: DEST.store.btn, done: DEST.store.done, going: DEST.store.going };
 function useShop(shop) {
@@ -330,7 +344,7 @@ async function send() {
         if (p.talking) continue;                                         // what they said is still being written down
         p.phase = "sending"; renderSent();
         const item = { key: p.key, code: p.code.trim(), price: String(p.price || "").trim(), colours: p.colours, sizes: p.sizes, gender: p.gender, dept: p.dept || "", cat: /^[0-9a-f-]{36}$/.test(p.cat || "") ? p.cat : "", set: p.set || undefined, note: p.note.trim(), missing: p.missing || [],
-          styles: p.asks || stylesOf(p), photos: live.map((x) => x.path), dest: d.dest || "store", wa: d.wa || "", board: d.board ? String(d.board) : "" };
+          styles: p.asks || stylesOf(p), photos: live.map((x) => x.path), dest: d.dest || "store", places: d.places?.length ? d.places : undefined, wa: d.wa || "", board: d.board ? String(d.board) : "" };
         const { data, error } = await sb.rpc("v2_estalon_add_item", { p_batch_key: d.key, p_item: item, p_note: "" }).setHeader(HEADER, d.wid);
         if (error) {
           const m = String(error.message || error);
@@ -661,7 +675,7 @@ function batchCard(b, i) {
       h("div", { class: "grow" },
         b.co ? h("div", { class: "co-tag" }, companyName(b.co)) : null,
         h("div", { class: "t-head" }, `${items.length} product${items.length === 1 ? "" : "s"} · ${nImg} image${nImg === 1 ? "" : "s"}`),
-        h("div", { class: "t-small" }, `${when} · ${DEST[destOf(b)].name} · ${items.slice(0, 3).map((x) => x.code).join(", ")}${items.length > 3 ? "…" : ""}`)),
+        h("div", { class: "t-small" }, `${when} · ${destName(b)} · ${items.slice(0, 3).map((x) => x.code).join(", ")}${items.length > 3 ? "…" : ""}`)),
       h("span", { class: `pill ${st.cls}` }, st.text)));
 }
 function renderHome() {
@@ -762,9 +776,9 @@ function renderBatch() {
       h("div", { class: "grow" }, h("div", { class: "t-head" }, "New batch"),
         h("div", { class: "t-small", id: "batchSub" }, "")),
       h("button", { class: "dest-chip", "aria-label": "Where this batch goes", onclick: () => {
-        if (d.products.some((p) => p.phase !== "editing")) return toast(`This batch goes to ${DEST[d.dest].name} — start a new batch for somewhere else.`);
+        if (d.products.some((p) => p.phase !== "editing")) return toast(`This batch goes to ${destName(d)} — start a new batch for somewhere else.`);
         d.dest = null; saveDrafts(); renderBatch();
-      } }, h("span", { html: DEST[d.dest].icon }), DEST[d.dest].name),
+      } }, h("span", { html: place(d.dest).icon }), placesOf(d).length > 1 ? `${place(d.dest).name} +${placesOf(d).length - 1}` : place(d.dest).name),
     ),
     h("div", { class: "page" },
       h("div", { id: "boardRow" }),
@@ -832,17 +846,22 @@ function renderBoardRow() {
 function renderDest(d) {
   let info = S.destInfo || {}, chose = !!d.dest;
   let pick = d.dest || (DEST[info.last] ? info.last : "store");
+  // several places at once: ticks instead of one choice, what was ticked last time is ticked already
+  const usual = () => new Set(d.places?.length ? d.places : (info.last_places || []).filter((id) => DEST[id] || (info.messages || []).includes(id)).concat(info.last_places?.length ? [] : [pick]));
+  let ticks = usual();
+  const many = () => !!info.connected && !S.shop, on = (id) => (many() ? ticks.has(id) : pick === id);
+  const offered = () => (many() ? ORDER.filter((id) => DEST[id] || (info.messages || []).includes(id)).map((id) => [id, place(id)]) : Object.entries(DEST));
   const wa = h("input", { class: "field", type: "tel", inputmode: "tel", placeholder: "Your WhatsApp number, e.g. 961 70 123 456", value: d.wa || info.wa || "" });
   const list = h("div", { class: "kinds dest-list" });
   const waBox = h("div", { class: "dest-wa" });
   const paint = () => {
-    list.replaceChildren(...Object.entries(DEST).map(([id, x]) => h("button", { type: "button", class: `kind ${pick === id ? "on" : ""}`, "aria-pressed": pick === id ? "true" : "false",
-      onclick: () => { pick = id; chose = true; paint(); } },
+    list.replaceChildren(...offered().map(([id, x]) => h("button", { type: "button", class: `kind ${on(id) ? "on" : ""}`, "aria-pressed": on(id) ? "true" : "false",
+      onclick: () => { if (many()) { if (!ticks.delete(id)) ticks.add(id); } else pick = id; chose = true; paint(); } },
       h("span", { class: "ico", html: x.icon }),
       h("span", { class: "grow" }, h("div", { class: "name" }, x.name), h("div", { class: "desc" }, x.desc)),
       h("span", { class: "box", html: I.check }))));
     waBox.replaceChildren();
-    if (pick === "whatsapp") {
+    if (on("whatsapp")) {
       if (info.wa_target) waBox.append(h("div", { class: "t-small" }, `They'll be sent to your "${info.wa_target}" chat.`));
       else waBox.append(h("div", { class: "t-label", style: { margin: "4px 0 8px" } }, "Send them to"), wa);
     }
@@ -851,6 +870,8 @@ function renderDest(d) {
   if (!S.destInfo) loadDest().then(() => {                 // straight in from another company: this one's usual place arrives a moment later
     if (!S.destInfo || !list.isConnected) return;
     info = S.destInfo; if (!chose && DEST[info.last]) pick = info.last;
+    if (!chose) ticks = usual();
+    if (many()) $("#destSub")?.replaceChildren("Tick one or more. Each place gets the images once.");
     wa.value ||= info.wa || ""; paint();
   });
   const moods = h("div", {}, h("div", { class: "empty" }, h("span", { class: "spin", style: { margin: "0 auto" } })));
@@ -864,12 +885,14 @@ function renderDest(d) {
   paintMoods();
   loadBoards(true).then(paintMoods).catch(() => { if (!boards().length) moods.replaceChildren(h("div", { class: "t-small" }, "Couldn't load your boards. Main is used.")); });
   const go = () => {
-    if (pick === "whatsapp" && !info.wa_target) {
+    if (many() && !ticks.size) return toast("Tick at least one place.");
+    if (on("whatsapp") && !info.wa_target) {
       const digits = wa.value.replace(/[^0-9]/g, "").replace(/^00/, "");
       if (digits.length < 10) { toast("Add your WhatsApp number with the country code (e.g. 961…)"); wa.focus(); return; }
       d.wa = digits;
     }
-    d.dest = pick; saveDrafts(); renderBatch();
+    d.places = many() ? ORDER.filter((id) => ticks.has(id)) : null;
+    d.dest = d.places ? d.places[0] : pick; saveDrafts(); renderBatch();
   };
   mount(
     h("div", { class: "bar lined" },
@@ -877,7 +900,7 @@ function renderDest(d) {
       h("div", { class: "grow" }, h("div", { class: "t-head" }, "New batch"), h("div", { class: "t-small" }, "Step 1 of 2"))),
     h("div", { class: "page" },
       h("div", { class: "t-title", style: { margin: "10px 2px 4px" } }, "Where is this batch going?"),
-      h("div", { class: "t-small", style: { margin: "0 2px 16px" } }, "Estalon makes the images, then sends them there."),
+      h("div", { class: "t-small", id: "destSub", style: { margin: "0 2px 16px" } }, many() ? "Tick one or more. Each place gets the images once." : "Estalon makes the images, then sends them there."),
       list, waBox,
       h("div", { class: "t-title", style: { margin: "24px 2px 4px" } }, "Which mood board?"),
       h("div", { class: "t-small", style: { margin: "0 2px 12px" } }, "The look of the hero photo, for this batch only."),
@@ -974,7 +997,8 @@ function buildForm(p, n) {
       h("div", { class: "price-row" }, h("span", { class: "cur" }, "$"),
         h("input", { class: "field", type: "text", inputmode: "decimal", placeholder: "e.g. 12.50 per piece", value: p.price || "",
           oninput: (e) => { p.price = e.target.value.replace(/[^0-9.]/g, ""); saveDrafts(); } })),
-      h("div", { class: "t-small", style: { marginTop: "6px" } }, "With a price, the product shows in your store as soon as you add its images. Without one it is saved hidden until you add a price.")),
+      h("div", { class: "t-small", style: { marginTop: "6px" } }, S.destInfo?.connected ? "With a price, it goes on sale once you approve its photos. You can also add the price later in your store."
+        : "With a price, the product shows in your store as soon as you add its images. Without one it is saved hidden until you add a price.")),
     h("div", { class: "block" }, h("div", { class: "t-label" }, "Category"),
       picker(p, { site: auto, changed: () => { saveDrafts(); renderSizes(); renderBoardRow(); const e = $("#formErr"); if (e) e.textContent = ""; } })),
     auto ? "" : h("div", { class: "block" }, h("div", { class: "t-label" }, "Sizes"), h("div", { class: "chips", id: "sizeChips" }),
@@ -1168,7 +1192,7 @@ function renderDetail() {
     h("div", { class: "bar lined" },
       h("button", { class: "icon-btn", "aria-label": "Back", html: I.back, onclick: () => location.hash = "#/" }),
       h("div", { class: "grow" }, h("div", { class: "t-head" }, b ? `Batch · ${new Date(b.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : "Batch"),
-        b ? h("div", { class: "t-small" }, `${(b.items || []).length} product${(b.items || []).length === 1 ? "" : "s"} · ${DEST[destOf(b)].name}${b.board ? ` · ${b.board.name}` : ""}`) : null),
+        b ? h("div", { class: "t-small" }, `${(b.items || []).length} product${(b.items || []).length === 1 ? "" : "s"} · ${destName(b)}${b.board ? ` · ${b.board.name}` : ""}`) : null),
       st ? h("span", { class: `pill ${st.cls}` }, st.text) : null),
     body);
 }
@@ -1273,7 +1297,7 @@ initStyle({ h, sb, SB_URL, SB_KEY, BUCKET, I, toast, mount, sheet, viewer, shrin
 initVoice({ h, sb, SB_URL, SB_KEY, toast });
 initCategories({ h, sb, I, toast, mount, sheet, co: () => S.co, store: () => S.store });
 initColours({ h, sb, SB_URL, BUCKET, I, toast, mount, remount, shrink, uid, hasCamera, openCamera, refresh: () => refresh(), wid: () => S.wid, co: () => S.co, HEADER, store: () => S.store });
-initReview({ h, sb, colourChip: itemChip, I, toast, sheet, refresh: () => refresh(), rerender, itemState, destOf, handsFree, approvesFirst, waitsApproval, shopItem, DEST, KIND_LABEL, downloadAll });
+initReview({ h, sb, colourChip: itemChip, I, toast, sheet, refresh: () => refresh(), rerender, itemState, destOf, placesOf, destName, handsFree, approvesFirst, waitsApproval, shopItem, DEST, KIND_LABEL, downloadAll });
 (async function boot() {
   await deskHandoff().catch(() => {});
   let user = null;

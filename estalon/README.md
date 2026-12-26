@@ -158,3 +158,10 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: 
   Posting by itself later = insert a row with source 'auto' (then widen the unique index `v2_estalon_links_auto`, it is one per product today).
 - Shown: **Links** on the home screen (`#/links`: search, filters, copy one / all, download the list), under each product of a batch, and as a line on the batch's Desk task.
 - Check: `checks/check_estalon_links_and_body.py`. Undo: `checks/undo/199_undo.sql`.
+
+## Several places for one batch (Desk #1140, Dec 26 2026) — `app.js`, `review.js`, no migration here
+- **Only for a store that connected** (`v2_estalon_dest_info().connected`). Everyone else keeps the one choice, screen and wording unchanged.
+- "Where is this batch going?" is then a list of ticks. What was ticked last time (`last_places`) is ticked already. Telegram and WeChat are offered only when the server names them in `messages`.
+- The app sends `places` with every product, and still `dest` (the first one ticked), so an older server understands it. A batch comes back with `places`; read it with `placesOf(b)`, never `b.channel` alone.
+- My store and Google Drive need only the approval. WhatsApp keeps its Send button. "Delivered" on a photo means every place has it.
+- The price stays one optional field.
