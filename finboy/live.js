@@ -4,7 +4,7 @@
 // The brain (Claude Sonnet when its key is in the Vault, Gemini until then) answers with one or two sentences and what to do on the screen.
 // The acts run here (screen.js); then the brain sees the new screen and goes on, at most 5 times for one request.
 
-import { read, act, unring, PLACES } from "/finboy/screen.js";
+import { read, settled, act, unring, PLACES } from "/finboy/screen.js";
 
 let X = null, ui = null, on = false, busy = false, mic = null, ac = null, playing = null, turns = [], round = 0;
 const QUIET = 950, LOUD = .035, STEPS = 5;
@@ -24,6 +24,8 @@ export function initLive(helpers) {
   const root = h("div", { class: "fl fl-root", hidden: true }, card, start);
   ui = { root, say, you, state, orb, card };
   document.body.append(root);
+  new ResizeObserver(() => document.body.style.setProperty("--fl-h", `${card.offsetHeight + 24}px`)).observe(card);      // the Videos place ends above the card, so its big button is never behind it
+  setInterval(() => { const f = document.querySelector(".video-host")?.shadowRoot.querySelector(".foot"); root.classList.toggle("over-foot", !!f); if (f) root.style.setProperty("--foot", `${f.offsetHeight + 14}px`); }, 400);      // the closed circle never sits on a button of the Videos place
   setInterval(() => { root.classList.toggle("dock-below", !!document.querySelector("#app .dock")); root.hidden = !X.ready(); if (root.hidden && on) close(); }, 400);
   addEventListener("visibilitychange", () => { if (document.hidden && on) close(); });      // never listens from the background
 }
@@ -110,6 +112,7 @@ async function turn(first) {
   try {
     for (let i = 0; i < STEPS; i++) {
       mood("think", i ? "Working" : "Thinking");
+      await settled(); if (me !== round) return;
       const j = await ask({ do: "turn", ...input, screen: read(), places: PLACES, turns: turns.slice(-16), did, step: i });
       if (me !== round) return;
       if (i === 0) {

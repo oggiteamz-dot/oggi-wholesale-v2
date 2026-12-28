@@ -1,12 +1,14 @@
 /* Finboy: the circle, its card and the light on the screen (Desk #1200) */
 .fl-root { position: fixed; z-index: 90; inset: auto 0 0 0; max-width: 560px; margin: 0 auto; pointer-events: none; padding: 0 16px calc(var(--safe-b) + 88px); display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
 .fl-root[hidden] { display: none; }
+.fl-root.over-foot { padding-bottom: var(--foot); }
 .fl-root.open { padding-bottom: calc(var(--safe-b) + 14px); }
 .fl-root.open.dock-below { padding-bottom: calc(var(--safe-b) + 92px); }
 .fl-root.open .fl-start { display: none; }
 .fl-form .fl-orb { width: 52px; height: 52px; box-shadow: none; margin: -4px 0; background: var(--ink); }
 .fl-form .fl-orb[data-mood=listen] { background: var(--accent); }
 body.fl-open #app { padding-bottom: 46vh; }
+body.fl-open .video-host { bottom: calc(var(--fl-h, 230px) + var(--safe-b)); }
 .fl-orb { pointer-events: auto; position: relative; width: 60px; height: 60px; border-radius: 99px; background: var(--ink); color: #fff; display: grid; place-items: center; box-shadow: 0 8px 28px rgba(0,0,0,.28); transition: transform .2s var(--ease), background .25s; }
 .fl-orb svg { width: 24px; height: 24px; position: relative; z-index: 1; }
 .fl-orb:active { transform: scale(.94); }
@@ -35,3 +37,5 @@ body.fl-open #app { padding-bottom: 46vh; }
 @keyframes fl-in { from { transform: scale(1.12); opacity: 0; } }
 @keyframes fl-pulse { to { box-shadow: 0 0 0 3px var(--accent), 0 0 0 16px rgba(0,165,118,.12); } }
 @media (prefers-reduced-motion: reduce) { .fl-orb::before, .fl-ring, .fl-ring.stay, .fl-root.open .fl-card { animation: none !important; } }
+
+body.fl-open #toast { bottom: calc(var(--fl-h, 230px) + var(--safe-b) + 12px); width: max-content; max-width: min(88vw, 480px); }

@@ -25,6 +25,7 @@ import { initCompanies, renderCompanies, askCompany, chip as companyChip, art as
 import { initMessages, renderMessages, loadMessages, resetMessages, homeTile as messagesTile, shareBatch } from "/finboy/messages.js";
 import { zipOf, save as saveFile } from "/finboy/zip.js";
 import { initLive } from "/finboy/live.js";
+import { initVideos, renderVideos, watching, homeTile as videosTile } from "/finboy/video/video.js";
 import { initColours, renderColours as renderMissing, loadMissing, resetColours, homeRow, itemChip, formBlock as missingBlock } from "/finboy/colours.js";
 
 // Dec 14 2026: Style Guide tab (the Desk's own style guide, style.js), "Add to my store" on finished batches
@@ -568,6 +569,7 @@ function route() {
   if (home && S.fromAll) return pick("all");
   if (hash.startsWith("#/style")) return renderStyle(hash);
   if (hash.startsWith("#/colours")) return renderMissing(hash);      // Missing colours (Desk #929)
+  if (hash.startsWith("#/videos")) return renderVideos();             // short videos (Desk #1200)
   if (hash.startsWith("#/categories")) return renderCategories();
   if (hash.startsWith("#/social")) return renderSocial(hash);        // social media (Desk #1142)
   if (hash.startsWith("#/post/")) return renderPost(hash);
@@ -748,6 +750,7 @@ function renderHome() {
         h("span", { class: "t-body" }, c.name), h("span", { class: "t-small" }, c.review ? `${c.review} to review` : companyLine(c))))) : null,
       every ? null : h("div", { class: "tabs-row", role: "navigation", "aria-label": "Tabs" }, styleTile()),
       every ? null : homeRow(),
+      every ? null : videosTile(),
       S.loaded && !every ? catsTile() : null,
       S.loaded && !every ? socialTile() : null,
       S.loaded && !every ? linksTile() : null,
@@ -1320,7 +1323,8 @@ async function start() {
     : S.companies.length === 1 || /[?&]from=shop/.test(location.hash) ? S.home : null;      // only one company, or a link from the store's own back end
   if (co) pick(co, location.hash || "#/"); else route();
 }
-initLive({ h, sb, SB_URL, SB_KEY, I, toast, ready: () => !!(S.user && S.co), store: () => S.store });
+initVideos({ h, sb, SB_URL, SB_KEY, I, toast, mount });
+initLive({ h, sb, SB_URL, SB_KEY, I, toast, ready: () => !!(S.user && S.co) && !watching(), store: () => S.store });
 initLinks({ h, sb, I, toast, mount, sheet, rerender, co: () => S.co, store: () => S.store });
 initSocial({ h, sb, SB_URL, SB_KEY, HEADER, I, toast, mount, sheet, uid, rerender, stateOf, KIND_LABEL, wid: () => S.wid, co: () => S.co, store: () => S.store, batches: () => S.batches, loaded: () => S.loaded });
 initMessages({ h, sb, I, toast, mount, sheet, co: () => S.co, store: () => S.store });
