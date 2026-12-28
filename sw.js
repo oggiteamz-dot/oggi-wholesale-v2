@@ -171,7 +171,7 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
 
   // The Estalon app (/estalon/) has its own service worker and must never be cached as this app's index.html.
-  if (url.pathname.startsWith("/estalon/")) return;
+  if (url.pathname.startsWith("/estalon/") || url.pathname.startsWith("/finboy/")) return;
   // Desk #1141: nor the page of a finished batch (/b/<code>).
   if (url.pathname.startsWith("/b/")) return;
 
