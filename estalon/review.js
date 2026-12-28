@@ -16,7 +16,7 @@
 //   v2_estalon_delete(p_runs) / v2_estalon_restore(p_runs)   delete an extra or bad image / put it back (migration 188, Desk #965)
 // Approving is optimistic: the tile turns green at once; the server is told right after (put back if it says no).
 
-import { itemLinks } from "/estalon/links.js";
+import { itemLinks, pageOf, copy } from "/estalon/links.js";
 import { postButton } from "/estalon/social.js";
 import { picImg, picBg, sharp, warm } from "/estalon/pics.js";
 import { canRecord, record, meter, clock } from "/estalon/voice.js";
@@ -41,6 +41,8 @@ const ICON = {
   photos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3" y="6" width="13" height="14" rx="2.5"/><path d="M8 3.5h10.5A2.5 2.5 0 0121 6v11"/><path d="M3.5 17l4-4 3 3 2-2 3 3"/></svg>',
   select: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M8 12.2l2.8 2.8L16.5 9"/></svg>',
   brush: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c3-1 4 1 6 0s2-4 5-5 5 1 7 0"/><circle cx="7" cy="7" r="2.2" fill="currentColor" stroke="none"/></svg>',
+  chain: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 006.4 0l3-3A4.5 4.5 0 0013 4.6l-1.2 1.2M14 10a4.5 4.5 0 00-6.4 0l-3 3a4.5 4.5 0 006.4 6.4l1.2-1.2"/></svg>',
+  out: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 01-1 1H6a1 1 0 01-1-1V8a1 1 0 011-1h4"/></svg>',
   undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>',
   drive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/></svg>',
 };
@@ -175,16 +177,21 @@ function editLine(b, m) {
     : ch === "whatsapp" ? "WhatsApp can't swap a photo that was already sent, so the new one is sent as a new photo after you approve it."
     : "The new one is saved to Google Drive as a new file after you approve it.";
 }
-function editButton(b, it, imgs) {
+// one row under the code: Copy link · Open · Edit images (Desk #1196)
+function itemButtons(b, it, imgs, shop) {
   const { h } = X;
-  const list = imgs.map((m) => ({ ...m, it })).filter((m) => canEdit(b, m));
-  if (editing === it.id) return h("div", { class: "rv-edit-on", role: "status" },
-    h("div", { class: "grow" }, h("div", { class: "t-head" }, list.length ? "Tap the image to edit" : "Nothing left to edit here")),
-    h("button", { class: "btn ghost sm", onclick: () => { editing = null; X.rerender(); } }, "Done"));
-  return list.length ? h("button", { class: "btn ghost wide rv-edit", onclick: () => {
-    if (list.length === 1) return changeSheet(b, list[0]);
-    editing = it.id; X.rerender();
-  } }, h("span", { html: ICON.pen }), list.length === 1 ? "Edit approved image" : "Edit approved images") : null;
+  const page = pageOf(it.code) || (shop?.state === "live" ? shop.url : null), open = page || shop?.url;
+  const list = imgs.map((m) => ({ ...m, it })).filter((m) => canEdit(b, m)), on = editing === it.id;
+  const btn = (name, icon, more) => h(more.href ? "a" : "button", { class: "it-btn", ...more }, h("span", { class: "ico", html: icon }), name);
+  const all = [
+    page ? btn("Copy link", ICON.chain, { onclick: () => copy(page) }) : null,
+    open ? btn("Open", ICON.out, { href: open, target: "_blank", rel: "noopener" }) : null,
+    on ? btn("Done", ICON.check, { class: "it-btn on", onclick: () => { editing = null; X.rerender(); } })
+      : list.length ? btn("Edit images", ICON.pen, { onclick: () => {
+        if (list.length === 1) return changeSheet(b, list[0]);
+        editing = it.id; X.rerender();
+      } }) : null].filter(Boolean);
+  return all.length ? h("div", { class: "it-btns" }, all, on ? h("div", { class: "it-hint t-small", role: "status" }, list.length ? "Tap the image to edit" : "Nothing left to edit here") : null) : null;
 }
 async function keepOld(b, m, btn) {
   btn.disabled = true;
@@ -377,12 +384,11 @@ function itemCard(b, it) {
       picBg(h("div", { class: "th" }), it.photo || it.photos?.[0] || it.images?.[0]?.url, 240),
       h("div", { class: "grow" }, h("div", { class: "t-head" }, `${it.n}. ${it.code}`),
         h("div", { class: "st t-small", style: { display: "flex", alignItems: "center", gap: "6px" } }, h("span", { class: `dot-s ${st.cls}` }),
-          ready && st.cls === "ok" && !shop ? `${ready} to review` : st.text)),
-      shop?.url ? h("a", { class: "shop-open", href: shop.url, target: "_blank", rel: "noopener" }, "Open") : null),
+          ready && st.cls === "ok" && !shop ? `${ready} to review` : st.text))),
+    sel ? null : itemButtons(b, it, imgs, shop),
     imgs.length || ghosts ? h("div", { class: `grid-imgs rv-grid ${sel ? "selecting" : ""}` },
       imgs.map((m) => tile(b, it, m, sel)),
       Array.from({ length: ghosts }, () => h("button", { class: "ghost", disabled: true }))) : null,
-    imgs.length && !sel ? editButton(b, it, imgs) : null,       // "Edit approved images" (Desk #1196)
     imgs.length && !ghosts && !sel ? X.colourChip(it.code) : null,       // "3 colours missing" (Desk #929)
     !sel ? postButton(b, it) : null,       // "Post to social media" (Desk #1142)
     imgs.length && !sel ? itemLinks(it.code, X.destOf(b) === "social" && imgs.some((m) => ["approved", "delivered"].includes(stateOf(m)))) : null);      // its published links (Desk #1106)

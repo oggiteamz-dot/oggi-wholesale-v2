@@ -156,7 +156,7 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: 
   never the myshopify address. A product that is hidden again keeps its row, marked not live. For every store with `auto_live` + a Shopify shop, not only Orca.
 - **Social media: pasted by a person.** Estalon does not post to Instagram / Facebook / TikTok; it saves those images to Drive. Whoever posts them taps **Add post link**. The place is read from the address.
   Posting by itself later = insert a row with source 'auto' (then widen the unique index `v2_estalon_links_auto`, it is one per product today).
-- Shown: **Links** on the home screen (`#/links`: search, filters, copy one / all, download the list), under each product of a batch, and as a line on the batch's Desk task.
+- Shown: **Links** on the home screen (`#/links`: search, filters, copy one / all, download the list), as **Copy link** and **Open** under the code of each product of a batch (posts keep their own rows under its images), and as a line on the batch's Desk task.
 - Check: `checks/check_estalon_links_and_body.py`. Undo: `checks/undo/199_undo.sql`.
 
 ## Several places for one batch (Desk #1140, Dec 26 2026) — `app.js`, `review.js`, no migration here
@@ -189,7 +189,7 @@ Nothing goes out unless `v2_estalon_prefs.connected` is on for the company. Squa
 - The Telegram key is read from the Vault as `estalon_telegram_token`. Without it Telegram shows "Coming soon".
 
 ## Edit an approved image (Desk #1196, Dec 28 2026) — `review.js`, `review.css`, migration `216_estalon_edit_approved_images.sql`
-- **Edit approved images** under every product (and **Edit** on the open image): tap the image, then draw, write or record. Same sheet and same limit as "Ask for a change": 5 per image.
+- **Edit images** in the row under every product's code, beside **Copy link** and **Open** (and **Edit** on the open image): tap the image, then draw, write or record. Same sheet and same limit as "Ask for a change": 5 per image.
 - The version people have now is written down in `v2_estalon_edits` and **stays live until the new one is approved**. The app gets it as `m.old = { run, url, live }` while the edit is open.
 - Approved = replaced, in the same place: Orca through `dropOldPhotos` (aistudio-lab), DESIC through the set `estalon-shopify` sends, our own storefront through `estalon_swap` (now in every
   store; before, a store that was not connected got the new photo next to the old one).

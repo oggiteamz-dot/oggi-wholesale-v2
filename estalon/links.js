@@ -61,9 +61,11 @@ function linkRow(l) {
         await loadLinks(true).catch(() => {}); redraw();
       }], ["Cancel", "ghost", null]]) }) : null);
 }
-// under a finished product in a batch: its links, and for a social media batch the place to paste one
+// the live page of a product on the website: "Copy link" and "Open" stand in the row under its code (review.js)
+export const pageOf = (code) => { const l = linksOf(code).find((x) => x.place === "website" && x.live); return l && safe(l.url) !== "#" ? l.url : null; };
+// under a finished product in a batch: its other links (posts, a page that is hidden now), and for a social media batch the place to paste one
 export function itemLinks(code, social) {
-  const ls = linksOf(code);
+  const page = pageOf(code), ls = linksOf(code).filter((l) => l.url !== page);
   if (!ls.length && !social) return null;
   return X.h("div", { class: "l-box" }, ls.map(linkRow), social || ls.some((l) => l.hand) ? addButton(code) : null);
 }
