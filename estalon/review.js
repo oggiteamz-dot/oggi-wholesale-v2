@@ -173,7 +173,7 @@ async function approve(b, runs, { quiet = false } = {}) {
   }
   if (!quiet) {
     const n = data?.approved ?? runs.length;
-    X.toast(X.handsFree(b) ? `${n} approved` : ch === "store" ? `${n} approved — going into your store` : `${n} approved`);
+    X.toast(X.handsFree(b) ? `${n} approved` : X.onSite(b) ? `${n} approved` : ch === "store" ? `${n} approved — going into your store` : `${n} approved`);
   }
   X.refresh();
 }
@@ -250,6 +250,7 @@ function labelOf(b, it, s) {
   if (X.approvesFirst(b) && s === "review") return LABEL.review;
   if (s === "sending" && X.waitsApproval(b, it)) return LABEL.approved;          // approved; the product waits for its other images
   if (free && s === "delivered" && X.shopItem(it)?.state !== "live") return X.shopItem(it)?.why ? "Hidden" : X.DEST.store.going;
+  if (X.onSite(b) && s === "sending" && (it.images || []).some((m) => ["review", "changes", "redoing"].includes(stateOf(m)))) return LABEL.approved;      // the product waits for its other images
   if (s === "delivered") return X.DEST[ch]?.done;
   return ch === "store" && (s === "sending" || (free && s === "review")) ? X.DEST.store.going : LABEL[s];
 }
@@ -275,7 +276,7 @@ function reviewBox(b) {
     c.redoing ? [c.redoing, "redoing", "redo"] : null,
     c.changes ? [c.changes, "change asked", "warn"] : null,
     c.sending && ch !== "store" ? [c.sending, "sending", "warn"] : null,
-    doneN ? [doneN, X.handsFree(b) ? "approved" : all ? "delivered" : ch === "store" ? "in your store" : D.done.toLowerCase(), "ok"] : null,
+    doneN ? [doneN, X.handsFree(b) ? "approved" : all ? "delivered" : X.onSite(b) ? "approved" : ch === "store" ? "in your store" : D.done.toLowerCase(), "ok"] : null,
   ].filter(Boolean);
 
   const actions = h("div", { class: "rv-actions" });
@@ -297,6 +298,7 @@ function reviewBox(b) {
   }
   const line = all ? `Approve an image and it goes to ${X.destName(b)}${ch === "whatsapp" ? ". For WhatsApp, tap Send when you have approved them" : ""}. Each place gets it once.` : {
     store: X.handsFree(b) ? "Approve, ask for a change, or delete the ones you don't want. A product goes live once none of its images are waiting."
+      : X.onSite(b) ? `Approve, ask for a change, or delete the ones you don't want. A product goes onto the ${X.DEST.store.name}${X.siteOf().draft ? " as a draft" : ""} once none of its images are waiting.`
       : "Approve an image and it goes into your store right away. Ask for a change, or delete the ones you don't want.",
     whatsapp: `Approve the images you like, then send them all at once to ${b.wa ? "+" + b.wa : "your WhatsApp"}. Only approved images are sent, never twice.`,
     drive: "Approve the images you like, then save them to Google Drive. Only approved images are saved.",
@@ -305,7 +307,7 @@ function reviewBox(b) {
   const allDone = !c.review && !c.approved && !c.changes && !c.redoing && !(ch !== "store" && c.sending);
   return h("div", { class: `rv-box ${allDone ? "done" : ""}` },
     h("div", { class: "dest-line" }, h("span", { html: D.icon }), `Going to ${X.destName(b)}`),
-    h("div", { class: "t-head" }, allDone ? (all ? "All delivered" : ch === "store" ? "All in your store" : ch === "whatsapp" ? "All sent to your WhatsApp" : "All saved to Google Drive")
+    h("div", { class: "t-head" }, allDone ? (all ? "All delivered" : X.onSite(b) ? "All approved" : ch === "store" ? "All in your store" : ch === "whatsapp" ? "All sent to your WhatsApp" : "All saved to Google Drive")
       : `${c.all} image${c.all === 1 ? "" : "s"}`),
     h("div", { class: "rv-meter", "aria-hidden": "true" }, seg(doneN, "ok"), seg(c.approved, "ap"), seg(c.redoing + c.changes + (ch !== "store" ? c.sending : 0), "warn"), seg(c.review, "rv")),
     h("div", { class: "rv-chips" }, chips.map(([n, t, cls]) => h("span", { class: `rv-chip ${cls}` }, h("b", {}, n), " ", t))),
@@ -317,14 +319,14 @@ function confirmAll(b) {
   const runs = imagesOf(b).filter((m) => stateOf(m) === "review").map((m) => m.run);
   if (runs.length === 1) return approve(b, runs);
   X.sheet(`Approve all ${runs.length} images?`,
-    X.handsFree(b) ? `The products go live on the ${X.DEST.store.name}.` : many(b) ? `They go to ${X.destName(b)}.${ch === "whatsapp" ? " WhatsApp waits until you tap Send." : ""}` : ch === "store" ? "They go into your wholesale store right away." : `They're marked approved. Nothing is sent until you tap "${ch === "whatsapp" ? "Send to WhatsApp" : "Save to Drive"}".`,
+    X.handsFree(b) ? `The products go live on the ${X.DEST.store.name}.` : many(b) ? `They go to ${X.destName(b)}.${ch === "whatsapp" ? " WhatsApp waits until you tap Send." : ""}` : X.onSite(b) ? `The products go onto the ${X.DEST.store.name}${X.siteOf().draft ? " as drafts" : ""}.` : ch === "store" ? "They go into your wholesale store right away." : `They're marked approved. Nothing is sent until you tap "${ch === "whatsapp" ? "Send to WhatsApp" : "Save to Drive"}".`,
     [[`Approve ${runs.length}`, "primary", () => approve(b, runs)], ["Cancel", "ghost", null]]);
   void c;
 }
 
 function itemCard(b, it) {
   const { h } = X;
-  const st = X.itemState(it, b), shop = X.handsFree(b) ? X.shopItem(it) : null;
+  const st = X.itemState(it, b), shop = X.handsFree(b) ? X.shopItem(it) : X.onSite(b) ? X.siteItem(it) : null;
   const imgs = (it.images || []).filter((m) => m.url);
   const ghosts = Math.max(0, (it.making > 0 || ["queued", "photos", "planning"].includes(it.status)) ? Math.max((it.planned || 0) - imgs.length - (it.deleted || []).length, 1) : 0);
   const sel = selecting === b.id;
@@ -473,8 +475,8 @@ function openReviewer(b, run) {
         h("button", { class: "btn ghost", onclick: () => changeSheet(b, m) }, h("span", { html: ICON.pen }), "Ask for a change"),
         h("div", { class: "rvw-done ok" }, h("span", { html: ICON.check }), "Approved"));
     } else {
-      const txt = { redoing: "New version on its way…", changes: "Waiting for OGGI's team", sending: X.handsFree(b) ? X.DEST.store.going : ch === "store" ? "Going into your store…" : "Sending…",
-        delivered: X.handsFree(b) || many(b) ? lbl : ch === "store" ? "In your store" : X.DEST[ch]?.done, approved: "Approved" }[s];
+      const txt = { redoing: "New version on its way…", changes: "Waiting for OGGI's team", sending: X.handsFree(b) ? X.DEST.store.going : X.onSite(b) ? lbl : ch === "store" ? "Going into your store…" : "Sending…",
+        delivered: X.handsFree(b) || X.onSite(b) || many(b) ? lbl : ch === "store" ? "In your store" : X.DEST[ch]?.done, approved: "Approved" }[s];
       acts.append(h("div", { class: `rvw-done ${s === "delivered" || s === "approved" ? "ok" : ""}` },
         s === "redoing" || s === "sending" ? h("span", { class: "mini-spin" }) : s === "delivered" ? h("span", { html: ICON.check }) : null, txt),
         h("button", { class: "btn ghost sm-next", onclick: () => nextToReview(true) }, "Next"));

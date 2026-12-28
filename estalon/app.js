@@ -49,6 +49,9 @@ import { initColours, renderColours as renderMissing, loadMissing, resetColours,
 // Dec 24 2026 (Desk #1079): companies (companies.js, migration 195). S.co = the company this tab works in, or "all". It goes along with every
 // request, every upload and every batch still on the phone, so a batch always lands in the company it was started in.
 
+// Dec 28 2026 (Desk #1179): a company with its own Shopify store that is described here (DESIC): v2_estalon_shop().site. The store destination has the
+// website's name, price and sizes are asked for in the form, and a product says "Draft on the DESIC website", what is still missing, or that it is live.
+
 // Dec 26 2026 (Desk #1141): "your batch is ready" on WhatsApp, Telegram and WeChat (messages.js), and a link of a batch that opens without signing in
 // (batch.html at /b/<code>). Shows only for a company that is switched on (v2_estalon_prefs.connected).
 
@@ -148,12 +151,24 @@ const STORE_WORDS = { name: DEST.store.name, desc: DEST.store.desc, btn: DEST.st
 function useShop(shop) {
   S.shop = shop?.live ? shop : null;
   S.fixed = !!shop?.fixed;      // this store always gets the same set of images (auto_settings.fixed_set, migration 165)
-  Object.assign(DEST.store, STORE_WORDS, S.shop ? { name: S.shop.name, desc: S.shop.approve ? "Goes live once you approve the images, with the price, sizes and stock from your system"
+  S.site = (!S.shop && shop?.site) || null;      // its own website, filled from what is typed here (migration 215)
+  Object.assign(DEST.store, STORE_WORDS, S.site ? { name: S.site.name, desc: S.site.draft ? "Approve every image and the product is put on the website as a draft, with the price and sizes you type here"
+      : "Approve every image and the product goes live, with the price and sizes you type here", btn: `Add to the ${S.site.name}`, done: "On the website", going: "On its way…" } : S.shop ? { name: S.shop.name, desc: S.shop.approve ? "Goes live once you approve the images, with the price, sizes and stock from your system"
       : "Goes live by itself, with the price, sizes and stock from your system",
     done: "On the website", going: "Going live…" } : {});
 }
 const handsFree = (b) => !!S.shop && destOf(b) === "store";
 const shopItem = (i) => S.shop?.items?.[String(i?.id)] || null;
+const onSite = (b) => !!S.site && destOf(b) === "store";
+const siteItem = (i) => S.site?.items?.[String(i?.id)] || null;
+// what a product with its images approved says there
+function siteState(i) {
+  const x = siteItem(i);
+  if (x?.state === "live") return { cls: "ok", text: ["Live", x.price ? `$${x.price}` : ""].filter(Boolean).join(" · "), p: 1 };
+  if (x?.state === "draft") return x.why ? { cls: "wait", text: `Draft on the website: ${x.why}`, p: 1 } : { cls: "ok", text: ["Draft on the website", x.price ? `$${x.price}` : ""].filter(Boolean).join(" · "), p: 1 };
+  if (x?.state === "problem") return { cls: "bad", text: x.why || "Our team is looking at this one", p: 1 };
+  return S.site.ready ? { cls: "go", text: "Going onto the website", p: .95 } : { cls: "wait", text: "Approved. Waiting for the website to be connected", p: 1 };
+}
 // a website store that approves first (auto_settings.approve_first, migration 166): a product goes live once ALL its images are approved
 const approvesFirst = (b) => handsFree(b) && !!S.shop.approve;
 const waitsApproval = (b, i) => approvesFirst(b) && (i.images || []).some((m) => ["review", "changes", "redoing"].includes(stateOf(m)));
@@ -490,7 +505,7 @@ const serverItem = (key) => {
   return null;
 };
 // hands-free products: made (and approved, where the store approves first) but not on the website yet (nobody has to do anything)
-const goingLive = (b) => handsFree(b) && (b.items || []).some((i) => (i.images || []).length && !waitsApproval(b, i) && !["live", "hidden"].includes(shopItem(i)?.state));
+const goingLive = (b) => onSite(b) && S.site.ready ? (b.items || []).some((i) => (i.images || []).length && i.images.every((m) => stateOf(m) === "sending")) : handsFree(b) && (b.items || []).some((i) => (i.images || []).length && !waitsApproval(b, i) && !["live", "hidden"].includes(shopItem(i)?.state));
 function itemState(i, b) {
   const made = (i.images || []).length, binned = (i.deleted || []).length, planned = Math.max((i.planned || 0) - binned, made);
   if (binned && !made && !(i.making > 0) && !(i.redoing > 0)) return { cls: "off", text: "All images deleted", p: 1 };      // Desk #965
@@ -508,6 +523,7 @@ function itemState(i, b) {
   if (i.status === "planning") return { cls: "go", text: "Planning the shots", p: .18 };
   if (i.making > 0) return { cls: "go", text: `Making images · ${made} of ${planned}`, p: .2 + .8 * (made / Math.max(planned, 1)) };
   if (made && b && handsFree(b)) return { cls: "go", text: "Going live on the website", p: .95 };
+  if (made && b && onSite(b) && i.images.every((m) => ["sending", "delivered"].includes(stateOf(m)))) return siteState(i);
   if (made) return { cls: "ok", text: `${made} image${made === 1 ? "" : "s"} ready`, p: 1 };
   return { cls: "go", text: "Starting", p: .05 };
 }
@@ -975,7 +991,7 @@ function reopen(p) {
 }
 
 function buildForm(p, n) {
-  const auto = !!S.shop && openDraft()?.dest === "store";
+  const auto = !!S.shop && openDraft()?.dest === "store", siteForm = !!S.site && openDraft()?.dest === "store";
   const card = h("div", { class: "prod" });
   const err = h("div", { class: "err-line", id: "formErr" });
   const code = h("input", { class: "field code-field", placeholder: "e.g. TR-2041", value: p.code, autocapitalize: "characters", autocomplete: "off", spellcheck: "false",
@@ -1007,11 +1023,11 @@ function buildForm(p, n) {
     missingBlock(p, saveDrafts),
     h("div", { class: "block" }, h("div", { class: "t-label" }, "Code"), code,
       auto ? h("div", { class: "t-small", style: { marginTop: "6px" } }, "The 7-digit item code, or the barcode on the tag. It has to match your system.") : null),
-    auto ? "" : h("div", { class: "block" }, h("div", { class: "t-label" }, "Wholesale price", h("span", {}, "optional")),
+    auto ? "" : h("div", { class: "block" }, h("div", { class: "t-label" }, siteForm ? "Price on the website" : "Wholesale price", siteForm ? null : h("span", {}, "optional")),
       h("div", { class: "price-row" }, h("span", { class: "cur" }, "$"),
-        h("input", { class: "field", type: "text", inputmode: "decimal", placeholder: "e.g. 12.50 per piece", value: p.price || "",
+        h("input", { class: "field", type: "text", inputmode: "decimal", placeholder: siteForm ? "e.g. 84" : "e.g. 12.50 per piece", value: p.price || "",
           oninput: (e) => { p.price = e.target.value.replace(/[^0-9.]/g, ""); saveDrafts(); } })),
-      h("div", { class: "t-small", style: { marginTop: "6px" } }, S.destInfo?.connected ? "With a price, it goes on sale once you approve its photos. You can also add the price later in your store."
+      h("div", { class: "t-small", style: { marginTop: "6px" } }, siteForm ? `What a customer pays on the ${S.site.name}. Without it the product waits there as a draft.` : S.destInfo?.connected ? "With a price, it goes on sale once you approve its photos. You can also add the price later in your store."
         : "With a price, the product shows in your store as soon as you add its images. Without one it is saved hidden until you add a price.")),
     h("div", { class: "block" }, h("div", { class: "t-label" }, "Category"),
       picker(p, { site: auto, changed: () => { saveDrafts(); renderSizes(); renderBoardRow(); const e = $("#formErr"); if (e) e.textContent = ""; } })),
@@ -1310,7 +1326,7 @@ initStyle({ h, sb, SB_URL, SB_KEY, BUCKET, I, toast, mount, sheet, viewer, shrin
 initVoice({ h, sb, SB_URL, SB_KEY, toast });
 initCategories({ h, sb, I, toast, mount, sheet, co: () => S.co, store: () => S.store });
 initColours({ h, sb, SB_URL, BUCKET, I, toast, mount, remount, shrink, uid, hasCamera, openCamera, refresh: () => refresh(), wid: () => S.wid, co: () => S.co, HEADER, store: () => S.store });
-initReview({ h, sb, colourChip: itemChip, I, toast, sheet, refresh: () => refresh(), rerender, itemState, destOf, placesOf, destName, handsFree, approvesFirst, waitsApproval, shopItem, DEST, KIND_LABEL, downloadAll });
+initReview({ onSite, siteItem, siteOf: () => S.site, h, sb, colourChip: itemChip, I, toast, sheet, refresh: () => refresh(), rerender, itemState, destOf, placesOf, destName, handsFree, approvesFirst, waitsApproval, shopItem, DEST, KIND_LABEL, downloadAll });
 (async function boot() {
   await deskHandoff().catch(() => {});
   let user = null;
