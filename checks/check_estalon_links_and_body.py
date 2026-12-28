@@ -63,7 +63,7 @@ async def main():
             async with p.expect_download() as d: await p.click('text=Download list')
             csv = open(await (await d.value).path(), encoding='utf-8-sig').read(); chk(f'{w} list file', '"2612199","Website","https://orcafashion.com' in csv and '"Instagram"' in csv and 'old-2610001' not in csv)
             await p.click('[aria-label="Remove this link"]'); await p.click('.sheet >> text=Remove >> nth=1'); await p.wait_for_timeout(250); chk(f'{w} removed', 'ABC123' not in await p.inner_text('#app'))
-            await go('#/b/1'); await p.wait_for_timeout(250); t = await p.inner_text('#app'); chk(f'{w} link in batch', 'orcafashion.com/products/loafer' in t and 'Add post link' not in t); await wide('batch'); await shot('batch')
+            await go('#/b/1'); await p.wait_for_timeout(250); t = await p.inner_text('#app'); chk(f'{w} link in batch', 'orcafashion.com/products/loafer' in (await p.locator('.it-btn[href]').first.get_attribute('href')) and 'Copy link' in t and 'Add post link' not in t); await wide('batch'); await shot('batch')
             await go('#/b/2'); await p.wait_for_timeout(250); chk(f'{w} social batch asks', 'Add post link' in await p.inner_text('#app')); await shot('social')
             # plus size
             await go('#/'); await p.wait_for_timeout(200); await p.get_by_text('Create new batch').click(); await p.wait_for_timeout(300)

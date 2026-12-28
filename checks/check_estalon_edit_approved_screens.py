@@ -22,7 +22,7 @@ const api={
  v2_estalon_companies:()=>({home:'orca',admin:true,group:'G',companies:CO}), v2_estalon_dest_info:()=>({wa:null,last:'store',numbers:[]}),
  v2_estalon_batches:(a,co)=>JSON.parse(JSON.stringify({wid:co,store:co,cap:null,batches:D[co]})),
  v2_estalon_shop:(a,co)=>co==='orca'?({live:true,approve:true,name:'Orca website',items:{10:{state:'live',price:49,stock:216,url:'https://orcafashion.com/products/x'},11:{state:'found'}}}):({live:false,fixed:false}),
- v2_estalon_links:()=>({products:[]}), v2_estalon_colours:()=>({products:[]}), v2_estalon_cats:()=>null,
+ v2_estalon_links:(a,co)=>({products:co==='orca'?[{code:'2612199',at:'2026-12-28T10:00:00Z',links:[{id:1,place:'website',url:'https://orcafashion.com/products/shirt-2612199',live:true}].concat(window.SOCIAL?[{id:2,place:'instagram',url:'https://instagram.com/p/abc',live:true,hand:true}]:[])}]:[]}), v2_estalon_colours:()=>({products:[]}), v2_estalon_cats:()=>null,
  v2_estalon_ask_change:(a)=>{const[m,i]=find(a.p_run);if(window.BUSY)throw{message:'on_its_way'};if(m.state==='delivered'||m.state==='approved'||m.state==='sending')m.old={run:m.run,url:m.url,live:m.state==='delivered',was:{...m}};m.state='redoing';m.status='changes';m.note=a.p_text;i.redoing=1;return{ok:true}},
  v2_estalon_review:(a)=>{for(const r of a.p_runs){const[m,,x]=find(r);m.state=x.channel==='store'?'delivered':'approved';m.status='approved';m.old=null}return{ok:true,approved:a.p_runs.length}},
  v2_estalon_keep_old:(a)=>{const[m,i]=find(a.p_run);const w=m.old.was;i.images=i.images.map(z=>z===m?{...w,old:null}:z);return{ok:true}},
@@ -48,16 +48,20 @@ async def main():
                 await p.wait_for_timeout(350)
                 if OUT and w == 390: await p.screenshot(path=f'{OUT}/{n}.png')
                 chk(f'{w} {n}: nothing sticks out', await p.evaluate('document.documentElement.scrollWidth<=innerWidth'))
-                o = await p.evaluate('''[...document.querySelectorAll('.rvw-acts .btn, .rvw-note .btn, .rv-edit, .sheet .btn')].filter(e=>e.offsetParent&&(e.scrollWidth>e.clientWidth+1||e.getBoundingClientRect().right>innerWidth+1)).map(e=>e.textContent)'''); chk(f'{w} {n}: every button fits its words', not o, o)
+                o = await p.evaluate('''[...document.querySelectorAll('.rvw-acts .btn, .rvw-note .btn, .it-btn, .sheet .btn')].filter(e=>e.offsetParent&&(e.scrollWidth>e.clientWidth+1||e.getBoundingClientRect().right>innerWidth+1)).map(e=>e.textContent)'''); chk(f'{w} {n}: every button fits its words', not o, o)
             txt = lambda q='body': p.inner_text(q)
             calls = lambda fn: p.evaluate(f'CALLS.filter(c=>c[0]==="{fn}").map(c=>c[1])')
             async def company(name, i):
                 await p.evaluate('location.hash="#/companies"'); await p.wait_for_timeout(300); await p.get_by_text(name, exact=True).first.click(); await p.wait_for_timeout(500); await p.evaluate(f'location.hash="#/b/{i}"'); await p.wait_for_timeout(500)
             await p.goto('http://127.0.0.1:8768/estalon/'); await p.wait_for_timeout(700); await p.get_by_text('Orca', exact=True).first.click(); await p.wait_for_timeout(500); await p.evaluate('location.hash="#/b/1"'); await p.wait_for_timeout(500)
             item = p.locator('.detail-item').first
-            chk(f'{w} the button is inside the item', await item.get_by_role('button', name='Edit approved images', exact=True).count() == 1, await txt())
-            await shot('1-button')
-            await item.get_by_role('button', name='Edit approved images', exact=True).click(); await p.wait_for_timeout(200)
+            chk(f'{w} the button is inside the item', await item.get_by_role('button', name='Edit images', exact=True).count() == 1, await txt())
+            row = await item.locator('.it-btn').all_inner_texts(); chk(f'{w} one row: Copy link, Open, Edit images', [x.strip() for x in row] == ['Copy link', 'Open', 'Edit images'], row)
+            g = await item.evaluate('''e=>{const r=x=>e.querySelector(x).getBoundingClientRect(),b=[...e.querySelectorAll('.it-btn')].map(x=>x.getBoundingClientRect());return [new Set(b.map(x=>x.top)).size, new Set(b.map(x=>Math.round(x.width))).size, b[0].top>=r('.row').bottom, b[0].bottom<=r('.grid-imgs').top]}'''); chk(f'{w} same line, same size, under the code, over the images', g == [1, 1, True, True], g)
+            chk(f'{w} the old link box is gone', await item.locator('.l-box').count() == 0 and await item.locator('.it-btn[href]').get_attribute('href') == 'https://orcafashion.com/products/shirt-2612199')
+            await p.evaluate('navigator.clipboard.writeText=async(t)=>{window.COPIED=t}'); await item.get_by_role('button', name='Copy link').click(); await p.wait_for_timeout(150); chk(f'{w} copies the page', await p.evaluate('window.COPIED') == 'https://orcafashion.com/products/shirt-2612199' and 'Link copied' in await txt('#toast'))
+            await p.wait_for_timeout(2700); await shot('1-button')
+            await item.get_by_role('button', name='Edit images', exact=True).click(); await p.wait_for_timeout(200)
             chk(f'{w} edit mode', 'Tap the image to edit' in await txt() and await item.locator('.rv-pen').count() == 4); await shot('2-pick')
             chk(f'{w} only this item', await p.locator('.detail-item').nth(1).locator('.rv-pen').count() == 0)
             await item.locator('.rv-tile').nth(1).click(); await p.wait_for_timeout(300)
@@ -78,9 +82,10 @@ async def main():
             chk(f'{w} kept the old one', (await calls('v2_estalon_keep_old'))[-1]['p_run'] == 101 and await p.locator('[data-run="1"]').count() == 1 and 'The old one is still live' not in await txt('.rvw'))
             await p.evaluate('window.BUSY=1'); await p.locator('.rvw').get_by_role('button', name='Edit', exact=True).click(); await p.locator('.sheet textarea').fill('x'); await p.get_by_role('button', name='Send change').click(); await p.wait_for_timeout(300)
             chk(f'{w} plain words when it is being sent', "It's being sent right now" in await txt('#toast'), await txt('#toast')); await p.evaluate('window.BUSY=0'); await p.locator('.rvw [aria-label=Close]').click()
-            two = p.locator('.detail-item').nth(1); chk(f'{w} approved but waiting for another image: editable too', await two.get_by_role('button', name='Edit approved image', exact=True).count() == 1)
-            await company('My Shop', 2); await p.get_by_role('button', name='Edit approved image', exact=True).click(); await p.wait_for_timeout(250); chk(f'{w} one image: straight to the edit', 'in your store stays until' in await txt('.sheet'), await txt('.sheet')); await p.mouse.click(5, 5)
-            await company('Square', 3); await p.get_by_role('button', name='Edit approved images', exact=True).click(); await p.locator('.rv-tile').first.click(); await p.wait_for_timeout(250); chk(f'{w} WhatsApp says what really happens', "can't swap a photo that was already sent" in await txt('.sheet'), await txt('.sheet')); await shot('8-whatsapp')
+            two = p.locator('.detail-item').nth(1); chk(f'{w} approved but waiting for another image: editable too', await two.get_by_role('button', name='Edit images', exact=True).count() == 1)
+            await company('My Shop', 2); await p.get_by_role('button', name='Edit images', exact=True).click(); await p.wait_for_timeout(250); chk(f'{w} one image: straight to the edit', 'in your store stays until' in await txt('.sheet'), await txt('.sheet')); await p.mouse.click(5, 5)
+            await company('Square', 3); await p.get_by_role('button', name='Edit images', exact=True).click(); await p.locator('.rv-tile').first.click(); await p.wait_for_timeout(250); chk(f'{w} WhatsApp says what really happens', "can't swap a photo that was already sent" in await txt('.sheet'), await txt('.sheet')); await shot('8-whatsapp')
+            chk(f'{w} WhatsApp has only what it needs', [x.strip() for x in await p.locator('.it-btn').all_inner_texts()] == ['Done'])
             chk(f'{w} no errors', not errs, errs); await ctx.close()
         await br.close()
     print(f'{ok} ok, {len(bad)} bad'); [print('  BAD', x) for x in bad]; sys.exit(1 if bad else 0)
