@@ -87,6 +87,7 @@ function listen() {
   mood("listen", "Listening");
   mic.hear(async (blob) => { if (on && blob.size > 1500) turn({ audio: await b64(blob), mime: blob.type }); else listen(); });
 }
+const arabic = () => /[\u0600-\u06ff]/.test(turns.filter((x) => x.who === "person").at(-1)?.text || "");
 const b64 = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = no; r.readAsDataURL(blob); });
 
 // ---- the server
@@ -118,7 +119,7 @@ async function turn(first) {
       if (j.say) { ui.say.textContent = j.say; turns.push({ who: "finboy", text: j.say }); if (!i || !j.more) { await voice; if (me !== round) return; voice = speak(j.say, me); } }      // the steps in between are only shown
       if (j.think) {                                            // the big brain takes over, then its answer is spoken
         mood("think", "Thinking it through");
-        const k = await ask({ do: "think", question: `${j.think}${/[\u0600-\u06ff]/.test(turns.filter((x) => x.who === "person").at(-1)?.text || "") ? "" : " (Answer in English.)"}`, turns: turns.slice(-24) });
+        const k = await ask({ do: "think", question: `${arabic() ? 'LANGUAGE RULE FOR THIS ANSWER: the person speaks LEBANESE. Write "say" in Lebanese as spoken in Beirut, in Arabic letters.' : 'LANGUAGE RULE FOR THIS ANSWER: the person speaks ENGLISH. Write every word of "say" in English, no Arabic letters at all.'} Always recommend something first, with its reason; a missing fact comes last, in one sentence. QUESTION: ${j.think}`, turns: turns.slice(-24) });
         if (me !== round) return;
         if (k.say) { await voice; if (me !== round) return; ui.say.textContent = k.say; turns.push({ who: "finboy", text: k.say }); voice = speak(k.say, me); }
         break;

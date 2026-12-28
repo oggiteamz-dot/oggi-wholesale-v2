@@ -1,6 +1,6 @@
 // Finboy app service worker — its own scope (/finboy/), so the Wholesale v2 worker at "/" never handles these pages.
 // Network first; the last good copy of the app shell is used only when offline.
-const CACHE = "finboy-shell-v1";
+const CACHE = "finboy-shell-v2";
 const SHELL = ["/finboy/", "/finboy/app.css", "/finboy/app.js", "/finboy/manifest.json", "/finboy/icon-192.png", "/finboy/style.js", "/finboy/style.css", "/finboy/review.js", "/finboy/review.css", "/finboy/camera.js", "/finboy/colours.js", "/finboy/colours.css", "/finboy/pics.js", "/finboy/voice.js", "/finboy/categories.js", "/finboy/extras.css", "/finboy/companies.js", "/finboy/links.js", "/finboy/links.css", "/finboy/companies.css", "/finboy/social.js", "/finboy/social.css", "/finboy/messages.js", "/finboy/messages.css", "/finboy/phone.js", "/finboy/zip.js", "/finboy/live.js", "/finboy/screen.js", "/finboy/live.css",
   "/js/lib/vendor/supabase-js.umd.js", "/fonts/inter-latin-400-normal.woff2", "/fonts/inter-latin-500-normal.woff2",
   "/fonts/inter-latin-600-normal.woff2", "/fonts/inter-latin-700-normal.woff2"];
