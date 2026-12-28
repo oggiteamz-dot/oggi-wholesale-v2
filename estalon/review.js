@@ -12,6 +12,7 @@
 //   v2_estalon_ask_change(p_run, p_text, p_voice, p_mime, p_draw)  ask for a change (note / voice note / drawing over the image)
 //                                                  -> Desk file note -> Estalon redoes that one image (migration 159)
 //   v2_estalon_deliver(p_batch)                     send / save the approved, never-delivered images
+//   v2_estalon_keep_old(p_run)                      the edit came out worse: the version from before it stays (migration 216, Desk #1196)
 //   v2_estalon_delete(p_runs) / v2_estalon_restore(p_runs)   delete an extra or bad image / put it back (migration 188, Desk #965)
 // Approving is optimistic: the tile turns green at once; the server is told right after (put back if it says no).
 
@@ -24,6 +25,7 @@ let X = null;                       // app context (h, sb, I, toast, sheet, refr
 const pending = new Map();          // run -> { state, at }   optimistic states until the server agrees
 let selecting = null;               // batch id while Select mode is on
 const picked = new Set();           // runs picked in Select mode
+let editing = null;                 // product id while "Edit approved images" is on (Desk #1196)
 const gone = new Map();             // run -> when it was deleted here: kept out of sight until the server says the same
 let openViewer = null;              // the open viewer (re-synced after each refresh)
 
@@ -68,6 +70,7 @@ export function reviewBusy(b) {
 // A deleted image leaves the batch at once and is never sent anywhere. It waits under "Deleted images" at the end of the batch.
 function canDelete(b, m) {
   const s = stateOf(m);
+  if (m.old) return false;                                                     // an edit of an approved image: "Keep the old one" is there for that
   if (s === "review") return !X.handsFree(b) || X.approvesFirst(b);
   if (s === "changes") return true;                                            // a change nobody finished
   if (s === "approved") return X.destOf(b) !== "store";                        // approved, not sent yet
@@ -157,6 +160,40 @@ function trashSheet(b) {
   document.body.append(scrim);
 }
 
+// ---------------------------------------------------------------- editing an approved image (Desk #1196)
+// Approved, in the store or sent: it can still be edited. The old one stays where it is until the new one is approved, then the new one takes
+// its place. m.old = { run, url, live } while an edit is open.
+function canEdit(b, m) {
+  const s = stateOf(m);
+  if (s === "approved" || s === "delivered") return true;
+  return s === "sending" && (X.waitsApproval(b, m.it) || m.store === "failed");      // approved, waits for the product's other images
+}
+function editLine(b, m) {
+  const ch = outOf(b), s = stateOf(m);
+  if (s !== "delivered") return "Estalon makes a new version of this one image. Nothing goes out until you approve it.";
+  return ch === "store" ? `The image ${X.handsFree(b) || X.onSite(b) ? "on the website" : "in your store"} stays until you approve the new one. Then the new one replaces it.`
+    : ch === "whatsapp" ? "WhatsApp can't swap a photo that was already sent, so the new one is sent as a new photo after you approve it."
+    : "The new one is saved to Google Drive as a new file after you approve it.";
+}
+function editButton(b, it, imgs) {
+  const { h } = X;
+  const list = imgs.map((m) => ({ ...m, it })).filter((m) => canEdit(b, m));
+  if (editing === it.id) return h("div", { class: "rv-edit-on", role: "status" },
+    h("div", { class: "grow" }, h("div", { class: "t-head" }, list.length ? "Tap the image to edit" : "Nothing left to edit here")),
+    h("button", { class: "btn ghost sm", onclick: () => { editing = null; X.rerender(); } }, "Done"));
+  return list.length ? h("button", { class: "btn ghost wide rv-edit", onclick: () => {
+    if (list.length === 1) return changeSheet(b, list[0]);
+    editing = it.id; X.rerender();
+  } }, h("span", { html: ICON.pen }), list.length === 1 ? "Edit approved image" : "Edit approved images") : null;
+}
+async function keepOld(b, m, btn) {
+  btn.disabled = true;
+  const { error } = await X.sb.rpc("v2_estalon_keep_old", { p_run: m.run });
+  if (error) { btn.disabled = false; X.toast("Couldn't do that — " + friendly(error.message)); return; }
+  X.toast("Kept the old one");
+  X.refresh();
+}
+
 // ---------------------------------------------------------------- actions
 async function approve(b, runs, { quiet = false } = {}) {
   runs = runs.filter((r) => { const m = imagesOf(b).find((x) => x.run === r); return m && stateOf(m) === "review"; });
@@ -196,7 +233,8 @@ async function deliver(b, btn) {
   setTimeout(X.refresh, 8000);
 }
 async function askChange(b, m, text, voice, draw) {
-  pending.set(m.run, { state: "redoing", from: stateOf(m), at: Date.now() });
+  const was = stateOf(m);
+  pending.set(m.run, { state: "redoing", from: was, at: Date.now() });
   X.rerender(); openViewer?.paint();
   let b64 = null, mime = null;
   if (voice) { b64 = await toB64(voice.blob); mime = voice.mime; }
@@ -207,13 +245,16 @@ async function askChange(b, m, text, voice, draw) {
     X.toast(friendly(error.message));
     return false;
   }
-  X.toast("Got it — Estalon is making a new version");
+  X.toast(was === "delivered" && outOf(b) === "store" ? "Making the new version. The old one stays live." : "Got it — Estalon is making a new version");
   X.refresh();
   return true;
 }
 function friendly(m) {
   m = String(m || "");
   if (/change_already_asked/.test(m)) return "A change is already on its way for this image.";
+  if (/on_its_way/.test(m)) return "It's being sent right now. Try again in a minute.";
+  if (/redoing/.test(m)) return "The new version is still being made. Wait for it, then choose.";
+  if (/nothing_to_keep/.test(m)) return "There is no older version to keep.";
   if (/already_delivered/.test(m)) return "This image was already delivered — it can't be changed now.";
   if (/too_many_changes/.test(m)) return "This image reached its 5 changes. Ask OGGI for help with it.";
   if (/old_version/.test(m)) return "There's a newer version of this image — refresh.";
@@ -283,7 +324,7 @@ function reviewBox(b) {
   if (c.review) {
     actions.append(h("button", { class: "btn primary", onclick: () => confirmAll(b) }, `Approve all ${c.review}`));
     actions.append(h("button", { class: `btn ghost ${selecting === b.id ? "on" : ""}`, "aria-pressed": selecting === b.id ? "true" : "false",
-      onclick: () => { selecting = selecting === b.id ? null : b.id; picked.clear(); X.rerender(); } },
+      onclick: () => { selecting = selecting === b.id ? null : b.id; editing = null; picked.clear(); X.rerender(); } },
       h("span", { html: ICON.select }), selecting === b.id ? "Done" : "Select"));
   }
   if (ch !== "store" && c.approved) {
@@ -297,7 +338,7 @@ function reviewBox(b) {
     actions.append(dl);
   }
   const line = all ? `Approve an image and it goes to ${X.destName(b)}${ch === "whatsapp" ? ". For WhatsApp, tap Send when you have approved them" : ""}. Each place gets it once.` : {
-    store: X.handsFree(b) ? "Approve, ask for a change, or delete the ones you don't want. A product goes live once none of its images are waiting."
+    store: X.handsFree(b) ? imagesOf(b).filter((m) => stateOf(m) === "review").every((m) => m.old?.live) && c.review ? "New versions of images that are live. Approve one and it replaces the old one." : "Approve, ask for a change, or delete the ones you don't want. A product goes live once none of its images are waiting."
       : X.onSite(b) ? `Approve, ask for a change, or delete the ones you don't want. A product goes onto the ${X.DEST.store.name}${X.siteOf().draft ? " as a draft" : ""} once none of its images are waiting.`
       : "Approve an image and it goes into your store right away. Ask for a change, or delete the ones you don't want.",
     whatsapp: `Approve the images you like, then send them all at once to ${b.wa ? "+" + b.wa : "your WhatsApp"}. Only approved images are sent, never twice.`,
@@ -341,6 +382,7 @@ function itemCard(b, it) {
     imgs.length || ghosts ? h("div", { class: `grid-imgs rv-grid ${sel ? "selecting" : ""}` },
       imgs.map((m) => tile(b, it, m, sel)),
       Array.from({ length: ghosts }, () => h("button", { class: "ghost", disabled: true }))) : null,
+    imgs.length && !sel ? editButton(b, it, imgs) : null,       // "Edit approved images" (Desk #1196)
     imgs.length && !ghosts && !sel ? X.colourChip(it.code) : null,       // "3 colours missing" (Desk #929)
     !sel ? postButton(b, it) : null,       // "Post to social media" (Desk #1142)
     imgs.length && !sel ? itemLinks(it.code, X.destOf(b) === "social" && imgs.some((m) => ["approved", "delivered"].includes(stateOf(m)))) : null);      // its published links (Desk #1106)
@@ -352,9 +394,11 @@ function tile(b, it, m, sel) {
   const look = s === "sending" && X.waitsApproval(b, it) ? "approved" : s;
   const can = s === "review";
   const on = picked.has(m.run);
-  return h("button", { class: `rv-tile s-${s} ${sel && !can ? "dim" : ""} ${on ? "picked" : ""}`, "data-run": m.run,
-    "aria-label": `${it.code} · ${X.KIND_LABEL[m.slot] || m.slot} · ${lbl}`,
+  const ed = !sel && editing === it.id, edit = ed && canEdit(b, { ...m, it });
+  return h("button", { class: `rv-tile s-${s} ${(sel && !can) || (ed && !edit) ? "dim" : ""} ${on ? "picked" : ""}`, "data-run": m.run,
+    "aria-label": `${edit ? "Edit " : ""}${it.code} · ${X.KIND_LABEL[m.slot] || m.slot} · ${lbl}`,
     onclick: () => {
+      if (edit) return changeSheet(b, { ...m, it });
       if (sel) { if (!can) return; on ? picked.delete(m.run) : picked.add(m.run); X.rerender(); return; }
       openReviewer(b, m.run);
     } },
@@ -362,7 +406,8 @@ function tile(b, it, m, sel) {
     s === "redoing" ? h("span", { class: "rv-shimmer" }) : null,
     h("span", { class: `rv-tag t-${look}` }, s === "redoing" || (s === "sending" && ch !== "store") ? h("span", { class: "mini-spin" }) : null,
       look === "approved" || s === "delivered" ? h("span", { class: "tick", html: ICON.check }) : null, lbl),
-    m.v > 1 ? h("span", { class: "rv-v" }, `v${m.v}`) : null,
+    m.v > 1 && !edit ? h("span", { class: "rv-v" }, `v${m.v}`) : null,
+    edit ? h("span", { class: "rv-pen", html: ICON.pen }) : null,
     sel && can ? h("span", { class: "rv-pick", html: ICON.check }) : null);
 }
 function selectDock(b) {
@@ -453,6 +498,13 @@ function openReviewer(b, run) {
         h("div", { class: "t-body" }, [m.note || (m.voice ? "Voice note" : "Your change is on its way."),
           m.note && m.voice ? " (+ voice note)" : "", m.drawn ? " (+ drawing)" : ""].join("")));
       if (s === "changes") note.append(h("div", { class: "t-small" }, "OGGI's team will finish this one."));
+      if (m.old?.live && outOf(b) === "store") note.append(h("div", { class: "t-small" }, "The old one stays live until you approve the new one."));
+      if (s === "changes" && m.old) { const k = h("button", { class: "btn ghost sm rvw-keep", onclick: () => keepOld(b, m, k) }, "Keep it as it was"); note.append(k); }
+    } else if (s === "review" && m.old) {
+      note.classList.add("on", "plain", "rvw-old");
+      const k = h("button", { class: "btn ghost sm rvw-keep", onclick: () => keepOld(b, m, k) }, "Keep the old one");
+      note.append(picImg(h, m.old.url, 240), h("div", { class: "grow" }, h("div", { class: "t-head" }, "New version"),
+        h("div", { class: "t-small" }, m.old.live && outOf(b) === "store" ? "The old one is still live." : m.old.live && outOf(b) === "whatsapp" ? "The old one was already sent." : "The old one is on the left.")), k);
     } else if (s === "delivered" && m.drive) {
       note.classList.add("on", "plain");
       note.append(h("a", { class: "dest-link", href: `https://drive.google.com/file/d/${m.drive}/view`, target: "_blank", rel: "noopener" },
@@ -464,25 +516,27 @@ function openReviewer(b, run) {
       acts.append(h("div", { class: "rvw-done" }, h("span", { class: "mini-spin" }), X.DEST.store.going));
     } else if (s === "review") {
       acts.append(
-        h("button", { class: "btn ghost", onclick: () => changeSheet(b, m) }, h("span", { html: ICON.pen }), "Ask for a change"),
+        h("button", { class: "btn ghost", onclick: () => changeSheet(b, m) }, h("span", { html: ICON.pen }), m.old ? "Edit again" : "Ask for a change"),
         h("button", { class: "btn primary", onclick: () => { approve(b, [m.run], { quiet: true }); flash(); setTimeout(nextToReview, 260); } },
-          h("span", { html: ICON.check }), "Approve"));
+          h("span", { html: ICON.check }), m.old?.live && outOf(b) === "store" ? "Replace it" : "Approve"));
     } else if (s === "sending" && X.waitsApproval(b, m.it)) {
-      acts.append(h("div", { class: "rvw-done ok" }, h("span", { html: ICON.check }), "Approved"),
+      acts.append(editBtn(m), h("div", { class: "rvw-done ok" }, h("span", { html: ICON.check }), "Approved"),
         h("button", { class: "btn ghost sm-next", onclick: () => nextToReview(true) }, "Next"));
     } else if (s === "approved" && ch !== "store") {
       acts.append(
-        h("button", { class: "btn ghost", onclick: () => changeSheet(b, m) }, h("span", { html: ICON.pen }), "Ask for a change"),
+        editBtn(m),
         h("div", { class: "rvw-done ok" }, h("span", { html: ICON.check }), "Approved"));
     } else {
       const txt = { redoing: "New version on its way…", changes: "Waiting for OGGI's team", sending: X.handsFree(b) ? X.DEST.store.going : X.onSite(b) ? lbl : ch === "store" ? "Going into your store…" : "Sending…",
         delivered: X.handsFree(b) || X.onSite(b) || many(b) ? lbl : ch === "store" ? "In your store" : X.DEST[ch]?.done, approved: "Approved" }[s];
+      if (canEdit(b, m)) acts.append(editBtn(m));
       acts.append(h("div", { class: `rvw-done ${s === "delivered" || s === "approved" ? "ok" : ""}` },
         s === "redoing" || s === "sending" ? h("span", { class: "mini-spin" }) : s === "delivered" ? h("span", { html: ICON.check }) : null, txt),
         h("button", { class: "btn ghost sm-next", onclick: () => nextToReview(true) }, "Next"));
     }
     prev.style.visibility = next.style.visibility = list.length > 1 && !showOrig ? "" : "hidden";
   }
+  function editBtn(m) { return h("button", { class: "btn ghost rvw-edit", onclick: () => changeSheet(b, m) }, h("span", { html: ICON.pen }), "Edit"); }
   function flash() { frame.classList.remove("flash"); void frame.offsetWidth; frame.classList.add("flash"); }
   function nextToReview(any) {
     for (let k = 1; k <= list.length; k++) {
@@ -513,6 +567,7 @@ function openReviewer(b, run) {
 function changeSheet(b, m) {
   const { h } = X;
   let rec = null, voice = null, tick = null, bar = null, draw = null;
+  const again = canEdit(b, m), name = again ? "Edit this image" : "Ask for a change";
   const drawRow = h("div", { class: "rv-drawrow" });
   const paintDraw = () => {
     drawRow.replaceChildren();
@@ -560,14 +615,14 @@ function changeSheet(b, m) {
   function stop() { rec?.stop(); }
 
   const scrim = h("div", { class: "scrim rv-scrim", onclick: (e) => { if (e.target === scrim) closeSheet(); } },
-    h("div", { class: "sheet", role: "dialog", "aria-label": "Ask for a change" },
+    h("div", { class: "sheet", role: "dialog", "aria-label": name },
       h("div", { class: "grab" }),
       h("div", { class: "rv-sheet-h" },
         picImg(h, m.url, 240),
-        h("div", { class: "grow" }, h("div", { class: "t-title" }, "Ask for a change"),
+        h("div", { class: "grow" }, h("div", { class: "t-title" }, name),
           h("div", { class: "t-small" }, `${m.it.code} · ${X.KIND_LABEL[m.slot] || m.slot} · ${left} change${left === 1 ? "" : "s"} left`))),
       drawRow, text, voiceRow,
-      h("div", { class: "t-small", style: { margin: "10px 2px 0" } }, "Draw over the spot, write, or record — any one is enough. Estalon makes a new version of this one image; it replaces this one when it's ready."),
+      h("div", { class: "t-small", style: { margin: "10px 2px 0" } }, "Draw over the spot, write, or record — any one is enough. " + (again ? editLine(b, m) : "Estalon makes a new version of this one image; it replaces this one when it's ready.")),
       h("div", { class: "btns" }, send)));
   function closeSheet() { stop(); clearInterval(tick); scrim.remove(); }
   send.onclick = async () => {
