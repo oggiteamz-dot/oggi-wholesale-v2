@@ -29,7 +29,7 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: 
   `aistudio._t_note` → aistudio-lab `auto_redo` → `desk.file_new_version`), `v2_estalon_deliver(batch, runs)` (ledger
   `v2_estalon_deliveries` + checks of `desk.send_requests` / `desk.wa_sends` = never twice). `v2_estalon_batches` returns each image's
   `state`, `v`, `note`, `changes_left`, `drive`, and each item's `photos`.
-- Rules: no approve while a change is open · no change after delivery (store: after approval) · max 5 changes per image · Drive/Social deliver per
+- Rules: no approve while a change is open · an approved or delivered image can still be edited (Desk #1196, at the end) · max 5 changes per image · Drive/Social deliver per
   image (its own Drive link), never the whole product folder.
 
 ## Draw over the image + sending fix (Dec 14 2026, Desk #844 follow-up) — migration `159_estalon_drawing.sql`
@@ -187,3 +187,15 @@ Nothing goes out unless `v2_estalon_prefs.connected` is on for the company. Squa
 - `zip.js`: "Download all" as one zip, without a library from another site (the security header of this site forbids those).
 - Database: migrations 211 to 213. The sender is the function `estalon-messages`; its source, its tests and the way back are in `oggi-wholesale-v3` (`supabase/functions/estalon-messages`, `db/e2`, `tests/db/messages*.test.ts`).
 - The Telegram key is read from the Vault as `estalon_telegram_token`. Without it Telegram shows "Coming soon".
+
+## Edit an approved image (Desk #1196, Dec 28 2026) — `review.js`, `review.css`, migration `216_estalon_edit_approved_images.sql`
+- **Edit approved images** under every product (and **Edit** on the open image): tap the image, then draw, write or record. Same sheet and same limit as "Ask for a change": 5 per image.
+- The version people have now is written down in `v2_estalon_edits` and **stays live until the new one is approved**. The app gets it as `m.old = { run, url, live }` while the edit is open.
+- Approved = replaced, in the same place: Orca through `dropOldPhotos` (aistudio-lab), DESIC through the set `estalon-shopify` sends, our own storefront through `estalon_swap` (now in every
+  store; before, a store that was not connected got the new photo next to the old one).
+- A product that is live on Orca's website doesn't wait for its other images: each new version goes up the moment it is approved. A new product still waits for all of them.
+- **Keep the old one** (`v2_estalon_keep_old(run)`): the edit came out worse. The approved version from before the edit is back, nothing is sent again, and the edited one is not under "Deleted images".
+- WhatsApp and Drive can't swap a file that was sent: the new version goes out as a new photo.
+- `on_its_way`: no edit during the seconds an image is being sent.
+- DESIC only: a product edited in several images goes to Shopify once none of its images are waiting (it is sent as one set).
+- Order when going live: the migration first, then the app. Checks: `check_estalon_edit_approved.sql` (live rows, everything undone), `check_estalon_edit_approved_screens.py`. Undo: `checks/undo/216_undo.sql`.
