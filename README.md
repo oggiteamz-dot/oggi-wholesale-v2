@@ -127,6 +127,20 @@ resolve against the session search path at creation time, not the function's own
 
 ---
 
+### Each company its own Shopify store (migration 215, Desk #1179)
+
+`aistudio.shops` says which company owns which Shopify store: one store, one company. Two triggers refuse anything else (`_t_own_shop` on
+`auto_settings`, `_t_own_shop_row` on `auto_publish`), so a DESIC product can never be lined up for Orca's store or the reverse.
+
+- `source = 'orca'`: Orca's own way, unchanged. Price, sizes and stock come from Orca's system (`aistudio-lab`, `orca-shop`, `orca-media`).
+- `source = 'app'` (DESIC): price, sizes and code come from what is typed in Estalon. When every image of a product is approved, the edge function
+  `estalon-shopify` (source in the private hadis-desk repo) makes one product with its photos grouped by colour. It is a draft until `auto_settings.shopify_live = true`. A code that is
+  already in the store, made by a person, is never touched.
+
+Every store has its own Shopify app, made in the store's own Shopify organization (the key login only works there). Its keys are only in the Vault:
+`shopify_client_id:<shop>` and `shopify_client_secret:<shop>`. Never in this repo. A new store = one row in `aistudio.shops`, one update of
+`auto_settings`, and its two keys. Until the keys are there, approved products wait and go out by themselves afterwards.
+
 ## Known gaps
 
 - **Two of four selling models are missing.** Open stock and prepack/ratio-pack
