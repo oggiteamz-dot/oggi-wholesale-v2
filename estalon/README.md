@@ -11,7 +11,7 @@ One job: **Create new batch → add products → images are made automatically.*
   creates the Desk task. Estalon (aistudio-lab: Gemini plans, Nano Banana 3 makes) starts on it at once.
 - Anything not yet sent (drafts + photo blobs) lives in IndexedDB and resumes on reopen.
 - **Save & exit** only closes the batch (`v2_estalon_close`, a note on the Desk task).
-- Home + batch detail read `v2_estalon_batches` (polls every 5 s while something is making).
+- Home + batch detail read `v2_estalon_batches` (polls every 12 s while something is making, one request at a time, backing off to 2 min while the server fails).
 - Own service worker (`/estalon/sw.js`, scope `/estalon/`); the root `sw.js` skips `/estalon/` so it never caches this page as its index.
 
 Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: `RULEBOOK_v3_nb3_app`

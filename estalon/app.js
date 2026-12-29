@@ -405,20 +405,35 @@ function friendly(m) {
 }
 
 // ------------------------------------------------------------------ server data
-let pollT;
-async function refresh() {
+// Dec 29 2026: every open phone asked for the whole list every 5 s, and kept asking every 8 s while the database was already choking,
+// so it never recovered and the queue of images froze. Now: one question at a time, calmer when waiting, and slower and slower while it fails.
+let pollT, fails = 0, going = null, again = false, shopAt = 0, shopCo = null;
+const failWait = () => Math.min(120000, 10000 * 2 ** Math.min(fails, 4)) * (0.8 + Math.random() * 0.4);   // 10 s, 20, 40, 80, 120; spread so phones don't knock together
+function later(ms) { clearTimeout(pollT); pollT = setTimeout(() => { if (!document.hidden) refresh(true); else pollT = null; }, ms); }
+// poll = the clock asks; otherwise a person did something. A person's question during a running one is asked once more after it.
+function refresh(poll = false) {
+  if (going) { if (poll !== true) again = true; return going; }
+  clearTimeout(pollT);
+  going = refreshNow(poll === true).catch(() => { fails++; later(failWait()); })
+    .finally(() => { going = null; if (again) { again = false; return refresh(); } });
+  return going;
+}
+async function refreshNow(poll) {
   if (/^#\/(join\/|password)/.test(location.hash)) return;     // never draw over someone joining or changing a password
   const co = S.co;
   if (!co) return;
   if (co === "all") return refreshAll();
-  const [{ data, error }, { data: shop }] = await Promise.all([sb.rpc("v2_estalon_batches", { p_limit: 40 }), sb.rpc("v2_estalon_shop")]);
-  if (co !== S.co) return;                                     // they moved to another company while this was on its way
+  const askShop = !poll || shopCo !== co || Date.now() - shopAt > 45000 || S.batches.some((b) => goingLive(b));      // what the website says changes rarely
+  const [{ data, error }, { data: shop }] = await Promise.all([sb.rpc("v2_estalon_batches", { p_limit: 40 }), askShop ? sb.rpc("v2_estalon_shop") : { data: null }]);
+  if (co !== S.co) { again = true; return; }                   // they moved to another company while this was on its way
+  if (shop) { shopAt = Date.now(); shopCo = co; }
   if (error) {
     if (/not_signed_in/.test(error.message)) { S.notWholesaler = true; route(); }
     else if (/not_your_company/.test(error.message)) { S.co = null; await loadCompanies(); location.hash = "#/companies"; }
-    else { clearTimeout(pollT); pollT = setTimeout(refresh, 8000); }
+    else { fails++; later(failWait()); }
     return;
   }
+  fails = 0;
   if (shop) { S.shops[co] = shop; useShop(shop); }
   S.wid = data.wid; S.store = data.store || ""; S.cap = data.cap; S.batches = data.batches || []; hideDeleted(S.batches);
   if (!S.destInfo) loadDest();
@@ -430,9 +445,8 @@ async function refresh() {
   loadMessages().then((p) => { if (co !== S.co) return; const k = JSON.stringify([co, p?.on, p?.apps, p?.receivers?.length]); if (k !== S.msgKey) { S.msgKey = k; rerender(); } }).catch(() => {});      // Desk #1141
   if (location.hash.startsWith("#/b/")) renderDetail(); else if (!location.hash.startsWith("#/batch")) renderHome(); else { renderSent(); if (!S.sawShop) { S.sawShop = true; if (formEl?.isConnected) renderKinds(); } }
   pump();
-  clearTimeout(pollT);
   const busy = S.batches.some((b) => (b.items || []).some((i) => ["queued", "photos", "planning"].includes(i.status) || i.making > 0) || reviewBusy(b) || goingLive(b));
-  pollT = setTimeout(() => { if (!document.hidden) refresh(); else pollT = null; }, busy ? 5000 : 20000);
+  later(busy ? 12000 : 45000);
 }
 function loadDest() {
   const co = S.co;
@@ -443,7 +457,9 @@ async function refreshAll() {
   await loadCompanies();
   const list = S.companies || [];
   const got = await Promise.all(list.map((c) => Promise.all([plainRpc("v2_estalon_batches", { p_limit: 15 }).setHeader(HEADER, c.wid), plainRpc("v2_estalon_shop").setHeader(HEADER, c.wid)])));
-  if (S.co !== "all") return;
+  if (S.co !== "all") { again = true; return; }
+  if (list.length && got.every(([{ error }]) => error)) { fails++; later(failWait()); return; }
+  fails = 0;
   const old = S.batches;
   S.batches = got.flatMap(([{ data, error }, { data: shop }], i) => {
     const c = list[i];
@@ -457,9 +473,8 @@ async function refreshAll() {
   if (got.some(([{ data }]) => data)) S.loaded = true;
   renderHome();
   pump();
-  clearTimeout(pollT);
   const busy = S.batches.some((b) => (b.items || []).some((i) => ["queued", "photos", "planning"].includes(i.status) || i.making > 0));
-  pollT = setTimeout(() => { if (!document.hidden) refresh(); else pollT = null; }, busy ? 12000 : 30000);
+  later(busy ? 20000 : 60000);
 }
 
 // ------------------------------------------------------------------ companies
