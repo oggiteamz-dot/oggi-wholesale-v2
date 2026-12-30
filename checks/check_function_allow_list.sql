@@ -37,6 +37,7 @@ declare bad text;
     '_est_wids', 'v2_estalon_companies', 'v2_estalon_company_add',      -- 195: answers only for the person asking
     'v2_estalon_links', 'v2_estalon_link_add', 'v2_estalon_link_remove',      -- 199: the asking company only
     'v2_estalon_keep_old',      -- 216: the asking company only
+    'v2_estalon_item_off', 'v2_estalon_item_on',      -- 219: the asking company only
     'v2_estalon_close', 'v2_estalon_colours', 'v2_estalon_delete', 'v2_estalon_deliver', 'v2_estalon_dest_info',
     'v2_estalon_request_colours', 'v2_estalon_restore', 'v2_estalon_review', 'v2_estalon_set_colour', 'v2_estalon_shop',
     'v2_estalon_voice_start', 'v2_extend_subscription', 'v2_generation_pricing_get', 'v2_group_price_apply',
