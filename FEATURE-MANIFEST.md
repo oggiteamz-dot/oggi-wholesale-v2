@@ -1811,3 +1811,4 @@ view and function signature of `cda9046cd410a2b39eb57ea7923b623d` on both sides.
 | # | Feature | Lives in | Proven by | Status |
 |---|---|---|---|---|
 | E1 | Hadi alone creates Estalon clients, sets limits, manages logins and companies, pauses a client | migration 218 `public.estalon_console`; `estalon/console.js` | `check_estalon_console.sql` (needs the live rows, undoes itself), `check_estalon_console_screens.py` | ✅ |
+| E2 | A client hides an item from the website or archives it, and brings it back | migration 219; `estalon/review.js` `removeSheet`, `archivedRow` | `check_estalon_hide_archive.sql` (live rows, undoes itself), `check_estalon_hide_archive_screens.py` | ✅ |
