@@ -1,0 +1,53 @@
+/* Estalon console (Desk #1279). Uses app.css for colours, type, buttons and fields. */
+.console #app { max-width: 720px; }
+.console .page { padding-bottom: calc(var(--safe-b) + 48px); }
+.console h1, .console h2 { margin: 0; }
+.console .field { width: 100%; }
+.console :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; } .console .field:focus-visible { outline: 0; box-shadow: 0 0 0 1px var(--ink); }
+.c-top { display: flex; align-items: flex-end; gap: 16px; justify-content: space-between; margin: 14px 0 20px; }
+.c-top .btn { height: 46px; padding: 0 18px; flex: none; }
+.c-sum { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: var(--r-lg); margin-bottom: 26px; }
+.c-sum > div { padding: 14px 16px; min-width: 0; } .c-sum > div + div { border-left: 1px solid var(--line); }
+.c-sum b { display: block; font-size: 22px; line-height: 1.2; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.c-h { display: flex; justify-content: space-between; align-items: center; margin: 30px 0 10px; min-height: 32px; }
+.c-h button { font-weight: 600; font-size: 14px; padding: 8px 0 8px 12px; }
+.c-list { border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
+.c-list > * + * { border-top: 1px solid var(--line); }
+.c-row { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; text-align: left; min-height: 64px; }
+button.c-row:active { background: var(--soft); }
+@media (hover: hover) { button.c-row:hover { background: #fafafb; } }
+.c-row .grow { flex: 1; min-width: 0; } .c-row .t-head, .c-row .t-small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-row > svg { width: 18px; height: 18px; color: #b9b9c0; flex: none; }
+.c-mark { width: 44px; height: 44px; border-radius: 12px; background: var(--soft); display: grid; place-items: center; font-weight: 700; font-size: 15px; color: var(--ink-2); flex: none; }
+.c-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; font-size: 15px; } .c-num span { color: var(--muted); font-weight: 400; }
+.c-bar { height: 6px; border-radius: 9px; background: var(--soft); overflow: hidden; margin-top: 8px; } .c-bar i { display: block; height: 100%; border-radius: 9px; background: var(--accent); }
+.c-bar.near i { background: #e08a00; } .c-bar.full i { background: var(--red); }
+.c-tag { display: inline-block; border-radius: 99px; padding: 2px 9px; font-size: 12px; font-weight: 600; background: var(--soft); color: var(--ink-2); margin-left: 6px; vertical-align: 1px; }
+.c-tag.red { background: var(--red-soft); color: #a3211a; } .c-tag.amber { background: var(--amber-soft); color: #8a5200; }
+.c-need { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: var(--r-lg); background: var(--amber-soft); margin-bottom: 10px; } .c-need.full { background: var(--red-soft); }
+.c-need .grow { flex: 1; min-width: 0; } .c-need .btn { height: 44px; padding: 0 16px; font-size: 15px; flex: none; } .c-need .t-small { color: var(--ink-2); }
+.c-find { margin-bottom: 12px; }
+.c-more { width: 100%; padding: 16px; font-weight: 600; font-size: 15px; color: var(--ink-2); }
+.c-limit { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 20px; margin-top: 20px; }
+.c-limit .big { font-size: 40px; line-height: 1.05; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; } .c-limit .big span { font-size: 20px; color: var(--muted); font-weight: 500; letter-spacing: -.01em; }
+.c-limit .c-bar { height: 10px; margin: 16px 0 12px; } .c-limit .btn { margin-top: 18px; }
+.c-months { display: flex; gap: 10px; align-items: flex-end; height: 130px; padding: 0 4px; } .c-months div { flex: 1; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+.c-months i { display: block; background: var(--ink); border-radius: 6px 6px 0 0; margin: 4px auto 6px; max-width: 52px; min-height: 2px; }
+.c-log { padding: 12px 16px; display: flex; gap: 16px; justify-content: space-between; } .c-log .t-small { flex: none; }
+.c-switch { width: 50px; height: 30px; border-radius: 99px; background: #d5d5db; position: relative; flex: none; transition: background .2s; } .c-switch::after { content: ""; position: absolute; width: 26px; height: 26px; border-radius: 99px; background: #fff; top: 2px; left: 2px; transition: transform .2s var(--ease); box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+.c-switch[aria-checked="true"] { background: var(--accent); } .c-switch[aria-checked="true"]::after { transform: translateX(20px); } .c-switch[disabled] { opacity: .5; }
+.c-danger { color: #a3211a !important; }
+dialog.c-sheet { border: 0; padding: 24px 20px calc(var(--safe-b) + 20px); width: 100%; max-width: 480px; max-height: 92dvh; overflow-y: auto; margin: auto auto 0; border-radius: 26px 26px 0 0; color: var(--ink); background: #fff; }
+dialog.c-sheet::backdrop { background: rgba(0,0,0,.38); }
+@media (min-width: 640px) { dialog.c-sheet { margin: auto; border-radius: 26px; padding: 26px; } }
+.c-sheet h2 { margin: 0 0 6px; } .c-sheet p { margin: 0 0 16px; color: var(--ink-2); font-size: 15px; }
+.c-sheet label { display: block; font-size: 14px; font-weight: 600; margin: 16px 0 6px; } .c-sheet label + .field { margin: 0; }
+.c-hint { font-size: 13px; color: var(--muted); margin-top: 6px; }
+.c-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } .c-chips button { height: 44px; padding: 0 16px; border-radius: 99px; background: var(--soft); font-weight: 600; font-size: 15px; } .c-chips button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.c-pass { display: flex; gap: 8px; } .c-pass .btn { height: auto; min-height: 48px; padding: 0 16px; font-size: 15px; flex: none; }
+.c-err { color: #a3211a; font-size: 14px; min-height: 20px; margin: 12px 0 8px; }
+.c-acts { display: grid; gap: 8px; }
+.c-card { background: var(--soft); border-radius: var(--r-md); padding: 16px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.55; margin-bottom: 16px; }
+.c-load { display: grid; place-items: center; min-height: 50dvh; }
+.c-in { max-width: 400px; margin: 0 auto; padding: 18dvh 20px 40px; } .c-in .wordmark { margin-bottom: 26px; } .c-in .field { margin-top: 10px; }
+@media (max-width: 420px) { .c-sum > div { padding: 12px; } .c-sum b { font-size: 19px; } }

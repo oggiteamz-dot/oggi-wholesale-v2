@@ -199,3 +199,16 @@ Nothing goes out unless `v2_estalon_prefs.connected` is on for the company. Squa
 - `on_its_way`: no edit during the seconds an image is being sent.
 - DESIC only: a product edited in several images goes to Shopify once none of its images are waiting (it is sent as one set).
 - Order when going live: the migration first, then the app. Checks: `check_estalon_edit_approved.sql` (live rows, everything undone), `check_estalon_edit_approved_screens.py`. Undo: `checks/undo/216_undo.sql`.
+
+## The control console (Desk #1279, Dec 30 2026) — `console.html`, `console.js`, `console.css`, migration `218_estalon_console.sql`
+- `/estalon/console`, for Hadi only. He signs in with his **Desk** name and password. The door is `wholesale_v2.v2_estalon_console_people`, not the owner role: machine and demo logins are owners too.
+- One database function, `public.estalon_console(token, do, data)`: `list`, `client`, `create`, `limit`, `login_add`, `login_password`, `login_off` / `login_on`, `login_main`, `company_add`, `rename`, `code`, `pause`, `resume`.
+  The `_con_*` functions behind it are closed to everyone.
+- A **client** = what a monthly limit belongs to (`aistudio._company_of`): Orca = Orca + DESIC, Square = its three companies.
+- A new client is "Estalon only" (hidden, not a shop, like Orca) or "Estalon + online store". Raising a limit starts what was waiting, as on the Desk.
+- A client that only lives on the Desk (Turbo): **Give them Estalon** makes the login on the same limit, style guide and company.
+- Pause = every login of the client is closed (`auth.users.banned_until`) and signed out; Resume opens exactly those. A token already handed out lives for up to an hour. Nothing is ever deleted here.
+- Passwords are shown once, never stored in the page or written in the log. Every change is in `v2_audit_log` (`target_type = 'estalon_client'`) and under History.
+- Orca, Square and Turbo can't be renamed here: other places find them by name.
+- `sw.js` keeps only the app's own page for offline; before, any other page under `/estalon/` could be kept as if it were the app.
+- Checks: `check_estalon_console.sql` (every action on the live rows, all undone), `check_estalon_console_screens.py`. Undo: `checks/undo/218_undo.sql`.
