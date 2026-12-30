@@ -263,7 +263,7 @@ function friendly(m) {
   if (/redoing/.test(m)) return "The new version is still being made. Wait for it, then choose.";
   if (/nothing_to_keep/.test(m)) return "There is no older version to keep.";
   if (/already_delivered/.test(m)) return "This image was already delivered — it can't be changed now.";
-  if (/too_many_changes/.test(m)) return "This image reached its 5 changes. Ask OGGI for help with it.";
+  if (/too_many_changes/.test(m)) return "This image reached its 10 changes. Ask OGGI for help with it.";
   if (/old_version/.test(m)) return "There's a newer version of this image — refresh.";
   if (/voice_too_long/.test(m)) return "The voice note is too long — keep it under 2 minutes.";
   if (/drawing_too_big/.test(m)) return "The drawing is too big — try again.";
@@ -596,7 +596,7 @@ function changeSheet(b, m) {
   const text = h("textarea", { class: "field", rows: "3", maxlength: "2000",
     placeholder: "What should change? e.g. the sleeve is longer in our photo, make the light warmer, show the logo clearly" });
   const voiceRow = h("div", { class: "rv-voice" });
-  const left = Number.isFinite(m.changes_left) ? m.changes_left : 5;
+  const left = Number.isFinite(m.changes_left) ? m.changes_left : 10;
   const send = h("button", { class: "btn primary wide" }, "Send change");
   const canRec = canRecord();
 

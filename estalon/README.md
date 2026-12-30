@@ -29,7 +29,7 @@ Backend: `supabase/migrations/155_estalon_app.sql`. Rulebook for these batches: 
   `aistudio._t_note` → aistudio-lab `auto_redo` → `desk.file_new_version`), `v2_estalon_deliver(batch, runs)` (ledger
   `v2_estalon_deliveries` + checks of `desk.send_requests` / `desk.wa_sends` = never twice). `v2_estalon_batches` returns each image's
   `state`, `v`, `note`, `changes_left`, `drive`, and each item's `photos`.
-- Rules: no approve while a change is open · an approved or delivered image can still be edited (Desk #1196, at the end) · max 5 changes per image · Drive/Social deliver per
+- Rules: no approve while a change is open · an approved or delivered image can still be edited (Desk #1196, at the end) · max 10 changes per image (Desk #1272, was 5) · Drive/Social deliver per
   image (its own Drive link), never the whole product folder.
 
 ## Draw over the image + sending fix (Dec 14 2026, Desk #844 follow-up) — migration `159_estalon_drawing.sql`
