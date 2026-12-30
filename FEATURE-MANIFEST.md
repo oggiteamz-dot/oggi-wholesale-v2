@@ -1805,3 +1805,9 @@ found and fixed (see `checks/check_migration_chain.mjs` for the full account).
 into an empty Postgres 16 and the result matches production exactly —
 tables 89, views 4, functions 91, policies 89, and a shape hash over every table,
 view and function signature of `cda9046cd410a2b39eb57ea7923b623d` on both sides.
+
+## Estalon control console (Desk #1279, 30 Dec 2026)
+
+| # | Feature | Lives in | Proven by | Status |
+|---|---|---|---|---|
+| E1 | Hadi alone creates Estalon clients, sets limits, manages logins and companies, pauses a client | migration 218 `public.estalon_console`; `estalon/console.js` | `check_estalon_console.sql` (needs the live rows, undoes itself), `check_estalon_console_screens.py` | ✅ |

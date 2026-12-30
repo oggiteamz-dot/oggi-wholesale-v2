@@ -103,7 +103,7 @@ export default {
     withHeaders.headers.set("X-Content-Type-Options", "nosniff");
     withHeaders.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
     withHeaders.headers.set("Permissions-Policy", "geolocation=(), camera=(self), microphone=(self)");
-    if (batch) {
+    if (batch || /^\/estalon\/console(\.|\/|$)/.test(url.pathname)) {      // Desk #1279: the owner's console, never found by a search engine either
       withHeaders.headers.set("Referrer-Policy", "no-referrer");
       withHeaders.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
       withHeaders.headers.set("Cache-Control", "no-cache");
