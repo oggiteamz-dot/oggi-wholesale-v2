@@ -208,7 +208,20 @@ Nothing goes out unless `v2_estalon_prefs.connected` is on for the company. Squa
 - A new client is "Estalon only" (hidden, not a shop, like Orca) or "Estalon + online store". Raising a limit starts what was waiting, as on the Desk.
 - A client that only lives on the Desk (Turbo): **Give them Estalon** makes the login on the same limit, style guide and company.
 - Pause = every login of the client is closed (`auth.users.banned_until`) and signed out; Resume opens exactly those. A token already handed out lives for up to an hour. Nothing is ever deleted here.
+- History also shows what the client hid or archived in Estalon (Desk #1281).
 - Passwords are shown once, never stored in the page or written in the log. Every change is in `v2_audit_log` (`target_type = 'estalon_client'`) and under History.
 - Orca, Square and Turbo can't be renamed here: other places find them by name.
 - `sw.js` keeps only the app's own page for offline; before, any other page under `/estalon/` could be kept as if it were the app.
 - Checks: `check_estalon_console.sql` (every action on the live rows, all undone), `check_estalon_console_screens.py`. Undo: `checks/undo/218_undo.sql`.
+
+## Hide or archive an item (Desk #1281, Dec 30 2026) — `review.js`, `review.css`, migration `219_estalon_hide_or_archive.sql`, edge function `estalon-item`
+- **Remove** beside every item of a batch, for everybody of the company. It happens at once, nobody has to approve it; every step is on the batch's Desk task and in the console's History.
+  - **Hide**: off the website / store, stays in its batch with **Show again**. Works on the CODE: the website has one product per code. Not offered for a batch that only goes to WhatsApp / Drive / Social.
+  - **Archive**: out of the batch too, waits under **Archived items** at the end of the home page with **Put back**. Works on the item of one batch, or of all batches with that code. The website product stays while another batch still holds the code.
+- `v2_estalon_item_off(item, mode, all)` / `v2_estalon_item_on(items)`; ledger `wholesale_v2.v2_estalon_off`. Nothing is erased.
+- Website: `aistudio.site_off` + `estalon-item`: Shopify product set to ARCHIVED under another web address (the code can be made again), and back to exactly what it was. Its row leaves `shopify_products` meanwhile, so
+  the stock check, retries and photo order can't bring it back. Tried again every 5 minutes (`estalon-off-sweep`). Our own storefront: `v2_products.archived`.
+- Trigger `a_off_stop` on `auto_publish`: nothing of a hidden or archived item goes out. What was approved meanwhile is lined up when it is shown again.
+- Refused, with the reason: images still being made, or on their way to the website this minute.
+- Images that never went out leave the review list with the archive and come back "to review" with Put back. An item that waited for the monthly limit doesn't count while archived.
+- Checks: `check_estalon_hide_archive.sql` (live rows, everything undone), `check_estalon_hide_archive_screens.py`. Undo: `checks/undo/219_undo.sql`. Replaces the never-live migration 191 (Desk #972).

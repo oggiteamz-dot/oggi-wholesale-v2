@@ -17,7 +17,7 @@ import { initStyle, tile as styleTile, renderStyle, resetStyle, loadHome as load
 import { initLinks, renderLinks, loadLinks, resetLinks, homeTile as linksTile } from "/estalon/links.js";
 import { initSocial, renderSocial, renderPost, loadSocial, resetSocial, homeTile as socialTile, postBusy } from "/estalon/social.js";
 import { picImg, picBg, sharp, warm } from "/estalon/pics.js";
-import { initReview, renderReview, counts as reviewCounts, reviewBusy, stateOf, hideDeleted } from "/estalon/review.js";
+import { initReview, renderReview, counts as reviewCounts, reviewBusy, stateOf, hideDeleted, archivedRow } from "/estalon/review.js";
 import { hasCamera, openCamera } from "/estalon/camera.js";
 import { initVoice, talkRow, stopRecording, join as joinWords } from "/estalon/voice.js";
 import { initCategories, renderCategories, picker, loadCats, resetCats, homeTile as catsTile, path as catPath } from "/estalon/categories.js";
@@ -158,9 +158,9 @@ function useShop(shop) {
     done: "On the website", going: "Going live…" } : {});
 }
 const handsFree = (b) => !!S.shop && destOf(b) === "store";
-const shopItem = (i) => S.shop?.items?.[String(i?.id)] || null;
+const shopItem = (i) => (i?.off ? { state: "hidden" } : S.shop?.items?.[String(i?.id)] || null);      // off = hidden by the client (Desk #1281)
 const onSite = (b) => !!S.site && destOf(b) === "store";
-const siteItem = (i) => S.site?.items?.[String(i?.id)] || null;
+const siteItem = (i) => (i?.off ? { state: "hidden" } : S.site?.items?.[String(i?.id)] || null);
 // what a product with its images approved says there
 function siteState(i) {
   const x = siteItem(i);
@@ -435,7 +435,7 @@ async function refreshNow(poll) {
   }
   fails = 0;
   if (shop) { S.shops[co] = shop; useShop(shop); }
-  S.wid = data.wid; S.store = data.store || ""; S.cap = data.cap; S.batches = data.batches || []; hideDeleted(S.batches);
+  S.wid = data.wid; S.store = data.store || ""; S.cap = data.cap; S.batches = data.batches || []; S.archived = data.archived || []; hideDeleted(S.batches);
   if (!S.destInfo) loadDest();
   S.loaded = true;
   loadMissing().then((l) => { if (co !== S.co) return; const k = JSON.stringify(l); if (k !== S.missKey) { S.missKey = k; rerender(); } }).catch(() => {});
@@ -520,10 +520,14 @@ const serverItem = (key) => {
   return null;
 };
 // hands-free products: made (and approved, where the store approves first) but not on the website yet (nobody has to do anything)
-const goingLive = (b) => onSite(b) && S.site.ready ? (b.items || []).some((i) => (i.images || []).length && i.images.every((m) => stateOf(m) === "sending")) : handsFree(b) && (b.items || []).some((i) => (i.images || []).length && !waitsApproval(b, i) && !["live", "hidden"].includes(shopItem(i)?.state));
+const goingLive = (b) => onSite(b) && S.site.ready ? (b.items || []).some((i) => !i.off && (i.images || []).length && i.images.every((m) => stateOf(m) === "sending")) : handsFree(b) && (b.items || []).some((i) => (i.images || []).length && !waitsApproval(b, i) && !["live", "hidden"].includes(shopItem(i)?.state));
 function itemState(i, b) {
   const made = (i.images || []).length, binned = (i.deleted || []).length, planned = Math.max((i.planned || 0) - binned, made);
   if (binned && !made && !(i.making > 0) && !(i.redoing > 0)) return { cls: "off", text: "All images deleted", p: 1 };      // Desk #965
+  if (i.off && !(i.making > 0) && !["held", "queued", "photos", "planning"].includes(i.status)) {      // hidden by the client (Desk #1281)
+    const n = (i.images || []).filter((m) => stateOf(m) === "review").length;
+    return { cls: "off", text: `Hidden${n ? ` · ${n} to review` : ""}`, p: 1 };
+  }
   const sh = b && handsFree(b) && i.status !== "held" ? shopItem(i) : null;
   if (made && b && !(i.making > 0) && waitsApproval(b, i)) {
     const n = i.images.filter((m) => stateOf(m) === "review").length;
@@ -545,6 +549,7 @@ function itemState(i, b) {
 function batchState(b) {
   const items = b.items || [];
   if (!items.length) return { cls: "making", text: "Starting" };
+  if (items.every((i) => i.off)) return { cls: "wait", text: "Hidden" };
   if (items.some((i) => i.status === "held")) return { cls: "wait", text: "Waiting" };
   if (items.some((i) => ["queued", "photos", "planning"].includes(i.status) || i.making > 0)) return { cls: "making", text: "Making" };
   if (items.some((i) => i.status === "failed" && !(i.images || []).length)) return { cls: "bad", text: "Needs a look" };
@@ -771,7 +776,7 @@ function renderHome() {
       capLine,
       pending ? h("div", { class: "upbar" }, h("span", { class: "spin" }), `Sending ${pending} product${pending === 1 ? "" : "s"} in the background…`) : null,
       h("div", { class: "section-h" }, h("div", { class: "t-label" }, every ? "Batches of all companies" : "Your batches")),
-      list));
+      list, S.loaded && !every ? archivedRow(S.archived) : null));
 }
 function createBatch() {
   if (S.co === "all") return askCompany("Which company is this batch for?", (wid) => { pick(wid); createBatch(); });
@@ -1341,7 +1346,8 @@ initStyle({ h, sb, SB_URL, SB_KEY, BUCKET, I, toast, mount, sheet, viewer, shrin
 initVoice({ h, sb, SB_URL, SB_KEY, toast });
 initCategories({ h, sb, I, toast, mount, sheet, co: () => S.co, store: () => S.store });
 initColours({ h, sb, SB_URL, BUCKET, I, toast, mount, remount, shrink, uid, hasCamera, openCamera, refresh: () => refresh(), wid: () => S.wid, co: () => S.co, HEADER, store: () => S.store });
-initReview({ onSite, siteItem, siteOf: () => S.site, h, sb, colourChip: itemChip, I, toast, sheet, refresh: () => refresh(), rerender, itemState, destOf, placesOf, destName, handsFree, approvesFirst, waitsApproval, shopItem, DEST, KIND_LABEL, downloadAll });
+initReview({ onSite, siteItem, siteOf: () => S.site, h, sb, colourChip: itemChip, I, toast, sheet, refresh: () => refresh(), rerender, itemState, destOf, placesOf, destName, handsFree, approvesFirst, waitsApproval, shopItem, DEST, KIND_LABEL, downloadAll, batches: () => S.batches,
+  leaveIfGone: (id) => { if (location.hash.startsWith("#/b/") && !S.batches.some((x) => Number(x.id) === Number(id))) location.hash = "#/"; } });      // its last item was archived (Desk #1281)
 (async function boot() {
   await deskHandoff().catch(() => {});
   let user = null;

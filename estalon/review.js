@@ -14,6 +14,7 @@
 //   v2_estalon_deliver(p_batch)                     send / save the approved, never-delivered images
 //   v2_estalon_keep_old(p_run)                      the edit came out worse: the version from before it stays (migration 216, Desk #1196)
 //   v2_estalon_delete(p_runs) / v2_estalon_restore(p_runs)   delete an extra or bad image / put it back (migration 188, Desk #965)
+//   v2_estalon_item_off(p_item, p_mode, p_all) / v2_estalon_item_on(p_items)   hide or archive a whole item / bring it back (migration 219, Desk #1281)
 // Approving is optimistic: the tile turns green at once; the server is told right after (put back if it says no).
 
 import { itemLinks, pageOf, copy } from "/estalon/links.js";
@@ -41,6 +42,9 @@ const ICON = {
   photos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3" y="6" width="13" height="14" rx="2.5"/><path d="M8 3.5h10.5A2.5 2.5 0 0121 6v11"/><path d="M3.5 17l4-4 3 3 2-2 3 3"/></svg>',
   select: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M8 12.2l2.8 2.8L16.5 9"/></svg>',
   brush: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c3-1 4 1 6 0s2-4 5-5 5 1 7 0"/><circle cx="7" cy="7" r="2.2" fill="currentColor" stroke="none"/></svg>',
+  eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/></svg>',
+  eyeOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5.700A9 9 0 0112 5.500c6 0 9.500 6.500 9.500 6.500a16 16 0 01-2.700 3.400M6.300 7.200A15.500 15.500 0 002.500 12S6 18.500 12 18.500a9 9 0 004.300-1.100M4 4l16 16"/></svg>',
+  box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.500" width="18" height="4.500" rx="1.500"/><path d="M5 9v9a1.500 1.500 0 001.500 1.500h11A1.500 1.500 0 0019 18V9M10 13h4"/></svg>',
   chain: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 006.4 0l3-3A4.5 4.5 0 0013 4.6l-1.2 1.2M14 10a4.5 4.5 0 00-6.4 0l-3 3a4.5 4.5 0 006.4 6.4l1.2-1.2"/></svg>',
   out: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 01-1 1H6a1 1 0 01-1-1V8a1 1 0 011-1h4"/></svg>',
   undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>',
@@ -60,12 +64,12 @@ export function stateOf(m) {
 }
 const imagesOf = (b) => (b.items || []).flatMap((it) => (it.images || []).filter((m) => m.url).map((m) => ({ ...m, it })));
 export function counts(b) {
-  const c = { all: 0, review: 0, approved: 0, sending: 0, delivered: 0, changes: 0, redoing: 0 };
-  for (const m of imagesOf(b)) { c.all++; c[stateOf(m)]++; }
+  const c = { all: 0, review: 0, approved: 0, sending: 0, delivered: 0, changes: 0, redoing: 0, hidden: 0 };
+  for (const m of imagesOf(b)) { const s = stateOf(m); c.all++; c[m.it.off && (s === "sending" || s === "delivered") ? "hidden" : s]++; }
   return c;
 }
 export function reviewBusy(b) {
-  return (b.items || []).some((it) => it.redoing > 0) || imagesOf(b).some((m) => stateOf(m) === "redoing" || (stateOf(m) === "sending" && !X.waitsApproval(b, m.it)));
+  return (b.items || []).some((it) => it.redoing > 0) || imagesOf(b).some((m) => stateOf(m) === "redoing" || (stateOf(m) === "sending" && !m.it.off && !X.waitsApproval(b, m.it)));
 }
 
 // ---------------------------------------------------------------- deleted images (Desk #965)
@@ -162,6 +166,75 @@ function trashSheet(b) {
   document.body.append(scrim);
 }
 
+// ---------------------------------------------------------------- hiding or archiving a whole item (Desk #1281, migration 219)
+// Hide: off the website, stays in the batch, "Show again". Archive: out of the batch too, "Put back" from Archived items on the home page.
+const codeOf = (it) => String(it.code || "").trim().toUpperCase();
+const sameCode = (it) => X.batches().flatMap((b) => (b.items || []).filter((x) => codeOf(x) === codeOf(it)));
+const siteWord = (b) => (X.handsFree(b) || X.onSite(b) ? "the website" : "your store");
+async function bringBack(ids, said) {
+  const { data, error } = await X.sb.rpc("v2_estalon_item_on", { p_items: ids.map(Number) });
+  X.toast(error ? "Couldn't do that. " + friendly(error.message) : `${said}${data?.site === "on" ? ". It goes back onto the website" : ""}`);
+  return !error;
+}
+function removeSheet(b, it) {
+  const { h } = X;
+  document.querySelector("#toast")?.classList.remove("show");
+  const store = X.placesOf(b).includes("store"), n = sameCode(it).length, where = siteWord(b);
+  const sent = (it.images || []).some((m) => stateOf(m) === "delivered") && X.placesOf(b).some((p) => p !== "store");
+  const err = h("div", { class: "err-line", role: "alert" });
+  let busy = false;
+  async function go(mode, all, btn) {
+    if (busy) return;
+    busy = true; err.textContent = "";
+    const icon = btn.firstChild, spin = h("span", { class: "spin" });
+    icon.replaceWith(spin);
+    const { data, error } = await X.sb.rpc("v2_estalon_item_off", { p_item: Number(it.id), p_mode: mode, p_all: !!all }).then((r) => r, (e) => ({ error: e }));
+    busy = false;
+    if (error) { spin.replaceWith(icon); err.textContent = friendly(error.message); return; }
+    scrim.remove();
+    await X.refresh();
+    X.leaveIfGone(b.id);
+    const kept = mode === "archived" && data?.site === "kept";
+    X.toast(mode === "hidden" ? `${it.code} is hidden` : kept ? `${it.code} archived here. It stays on ${where}, it's in another batch too` : `${it.code} archived`, 7000,
+      { label: "Undo", fn: async () => { await bringBack(data?.items || [it.id], `${it.code} is back`); X.refresh(); } });
+  }
+  const pick = (icon, title, text, mode, all) => h("button", { class: "rm-pick", type: "button", onclick: (e) => go(mode, all, e.currentTarget) }, h("span", { class: "ico", html: icon }),
+    h("span", { class: "grow" }, h("span", { class: "t-head" }, title), h("span", { class: "t-small" }, text)));
+  const scrim = h("div", { class: "scrim", onclick: (e) => { if (e.target === scrim && !busy) scrim.remove(); } },
+    h("div", { class: "sheet", role: "dialog", "aria-label": `Remove ${it.code}` }, h("div", { class: "grab" }), h("div", { class: "t-title" }, `Remove ${it.code}?`),
+      h("div", { class: "rm-list" },
+        store && !it.off ? pick(ICON.eyeOff, "Hide", `Off ${where}, but it stays in this batch. Show it again any time.`, "hidden") : null,
+        n > 1 ? pick(ICON.box, `Archive from all ${n} batches`, `${store ? `Off ${where} and out` : "Out"} of your batches. You can put it back later.`, "archived", true) : null,
+        pick(ICON.box, n > 1 ? "Archive from this batch only" : "Archive", n > 1 ? "The other batches keep it." : `${store ? `Off ${where} and out` : "Out"} of this batch. You can put it back later.`, "archived", false)),
+      sent ? h("div", { class: "t-small" }, "What was already sent or saved to Drive stays there.") : null, err,
+      h("div", { class: "btns" }, h("button", { class: "btn ghost wide", type: "button", onclick: () => { if (!busy) scrim.remove(); } }, "Cancel"))));
+  document.body.append(scrim);
+}
+export function archivedRow(list) {          // the home page: "Archived items · 3"
+  const { h } = X;
+  return list?.length ? h("button", { class: "rv-trash", onclick: () => archivedSheet(list) }, h("span", { html: ICON.box }), `Archived items · ${list.length}`) : null;
+}
+function archivedSheet(list) {
+  const { h } = X;
+  document.querySelector("#toast")?.classList.remove("show");
+  const grid = h("div", { class: "rv-trash-grid" });
+  const scrim = h("div", { class: "scrim rv-scrim", onclick: (e) => { if (e.target === scrim) scrim.remove(); } },
+    h("div", { class: "sheet", role: "dialog", "aria-label": "Archived items" }, h("div", { class: "grab" }), h("div", { class: "t-title" }, "Archived items"),
+      h("div", { class: "t-small", style: { margin: "4px 0 14px" } }, "Put one back and it returns to its batch, and to the website if it was there."), grid,
+      h("div", { class: "btns" }, h("button", { class: "btn ghost", onclick: () => scrim.remove() }, "Close"))));
+  for (const g of list) {
+    const btn = h("button", { class: "btn ghost sm", "aria-label": `Put back ${g.code}` }, "Put back"), pic = g.url || g.photo;
+    const cell = h("div", { class: "rv-trash-cell" }, pic ? picImg(h, pic, 400) : h("div", { class: "rv-trash-none" }), h("div", { class: "t-small" }, g.code), btn);
+    btn.onclick = async () => {
+      btn.disabled = true; btn.replaceChildren(h("span", { class: "spin" }));
+      if (await bringBack([g.id], `${g.code} is back`)) { cell.remove(); if (!grid.children.length) scrim.remove(); X.refresh(); }
+      else { btn.disabled = false; btn.replaceChildren("Put back"); }
+    };
+    grid.append(cell);
+  }
+  document.body.append(scrim);
+}
+
 // ---------------------------------------------------------------- editing an approved image (Desk #1196)
 // Approved, in the store or sent: it can still be edited. The old one stays where it is until the new one is approved, then the new one takes
 // its place. m.old = { run, url, live } while an edit is open.
@@ -184,8 +257,9 @@ function itemButtons(b, it, imgs, shop) {
   const list = imgs.map((m) => ({ ...m, it })).filter((m) => canEdit(b, m)), on = editing === it.id;
   const btn = (name, icon, more) => h(more.href ? "a" : "button", { class: "it-btn", ...more }, h("span", { class: "ico", html: icon }), name);
   const all = [
-    page ? btn("Copy link", ICON.chain, { onclick: () => copy(page) }) : null,
-    open ? btn("Open", ICON.out, { href: open, target: "_blank", rel: "noopener" }) : null,
+    it.off ? btn("Show again", ICON.eye, { onclick: (e) => { e.currentTarget.disabled = true; bringBack([it.id], `${it.code} is shown again`).then(X.refresh); } }) : null,
+    page && !it.off ? btn("Copy link", ICON.chain, { onclick: () => copy(page) }) : null,
+    open && !it.off ? btn("Open", ICON.out, { href: open, target: "_blank", rel: "noopener" }) : null,
     on ? btn("Done", ICON.check, { class: "it-btn on", onclick: () => { editing = null; X.rerender(); } })
       : list.length ? btn("Edit images", ICON.pen, { onclick: () => {
         if (list.length === 1) return changeSheet(b, list[0]);
@@ -259,6 +333,9 @@ async function askChange(b, m, text, voice, draw) {
 function friendly(m) {
   m = String(m || "");
   if (/change_already_asked/.test(m)) return "A change is already on its way for this image.";
+  if (/sending_now/.test(m)) return "It's going onto the website right now. Try again in a minute.";
+  if (/still_making/.test(m)) return "Estalon is still making its images. Try again when they're ready.";
+  if (/no_item/.test(m)) return "This item isn't here anymore.";
   if (/on_its_way/.test(m)) return "It's being sent right now. Try again in a minute.";
   if (/redoing/.test(m)) return "The new version is still being made. Wait for it, then choose.";
   if (/nothing_to_keep/.test(m)) return "There is no older version to keep.";
@@ -294,6 +371,7 @@ const many = (b) => X.placesOf(b).length > 1 || !X.DEST[X.placesOf(b)[0]];
 const outOf = (b) => { const p = X.placesOf(b); return p.length < 2 ? X.destOf(b) : p.includes("whatsapp") ? "whatsapp" : "store"; };
 function labelOf(b, it, s) {
   const ch = X.destOf(b), free = X.handsFree(b);
+  if (it.off && (s === "sending" || s === "delivered")) return "Hidden";
   if (many(b)) return s === "delivered" ? "Delivered" : s === "sending" ? "On its way" : LABEL[s];
   if (X.approvesFirst(b) && s === "review") return LABEL.review;
   if (s === "sending" && X.waitsApproval(b, it)) return LABEL.approved;          // approved; the product waits for its other images
@@ -307,12 +385,12 @@ function reviewBox(b) {
   const c = counts(b), ch = outOf(b), D = X.DEST[ch] || X.DEST.store, all = many(b), files = X.placesOf(b).some((p) => p === "drive" || p === "social");
   if (!c.all) return null;
   if (X.handsFree(b) && !(b.items || []).some((i) => X.waitsApproval(b, i))) {   // a website that fills itself: nothing (left) to approve, only where things are
-    const its = (b.items || []).filter((i) => (i.images || []).length), sh = its.map((i) => X.shopItem(i));
+    const off = (b.items || []).filter((i) => i.off).length, its = (b.items || []).filter((i) => !i.off && (i.images || []).length), sh = its.map((i) => X.shopItem(i));
     const live = sh.filter((x) => x?.state === "live").length, bad = sh.filter((x) => x?.why).length, go = its.length - live - bad;
-    return h("div", { class: `rv-box ${live === its.length ? "done" : ""}` },
+    return h("div", { class: `rv-box ${its.length && live === its.length ? "done" : ""}` },
       h("div", { class: "dest-line" }, h("span", { html: D.icon }), D.name),
-      h("div", { class: "t-head" }, live === its.length ? (live === 1 ? "Live on the website" : `All ${live} live on the website`) : `${live} of ${its.length} live`),
-      h("div", { class: "rv-chips" }, [live ? [live, "live", "ok"] : null, go ? [go, "going live", "redo"] : null, bad ? [bad, "hidden", "warn"] : null].filter(Boolean)
+      h("div", { class: "t-head" }, !its.length ? "Hidden from the website" : live === its.length ? (live === 1 ? "Live on the website" : `All ${live} live on the website`) : `${live} of ${its.length} live`),
+      h("div", { class: "rv-chips" }, [live ? [live, "live", "ok"] : null, go ? [go, "going live", "redo"] : null, bad ? [bad, "hidden", "warn"] : null, off ? [off, "hidden by you", ""] : null].filter(Boolean)
         .map(([n, t, cls]) => h("span", { class: `rv-chip ${cls}` }, h("b", {}, n), " ", t))),
       bad ? h("div", { class: "t-small" }, "Fix the hidden ones in your system. They're checked again by themselves and go live after that.") : null);
   }
@@ -325,6 +403,7 @@ function reviewBox(b) {
     c.changes ? [c.changes, "change asked", "warn"] : null,
     c.sending && ch !== "store" ? [c.sending, "sending", "warn"] : null,
     doneN ? [doneN, X.handsFree(b) ? "approved" : all ? "delivered" : X.onSite(b) ? "approved" : ch === "store" ? "in your store" : D.done.toLowerCase(), "ok"] : null,
+    c.hidden ? [c.hidden, "hidden", ""] : null,
   ].filter(Boolean);
 
   const actions = h("div", { class: "rv-actions" });
@@ -355,7 +434,7 @@ function reviewBox(b) {
   const allDone = !c.review && !c.approved && !c.changes && !c.redoing && !(ch !== "store" && c.sending);
   return h("div", { class: `rv-box ${allDone ? "done" : ""}` },
     h("div", { class: "dest-line" }, h("span", { html: D.icon }), `Going to ${X.destName(b)}`),
-    h("div", { class: "t-head" }, allDone ? (all ? "All delivered" : X.onSite(b) ? "All approved" : ch === "store" ? "All in your store" : ch === "whatsapp" ? "All sent to your WhatsApp" : "All saved to Google Drive")
+    h("div", { class: "t-head" }, allDone ? (c.hidden && !doneN ? "Hidden from the website" : all ? "All delivered" : X.onSite(b) ? "All approved" : ch === "store" ? "All in your store" : ch === "whatsapp" ? "All sent to your WhatsApp" : "All saved to Google Drive")
       : `${c.all} image${c.all === 1 ? "" : "s"}`),
     h("div", { class: "rv-meter", "aria-hidden": "true" }, seg(doneN, "ok"), seg(c.approved, "ap"), seg(c.redoing + c.changes + (ch !== "store" ? c.sending : 0), "warn"), seg(c.review, "rv")),
     h("div", { class: "rv-chips" }, chips.map(([n, t, cls]) => h("span", { class: `rv-chip ${cls}` }, h("b", {}, n), " ", t))),
@@ -379,12 +458,13 @@ function itemCard(b, it) {
   const ghosts = Math.max(0, (it.making > 0 || ["queued", "photos", "planning"].includes(it.status)) ? Math.max((it.planned || 0) - imgs.length - (it.deleted || []).length, 1) : 0);
   const sel = selecting === b.id;
   const ready = imgs.filter((m) => stateOf(m) === "review").length;
-  return h("div", { class: "detail-item" },
+  return h("div", { class: `detail-item ${it.off ? "is-off" : ""}` },
     h("div", { class: "row" },
       picBg(h("div", { class: "th" }), it.photo || it.photos?.[0] || it.images?.[0]?.url, 240),
       h("div", { class: "grow" }, h("div", { class: "t-head" }, `${it.n}. ${it.code}`),
         h("div", { class: "st t-small", style: { display: "flex", alignItems: "center", gap: "6px" } }, h("span", { class: `dot-s ${st.cls}` }),
-          ready && st.cls === "ok" && !shop ? `${ready} to review` : st.text))),
+          ready && st.cls === "ok" && !shop ? `${ready} to review` : st.text)),
+      sel ? null : h("button", { class: "it-remove", "aria-label": `Remove ${it.code}`, onclick: () => removeSheet(b, it) }, "Remove")),
     sel ? null : itemButtons(b, it, imgs, shop),
     imgs.length || ghosts ? h("div", { class: `grid-imgs rv-grid ${sel ? "selecting" : ""}` },
       imgs.map((m) => tile(b, it, m, sel)),

@@ -189,7 +189,8 @@ function newClient(desk) {
 // ---------------------------------------------------------------- one client
 const DID = { created: (d) => `Account made with ${many(d.items, "item")} a month`, limit: (d) => `Limit ${num(d.from)} to ${num(d.to)}${d.started ? `, ${many(d.started, "waiting item")} started` : ""}`, login_added: (d) => `Login ${d.username} added`, login_password: (d) => `New password for ${d.username}`,
   login_off: (d) => `Login ${d.username} turned off`, login_on: (d) => `Login ${d.username} turned on`, login_main: (d) => `${d.username} ${d.on ? "made" : "no longer"} a main login`, company_added: (d) => `Company ${d.name} added`, renamed: (d) => `Name changed from ${d.from} to ${d.to}`,
-  code: (d) => `Item code on images ${d.on ? "on" : "off"} for ${d.company}`, paused: () => "Paused", resumed: () => "Resumed" };
+  code: (d) => `Item code on images ${d.on ? "on" : "off"} for ${d.company}`, paused: () => "Paused", resumed: () => "Resumed",
+  item_hidden: (d) => `${d.by} hid item ${d.code}`, item_shown: (d) => `${d.by} showed item ${d.code} again`, item_archived: (d) => `${d.by} archived item ${d.code}`, item_back: (d) => `${d.by} put item ${d.code} back` };
 let shown = null;
 const fresh = (r) => { data = null; if (shown && r.client === shown) clientView(r); else route(); };
 
