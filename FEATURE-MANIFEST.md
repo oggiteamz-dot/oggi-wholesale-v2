@@ -1812,3 +1812,6 @@ view and function signature of `cda9046cd410a2b39eb57ea7923b623d` on both sides.
 |---|---|---|---|---|
 | E1 | Hadi alone creates Estalon clients, sets limits, manages logins and companies, pauses a client | migration 218 `public.estalon_console`; `estalon/console.js` | `check_estalon_console.sql` (needs the live rows, undoes itself), `check_estalon_console_screens.py` | ✅ |
 | E2 | A client hides an item from the website or archives it, and brings it back | migration 219; `estalon/review.js` `removeSheet`, `archivedRow` | `check_estalon_hide_archive.sql` (live rows, undoes itself), `check_estalon_hide_archive_screens.py` | ✅ |
+| E3 | An item's code, category and note can be edited after it was sent; an unknown code stops before any image is made, and starts once it is right (Desk #1295) | migration 220 `v2_estalon_item_edit`; `estalon/edit.js` | `check_estalon_edit_item_screens.py` | ✅ |
+| E4 | Items without a matrix in Orca's system go live as one thing to buy, unless one code is on several items or colours (Desk #1295) | migrations 220, 220a `_plain_code_why`; edge function `orca-shop` | read back on the live website, 31 Dec 2026 | ✅ |
+| E5 | Each hero image gets its own place and time of day (Desk #1295) | migration 220 `_hero_scene`; `STYLE_ORCA_v5_web` | 12 items, 12 places | ✅ |
