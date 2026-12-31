@@ -225,3 +225,10 @@ Nothing goes out unless `v2_estalon_prefs.connected` is on for the company. Squa
 - Refused, with the reason: images still being made, or on their way to the website this minute.
 - Images that never went out leave the review list with the archive and come back "to review" with Put back. An item that waited for the monthly limit doesn't count while archived.
 - Checks: `check_estalon_hide_archive.sql` (live rows, everything undone), `check_estalon_hide_archive_screens.py`. Undo: `checks/undo/219_undo.sql`. Replaces the never-live migration 191 (Desk #972).
+
+## Edit an item, codes without a matrix, more places for the hero (Desk #1295, Dec 31 2026) — `edit.js`, migrations `220`, `220a`
+- **Edit** on every item (code, category, additional info), and **Fix the code** when something is wrong with it. `v2_estalon_item_edit(item, {code, cat, note, sure})`.
+- Orca: a code its system doesn't know stops before any image is made (`auto_items.status 'failed'`, `error 'code_not_found'`). Fixing the code queues it again; so does Orca adding the code (`code_sweep`, every 10 min, 14 days).
+- An item with images keeps them: the new code is printed (`code_job`), each image keeps its approval (`details.recode`, trigger `recode_keep`), the page under the old code comes down and a new one is made. Other items that really have the old code are sent again within about 5 minutes. A wholesale store's own products: the code is changed in the store.
+- No matrix in Orca's system = one thing to buy, no size or colour choice (`orca-shop` `plainOf`). Orca sends **no stock number** for these, so the website can't sell out by itself. Not live when one code is on several items or colours (`_plain_code_why`).
+- Hero places: `aistudio.hero_scenes` x `hero_times`, the one used longest ago first (`_hero_scene`), only for `STYLE_ORCA_v5_web` and only when the batch has no mood board of its own.

@@ -21,6 +21,7 @@ import { itemLinks, pageOf, copy } from "/estalon/links.js";
 import { postButton } from "/estalon/social.js";
 import { picImg, picBg, sharp, warm } from "/estalon/pics.js";
 import { canRecord, record, meter, clock } from "/estalon/voice.js";
+import { editLink, fixButton } from "/estalon/edit.js";
 
 let X = null;                       // app context (h, sb, I, toast, sheet, refresh, batches, ...)
 const pending = new Map();          // run -> { state, at }   optimistic states until the server agrees
@@ -392,7 +393,7 @@ function reviewBox(b) {
       h("div", { class: "t-head" }, !its.length ? "Hidden from the website" : live === its.length ? (live === 1 ? "Live on the website" : `All ${live} live on the website`) : `${live} of ${its.length} live`),
       h("div", { class: "rv-chips" }, [live ? [live, "live", "ok"] : null, go ? [go, "going live", "redo"] : null, bad ? [bad, "hidden", "warn"] : null, off ? [off, "hidden by you", ""] : null].filter(Boolean)
         .map(([n, t, cls]) => h("span", { class: `rv-chip ${cls}` }, h("b", {}, n), " ", t))),
-      bad ? h("div", { class: "t-small" }, "Fix the hidden ones in your system. They're checked again by themselves and go live after that.") : null);
+      bad ? h("div", { class: "t-small" }, "Wrong code? Fix it here. If your system is what's wrong, fix it there: they're checked again by themselves.") : null);
   }
   const doneN = c.delivered + (ch === "store" ? c.sending : 0);
   const seg = (n, cls) => n ? h("i", { class: cls, style: { flexGrow: String(n) } }) : null;
@@ -464,7 +465,9 @@ function itemCard(b, it) {
       h("div", { class: "grow" }, h("div", { class: "t-head" }, `${it.n}. ${it.code}`),
         h("div", { class: "st t-small", style: { display: "flex", alignItems: "center", gap: "6px" } }, h("span", { class: `dot-s ${st.cls}` }),
           ready && st.cls === "ok" && !shop ? `${ready} to review` : st.text)),
+      sel ? null : editLink(b, it),
       sel ? null : h("button", { class: "it-remove", "aria-label": `Remove ${it.code}`, onclick: () => removeSheet(b, it) }, "Remove")),
+    sel ? null : fixButton(b, it, shop),
     sel ? null : itemButtons(b, it, imgs, shop),
     imgs.length || ghosts ? h("div", { class: `grid-imgs rv-grid ${sel ? "selecting" : ""}` },
       imgs.map((m) => tile(b, it, m, sel)),

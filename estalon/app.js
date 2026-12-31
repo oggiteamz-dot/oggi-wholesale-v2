@@ -20,6 +20,7 @@ import { picImg, picBg, sharp, warm } from "/estalon/pics.js";
 import { initReview, renderReview, counts as reviewCounts, reviewBusy, stateOf, hideDeleted, archivedRow } from "/estalon/review.js";
 import { hasCamera, openCamera } from "/estalon/camera.js";
 import { initVoice, talkRow, stopRecording, join as joinWords } from "/estalon/voice.js";
+import { initEdit, notFound } from "/estalon/edit.js";
 import { initCategories, renderCategories, picker, loadCats, resetCats, homeTile as catsTile, path as catPath } from "/estalon/categories.js";
 import { initCompanies, renderCompanies, askCompany, chip as companyChip, art as companyArt, line as companyLine } from "/estalon/companies.js";
 import { initMessages, renderMessages, loadMessages, resetMessages, homeTile as messagesTile, shareBatch } from "/estalon/messages.js";
@@ -528,6 +529,8 @@ function itemState(i, b) {
     const n = (i.images || []).filter((m) => stateOf(m) === "review").length;
     return { cls: "off", text: `Hidden${n ? ` · ${n} to review` : ""}`, p: 1 };
   }
+  if (notFound(i)) return { cls: "bad", text: "No images made: this code is not in your system", p: 0 };
+  if (i.details?.recode) return { cls: "go", text: "Printing the new code on the images", p: .9 };
   const sh = b && handsFree(b) && i.status !== "held" ? shopItem(i) : null;
   if (made && b && !(i.making > 0) && waitsApproval(b, i)) {
     const n = i.images.filter((m) => stateOf(m) === "review").length;
@@ -1346,6 +1349,7 @@ initStyle({ h, sb, SB_URL, SB_KEY, BUCKET, I, toast, mount, sheet, viewer, shrin
 initVoice({ h, sb, SB_URL, SB_KEY, toast });
 initCategories({ h, sb, I, toast, mount, sheet, co: () => S.co, store: () => S.store });
 initColours({ h, sb, SB_URL, BUCKET, I, toast, mount, remount, shrink, uid, hasCamera, openCamera, refresh: () => refresh(), wid: () => S.wid, co: () => S.co, HEADER, store: () => S.store });
+initEdit({ h, sb, toast, refresh: () => refresh(), handsFree, onSite });
 initReview({ onSite, siteItem, siteOf: () => S.site, h, sb, colourChip: itemChip, I, toast, sheet, refresh: () => refresh(), rerender, itemState, destOf, placesOf, destName, handsFree, approvesFirst, waitsApproval, shopItem, DEST, KIND_LABEL, downloadAll, batches: () => S.batches,
   leaveIfGone: (id) => { if (location.hash.startsWith("#/b/") && !S.batches.some((x) => Number(x.id) === Number(id))) location.hash = "#/"; } });      // its last item was archived (Desk #1281)
 (async function boot() {

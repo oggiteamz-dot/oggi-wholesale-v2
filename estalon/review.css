@@ -209,3 +209,9 @@ body:has(.rvw) #toast.act { top: auto; bottom: calc(var(--safe-b) + 92px); }    
 .detail-item.is-off .rv-tile.s-delivered::after, .detail-item.is-off .rv-tile.s-sending::after { box-shadow: inset 0 0 0 1px var(--line); }
 .detail-item.is-off .rv-tile.s-delivered .rv-tag, .detail-item.is-off .rv-tile.s-sending .rv-tag { background: var(--ink-2); color: #fff; }
 .detail-item.is-off .rv-tag .tick { display: none; }
+
+/* edit an item: its code, category, note (migration 220) */
+.it-edit { padding: 0 6px; }
+.it-fix { margin: 0 0 12px; }
+.it-lab { display: block; margin: 18px 0 8px; font-size: 14px; font-weight: 600; }
+.it-sheet { max-height: 92vh; overflow-y: auto; }
